@@ -1,0 +1,3 @@
+//! Aturan bisnis modul catalog. Tidak boleh menyentuh `sqlx` maupun `axum`.
+
+pub mod brand;

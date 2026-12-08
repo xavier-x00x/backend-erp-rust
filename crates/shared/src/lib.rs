@@ -1,4 +1,4 @@
-//! Kode lintas modul: config, koneksi database, error, dan utilitas bersama.
+//! Kode lintas modul: config, koneksi database, error, auth, dan utilitas bersama.
 //!
 //! Isi crate ini ditambah bertahap mengikuti `MIGRATION_PLAN.md`.
 //! Jangan menaruh aturan bisnis milik satu modul di sini.
@@ -6,3 +6,10 @@
 pub mod config;
 pub mod database;
 pub mod error;
+pub mod jwt;
+pub mod middleware;
+pub mod password;
+pub mod permission;
+pub mod response;
+pub mod state;
+pub mod time_conv;

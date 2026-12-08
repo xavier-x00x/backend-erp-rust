@@ -1,0 +1,29 @@
+//! Kontrak penyimpanan brand.
+//!
+//! Trait ini ditulis dari sudut pandang domain, bukan SQL. Implementasi sqlx
+//! ada di `infrastructure`, implementasi palsu untuk test ada di
+//! [`crate::ports::testing`].
+
+use shared::error::AppError;
+use uuid::Uuid;
+
+use crate::domain::brand::Brand;
+
+/// Operasi persistence yang dibutuhkan modul catalog untuk brand.
+#[async_trait::async_trait]
+pub trait BrandRepository: Send + Sync {
+    /// Mengembalikan `None` jika brand tidak ada.
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError>;
+
+    /// Mengambil satu halaman brand, diurutkan berdasarkan nama.
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError>;
+
+    /// Total baris untuk meta paginasi.
+    async fn count(&self) -> Result<u64, AppError>;
+
+    /// Menyimpan brand baru. ID sudah dibuat domain.
+    async fn create(&self, brand: &Brand) -> Result<(), AppError>;
+
+    /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
+}

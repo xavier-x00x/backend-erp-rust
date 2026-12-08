@@ -9,7 +9,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde_json::json;
+
+use crate::response::ApiResponse;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -78,12 +79,7 @@ impl IntoResponse for AppError {
             tracing::error!(error = ?err, "internal error");
         }
 
-        let body = json!({
-            "success": false,
-            "data": null,
-            "errors": [{ "code": self.code(), "message": self.to_string() }],
-            "meta": null
-        });
+        let body = ApiResponse::<()>::error(self.code(), self.to_string());
 
         (self.status(), Json(body)).into_response()
     }

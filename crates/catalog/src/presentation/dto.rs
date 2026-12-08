@@ -1,0 +1,51 @@
+//! DTO HTTP brand. Terpisah dari entity domain (`rules.md` 11.4).
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+use validator::Validate;
+
+use crate::domain::brand::Brand;
+
+/// Body `POST /api/v1/catalog/brands`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateBrandRequest {
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama brand wajib diisi, maksimal 255 karakter"
+    ))]
+    pub name: String,
+    #[validate(length(max = 5000, message = "deskripsi maksimal 5000 karakter"))]
+    pub description: Option<String>,
+}
+
+/// Query string `GET /api/v1/catalog/brands`.
+#[derive(Debug, Deserialize)]
+pub struct ListBrandsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+}
+
+/// Bentuk brand di response. Waktu dikirim sebagai string RFC 3339 (UTC).
+#[derive(Debug, Serialize)]
+pub struct BrandResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&Brand> for BrandResponse {
+    fn from(brand: &Brand) -> Self {
+        Self {
+            id: brand.id,
+            name: brand.name.clone(),
+            description: brand.description.clone(),
+            is_active: brand.is_active,
+            created_at: brand.created_at.to_string(),
+            updated_at: brand.updated_at.to_string(),
+        }
+    }
+}

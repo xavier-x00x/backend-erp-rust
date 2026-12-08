@@ -33,7 +33,7 @@ migrasi/
 │       └── src/
 │           ├── main.rs        # parsing CLI (clap)
 │           ├── app.rs         # router + layer
-│           └── state.rs       # AppState
+│           └── lib.rs         # re-export AppState + router
 └── crates/
     ├── shared/                # config, db, error, jwt, middleware, uow, telemetry
     ├── identity/
@@ -43,6 +43,9 @@ migrasi/
     ├── finance/
     └── sales/
 ```
+
+`AppState` tinggal di `crates/shared/src/state.rs` agar setiap crate modul bisa
+mengekspor `router() -> Router<AppState>` tanpa dependensi siklik ke `apps/api`.
 
 Struktur satu crate modul (contoh `catalog`):
 

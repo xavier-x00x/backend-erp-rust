@@ -572,6 +572,10 @@ pub fn verify(token: &str, secret: &str) -> Result<Claims, AppError> {
 Aturan: `exp` dan `iat` memakai **detik** (bukan milidetik). JWT standar
 membacanya sebagai detik.
 
+Penting: `jsonwebtoken::Validation::default()` memberi `leeway` 60 detik, jadi
+token yang sudah kedaluwarsa masih diterima selama satu menit. Set
+`validation.leeway = 0` agar masa berlaku dipatuhi persis.
+
 ### 3.2 Password
 
 ```rust
@@ -605,7 +609,7 @@ pub struct AuthUser {
 }
 
 pub async fn auth(
-    State(state): State<AppState>,
+    State(config): State<Config>,
     mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
@@ -616,7 +620,7 @@ pub async fn auth(
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(|| AppError::Unauthorized("header Authorization tidak ada".into()))?;
 
-    let claims = shared::jwt::verify(token, &state.config.jwt_secret)?;
+    let claims = crate::jwt::verify(token, &config.jwt_secret)?;
     let user_id = Uuid::parse_str(&claims.sub)
         .map_err(|_| AppError::Unauthorized("sub pada token bukan UUID".into()))?;
 
@@ -629,22 +633,63 @@ pub async fn auth(
 }
 ```
 
+Catatan implementasi: middleware ini hidup di `crates/shared`, jadi tidak boleh
+bergantung pada `AppState` milik `apps/api`. State yang disuntikkan adalah
+`Config` (sudah `Clone`), dipasang dengan
+`from_fn_with_state(state.config.clone(), middleware::auth)`.
+
+`AuthUser` juga mengimplementasikan `FromRequestParts`, sehingga handler cukup
+menulis `async fn me(user: AuthUser)` tanpa mengambil extension manual. Untuk
+sementara hanya header `Authorization` yang didukung; cookie `session_id` belum
+dibaca karena belum ada endpoint login yang menulisnya.
+
 ### 3.4 Middleware permission
 
+Bentuk yang dipakai: satu `PermissionChecker` (memegang pool + cache) dan satu
+layer tipis per route.
+
 ```rust
-pub fn require_permission(needed: &'static str) -> impl Fn(AuthUser) -> Result<(), AppError> {
-    move |user| {
-        if user.role == "admin" || user_in_allowlist(&user, needed) {
-            Ok(())
-        } else {
-            Err(AppError::Forbidden(format!("butuh permission {needed}")))
+// crates/shared/src/permission.rs
+pub struct PermissionChecker {
+    pool: MySqlPool,
+    cache: Arc<RwLock<HashMap<(String, String), Entry>>>,
+}
+
+impl PermissionChecker {
+    pub async fn has(&self, role: &str, permission: &str) -> Result<bool, AppError> {
+        if role == "admin" {
+            return Ok(true); // bypass tanpa menyentuh database
         }
+        // 1. cek cache 60 detik, 2. kalau kedaluwarsa, query role_permissions
     }
 }
 ```
 
-Untuk fase awal, cukup: `admin` boleh semua, role lain dicek dari tabel
-`role_permissions` (cache hasilnya di memori dengan TTL 60 detik).
+Query-nya:
+
+```sql
+SELECT CAST(COUNT(*) AS SIGNED)
+FROM role_permissions rp
+JOIN roles r ON r.id = rp.role_id
+JOIN permissions p ON p.id = rp.permission_id
+WHERE r.name = ? AND p.code = ?
+```
+
+`CAST(... AS SIGNED)` dipakai agar tipe hasil pasti `i64`; `COUNT(*)` sendiri
+bertipe `BIGINT UNSIGNED` di MySQL.
+
+Pemasangan per route, **setelah** auth:
+
+```rust
+.route_layer(from_fn_with_state(
+    middleware::require_permission(Arc::clone(&state.permissions), "system.manage"),
+    middleware::permission,
+))
+```
+
+Aturan hasil: `AuthUser` tidak ada → **401**, punya identitas tapi tidak punya
+permission → **403**. Lock cache hanya dipegang saat baca/tulis map, tidak
+melewati `.await` query (aturan 16.2).
 
 ### 3.5 Amplop response
 
@@ -680,12 +725,24 @@ impl<T: Serialize> ApiResponse<T> {
 }
 ```
 
+Tambahan saat implementasi: `Meta::new(page, limit, total)` menghitung
+`total_pages` (dan menaikkan `limit` 0 menjadi 1), sedangkan
+`ApiResponse::error(code, message)` dipakai `AppError::into_response` supaya
+bentuk sukses dan gagal berasal dari struct yang sama.
+
 ### Output
 
 - Modul `shared` mengekspor `config`, `error`, `database`, `jwt`, `password`,
-  `middleware`, `response`, `time_conv`.
-- Endpoint contoh `POST /api/v1/identity/login` mengeluarkan token.
+  `middleware`, `permission`, `response`, dan `state` (`AppState`). `time_conv`
+  ditambahkan pada Fase 4 saat mapper database pertama dibuat.
 - Route privat mengembalikan 401 tanpa token.
+- `POST /api/v1/identity/login` **belum** dibuat: endpoint itu butuh tabel
+  `users` dan repository identity, jadi dikerjakan pada Fase 5. Sampai saat itu
+  token untuk uji manual ditandatangani dari luar dengan `JWT_SECRET` yang sama.
+- Dua rute demo dipasang di `apps/api/src/app.rs` untuk membuktikan middleware:
+  `GET /api/v1/identity/me` (auth saja) dan `GET /api/v1/identity/ping`
+  (auth + permission `system.manage`). Keduanya diganti route modul sebenarnya
+  pada Fase 5.
 
 ### Kriteria Selesai
 
@@ -724,14 +781,20 @@ Selalu ikuti urutan ini, jangan melompat:
 `crates/catalog/src/domain/brand.rs`:
 
 ```rust
+use jiff::Timestamp;
 use uuid::Uuid;
 
-#[derive(Debug, Clone)]
+/// Panjang maksimum nama, sama dengan kolom `brands.name VARCHAR(255)`.
+pub const MAX_NAME_LEN: usize = 255;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brand {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
     pub is_active: bool,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 impl Brand {
@@ -741,19 +804,40 @@ impl Brand {
         if name.is_empty() {
             return Err(BrandError::EmptyName);
         }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(BrandError::NameTooLong);
+        }
+
+        // Deskripsi kosong/spasi diperlakukan sama dengan tidak diisi.
+        let description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        let now = Timestamp::now();
+
         Ok(Self {
             id: Uuid::now_v7(),
             name,
             description,
             is_active: true,
+            created_at: now,
+            updated_at: now,
         })
+    }
+
+    /// Nonaktifkan tanpa menghapus baris: produk lama masih merujuk `brand_id`.
+    pub fn deactivate(&mut self) {
+        self.is_active = false;
+        self.updated_at = Timestamp::now();
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum BrandError {
     #[error("nama brand wajib diisi")]
     EmptyName,
+    #[error("nama brand maksimal {MAX_NAME_LEN} karakter")]
+    NameTooLong,
 }
 ```
 
@@ -774,12 +858,16 @@ pub trait BrandRepository: Send + Sync {
 
 ```rust
 // infrastructure/models.rs
+use time::PrimitiveDateTime;
+
 #[derive(sqlx::FromRow)]
 pub struct BrandRow {
-    pub id: String,
+    pub id: String,                     // CHAR(36)
     pub name: String,
     pub description: Option<String>,
-    pub is_active: bool,
+    pub is_active: bool,                // TINYINT(1)
+    pub created_at: PrimitiveDateTime,  // DATETIME(6)
+    pub updated_at: PrimitiveDateTime,
 }
 
 // infrastructure/mapper.rs
@@ -793,10 +881,15 @@ impl TryFrom<BrandRow> for Brand {
             name: row.name,
             description: row.description,
             is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
         })
     }
 }
 ```
+
+Daftar kolom pada query `SELECT` wajib sama dengan field `BrandRow`; sqlx
+memetakan berdasarkan nama kolom, bukan urutan.
 
 ### 4.5 Repository
 
@@ -815,7 +908,8 @@ impl SqlxBrandRepository {
 impl BrandRepository for SqlxBrandRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError> {
         let row = sqlx::query_as::<_, BrandRow>(
-            "SELECT id, name, description, is_active FROM brands WHERE id = ?",
+            "SELECT id, name, description, is_active, created_at, updated_at \
+             FROM brands WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -826,11 +920,11 @@ impl BrandRepository for SqlxBrandRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError> {
         let rows = sqlx::query_as::<_, BrandRow>(
-            "SELECT id, name, description, is_active FROM brands \
-             ORDER BY name LIMIT ? OFFSET ?",
+            "SELECT id, name, description, is_active, created_at, updated_at FROM brands \
+             ORDER BY name ASC, id ASC LIMIT ? OFFSET ?",
         )
-        .bind(limit as i64)
-        .bind(offset as i64)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(&self.pool)
         .await?;
 
@@ -838,7 +932,9 @@ impl BrandRepository for SqlxBrandRepository {
     }
 
     async fn count(&self) -> Result<u64, AppError> {
-        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM brands")
+        // `COUNT(*)` MySQL kembali sebagai BIGINT; `CAST(... AS SIGNED)` membuat
+        // sqlx pasti membacanya sebagai i64.
+        let total: i64 = sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM brands")
             .fetch_one(&self.pool)
             .await?;
         Ok(total as u64)
@@ -846,12 +942,15 @@ impl BrandRepository for SqlxBrandRepository {
 
     async fn create(&self, brand: &Brand) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO brands (id, name, description, is_active) VALUES (?, ?, ?, ?)",
+            "INSERT INTO brands (id, name, description, is_active, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(brand.id.to_string())
         .bind(&brand.name)
         .bind(&brand.description)
         .bind(brand.is_active)
+        .bind(ts_to_sql(brand.created_at))
+        .bind(ts_to_sql(brand.updated_at))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -894,11 +993,17 @@ pub async fn create_brand(
 ) -> Result<(StatusCode, Json<ApiResponse<BrandResponse>>), AppError> {
     req.validate().map_err(|e| AppError::validation(e.to_string()))?;
 
-    let brand = Brand::new(req.name, req.description)
-        .map_err(|e| AppError::validation(e.to_string()))?;
-
     let repo = SqlxBrandRepository::new(state.pool.clone());
-    repo.create(&brand).await?;
+
+    // Command mengembalikan ID; response lengkap diambil lewat query.
+    let id = CreateBrandHandler::new(&repo)
+        .handle(CreateBrandCommand {
+            name: req.name,
+            description: req.description,
+        })
+        .await?;
+
+    let brand = GetBrandHandler::new(&repo).handle(GetBrandQuery { id }).await?;
 
     Ok((StatusCode::CREATED, Json(ApiResponse::ok(BrandResponse::from(&brand)))))
 }
@@ -908,39 +1013,78 @@ Perhatikan sintaks path axum 0.8: `/{id}`, **bukan** `/:id`.
 
 ### 4.7 Daftarkan router
 
-`apps/api/src/app.rs` menggabungkan router semua modul:
+`AppState` tinggal di `crates/shared/src/state.rs` (di-re-export oleh
+`apps/api`) supaya crate modul bisa menulis `router() -> Router<AppState>` tanpa
+dependensi siklik ke `apps/api`. `apps/api/src/app.rs` menggabungkan router
+semua modul:
 
 ```rust
-pub fn build(state: AppState) -> Router {
+pub fn router(state: AppState) -> Router {
     let public = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready));
 
     let private = Router::new()
         .merge(catalog::presentation::router())
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), shared::middleware::auth));
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.config.clone(),
+            shared::middleware::auth,
+        ));
 
-    Router::new()
-        .merge(public)
+    public
         .merge(private)
-        .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
+        .layer(tower_http::trace::TraceLayer::new_for_http())
 }
 ```
 
+Urutan layer: `TraceLayer` paling luar, lalu `auth`, baru `permission` pada
+route yang membutuhkannya.
+
 ### Output
 
-- Modul `catalog` memiliki satu resource lengkap: `brands`.
-- Pola ini menjadi contoh untuk semua resource berikutnya.
+File yang dibuat pada Fase 4:
+
+```
+crates/catalog/src/
+├── domain/brand.rs                     # Brand + BrandError + 3 test unit
+├── ports/brand_repository.rs           # trait BrandRepository
+├── ports/testing.rs                    # FakeBrandRepository (cfg(test))
+├── cqrs/commands/create_brand.rs       # command + handler + 2 test
+├── cqrs/commands/deactivate_brand.rs   # command + handler + 2 test
+├── cqrs/queries/get_brand.rs           # query + handler + 2 test
+├── cqrs/queries/list_brands.rs         # query + handler + 2 test
+├── infrastructure/models.rs            # BrandRow (FromRow)
+├── infrastructure/mapper.rs            # TryFrom<BrandRow> for Brand
+├── infrastructure/repositories/brand_repository.rs
+├── presentation/dto.rs                 # CreateBrandRequest, BrandResponse
+└── presentation/routes.rs              # 4 handler + router()
+crates/catalog/tests/brand_repository_db.rs  # 2 test integrasi MySQL
+crates/shared/src/time_conv.rs               # sql_to_ts / ts_to_sql
+crates/shared/src/state.rs                   # AppState dipindah ke shared
+```
+
+Catatan yang berbeda dari rencana awal:
+
+- `DELETE` mengembalikan `204 No Content` **tanpa** body, jadi tidak memakai
+  amplop (aturan 19.9 menang atas aturan 19.6 untuk kasus ini).
+- Paginasi dinormalisasi di query handler: `page` minimum 1, `limit` default 20
+  dan maksimum 100 (`DEFAULT_LIMIT`, `MAX_LIMIT`).
+- UUID pada path dibaca sebagai `String` lalu di-parse manual, supaya path rusak
+  tetap menghasilkan amplop `422` berbahasa Indonesia.
+- `brands` tidak punya unique index pada `name`, jadi belum ada pengecekan nama
+  duplikat (tidak menambah migrasi baru di fase ini).
+- `created_at`/`updated_at` disimpan eksplisit dari domain agar waktu yang
+  dikembalikan response sama dengan yang tersimpan.
 
 ### Kriteria Selesai
 
-- [ ] `POST /api/v1/catalog/brands` membuat baris di tabel `brands`
-- [ ] `GET /api/v1/catalog/brands` mengembalikan daftar + `meta` paginasi
-- [ ] `GET /api/v1/catalog/brands/{id}` untuk ID tidak ada → `404`
-- [ ] Nama brand kosong → `422`
-- [ ] Tanpa token → `401`
-- [ ] Test integrasi memakai `noto_test` hijau
+- [x] `POST /api/v1/catalog/brands` membuat baris di tabel `brands`
+- [x] `GET /api/v1/catalog/brands` mengembalikan daftar + `meta` paginasi
+- [x] `GET /api/v1/catalog/brands/{id}` untuk ID tidak ada → `404`
+- [x] Nama brand kosong → `422`
+- [x] Tanpa token → `401`
+- [x] Test integrasi memakai `noto_test` hijau
 
 ---
 

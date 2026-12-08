@@ -1,0 +1,78 @@
+//! Implementasi palsu repository untuk test unit tanpa database.
+
+use std::sync::Mutex;
+
+use shared::error::AppError;
+use uuid::Uuid;
+
+use crate::{domain::brand::Brand, ports::brand_repository::BrandRepository};
+
+/// Repository in-memory. Cukup untuk menguji handler; bukan untuk produksi.
+#[derive(Default)]
+pub struct FakeBrandRepository {
+    brands: Mutex<Vec<Brand>>,
+}
+
+impl FakeBrandRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.brands.lock().expect("mutex test tidak poison").len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl BrandRepository for FakeBrandRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError> {
+        let brands = self.brands.lock().expect("mutex test tidak poison");
+
+        Ok(brands.iter().find(|brand| brand.id == id).cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError> {
+        let brands = self.brands.lock().expect("mutex test tidak poison");
+
+        Ok(brands
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self) -> Result<u64, AppError> {
+        let brands = self.brands.lock().expect("mutex test tidak poison");
+
+        Ok(brands.len() as u64)
+    }
+
+    async fn create(&self, brand: &Brand) -> Result<(), AppError> {
+        self.brands
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(brand.clone());
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut brands = self.brands.lock().expect("mutex test tidak poison");
+
+        match brands.iter_mut().find(|brand| brand.id == id) {
+            Some(brand) => {
+                brand.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("brand tidak ditemukan")),
+        }
+    }
+}
