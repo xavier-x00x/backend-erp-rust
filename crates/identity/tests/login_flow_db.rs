@@ -148,6 +148,64 @@ async fn login_menolak_password_salah_dan_user_nonaktif() {
     assert_eq!(sessions_revoked_count(&pool).await, 0);
 }
 
+async fn buat_sesi(
+    sessions: &SqlxSessionRepository,
+    user_id: uuid::Uuid,
+    token_hash: &str,
+    expires_at: jiff::Timestamp,
+    revoked: bool,
+) {
+    sessions
+        .create(&identity::ports::session_repository::Session {
+            id: uuid::Uuid::now_v7(),
+            user_id,
+            token_hash: token_hash.into(),
+            expires_at,
+            revoked_at: revoked.then(jiff::Timestamp::now),
+            created_at: jiff::Timestamp::now(),
+        })
+        .await
+        .expect("insert sesi sukses");
+}
+
+#[tokio::test]
+#[serial]
+async fn purge_menghapus_sesi_dicabut_dan_kedaluwarsa_saja() {
+    let pool = test_pool().await;
+    reset_users(&pool).await;
+    let user = seed_user(&pool, "purge@contoh.com", "rahasia123", true).await;
+    let sessions = SqlxSessionRepository::new(pool.clone());
+
+    let nanti = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second() + 3600)
+        .expect("timestamp valid");
+    let kemarin = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second() - 3600)
+        .expect("timestamp valid");
+
+    buat_sesi(&sessions, user.id, "hash-aktif", nanti, false).await;
+    buat_sesi(&sessions, user.id, "hash-kedaluwarsa", kemarin, false).await;
+    buat_sesi(&sessions, user.id, "hash-dicabut", nanti, true).await;
+
+    let dihapus = sessions.purge_inactive().await.expect("purge harus sukses");
+
+    assert_eq!(dihapus, 2);
+    assert!(
+        sessions
+            .find_by_token_hash("hash-aktif")
+            .await
+            .expect("select sukses")
+            .is_some(),
+        "sesi aktif tidak boleh ikut terhapus"
+    );
+    assert_eq!(sessions_count(&pool).await, 1);
+}
+
+async fn sessions_count(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM user_sessions")
+        .fetch_one(pool)
+        .await
+        .expect("hitung sesi sukses")
+}
+
 async fn sessions_revoked_count(pool: &MySqlPool) -> i64 {
     sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM user_sessions")
         .fetch_one(pool)

@@ -28,4 +28,10 @@ pub trait SessionRepository: Send + Sync {
 
     /// Menandai `revoked_at`. `false` bila sesi tidak ada atau sudah dicabut.
     async fn revoke_by_token_hash(&self, token_hash: &str) -> Result<bool, AppError>;
+
+    /// Menghapus sesi yang sudah tidak bisa dipakai: dicabut (`revoked_at`
+    /// terisi) atau lewat `expires_at`. Mengembalikan jumlah baris terhapus.
+    ///
+    /// Sesi aktif tidak pernah tersentuh, jadi aman dijalankan saat server hidup.
+    async fn purge_inactive(&self) -> Result<u64, AppError>;
 }

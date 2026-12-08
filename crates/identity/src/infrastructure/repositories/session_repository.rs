@@ -61,4 +61,15 @@ impl SessionRepository for SqlxSessionRepository {
 
         Ok(result.rows_affected() > 0)
     }
+
+    async fn purge_inactive(&self) -> Result<u64, AppError> {
+        let result = sqlx::query(
+            "DELETE FROM user_sessions \
+             WHERE revoked_at IS NOT NULL OR expires_at <= CURRENT_TIMESTAMP(6)",
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected())
+    }
 }

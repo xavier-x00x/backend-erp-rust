@@ -29,7 +29,7 @@ migrasi/
 │   ├── 0002_add_indexes.sql
 │   └── 0003_add_unique_indexes.sql
 ├── apps/
-│   └── api/                   # binary: serve, migrate, seed
+│   └── api/                   # binary: serve, purge-sessions
 │       ├── Cargo.toml
 │       └── src/
 │           ├── main.rs        # parsing CLI (clap)

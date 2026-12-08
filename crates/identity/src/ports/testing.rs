@@ -188,6 +188,16 @@ impl SessionRepository for FakeSessionRepository {
             None => Ok(false),
         }
     }
+
+    async fn purge_inactive(&self) -> Result<u64, AppError> {
+        let mut sessions = self.sessions.lock().expect("mutex test tidak poison");
+        let sekarang = Timestamp::now();
+        let sebelum = sessions.len();
+
+        sessions.retain(|session| session.revoked_at.is_none() && session.expires_at > sekarang);
+
+        Ok((sebelum - sessions.len()) as u64)
+    }
 }
 
 /// Repository role & permission in-memory.

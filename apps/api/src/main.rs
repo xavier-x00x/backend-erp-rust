@@ -1,5 +1,27 @@
 use api::{AppState, router};
+use clap::{Parser, Subcommand};
+use identity::{
+    infrastructure::repositories::session_repository::SqlxSessionRepository,
+    ports::session_repository::SessionRepository,
+};
 use shared::{config::Config, database};
+use sqlx::MySqlPool;
+
+/// Perintah baris perintah server noto.
+#[derive(Debug, Parser)]
+#[command(name = "api", about = "Server HTTP noto dan perintah operasional")]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Perintah>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Perintah {
+    /// Menjalankan server HTTP (default bila subcommand tidak diberikan).
+    Serve,
+    /// Menghapus baris `user_sessions` yang sudah dicabut atau kedaluwarsa.
+    PurgeSessions,
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -13,10 +35,21 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    // Parsing argumen lebih dulu supaya `--help` tidak perlu koneksi database.
+    let command = Cli::parse().command.unwrap_or(Perintah::Serve);
+
     let config = Config::from_env()?;
     let pool = database::connect(&config.database_url).await?;
     tracing::info!("koneksi database siap");
 
+    match command {
+        Perintah::Serve => serve(pool, config).await,
+        Perintah::PurgeSessions => purge_sessions(pool).await,
+    }
+}
+
+/// Menjalankan server HTTP sampai proses dihentikan.
+async fn serve(pool: MySqlPool, config: Config) -> anyhow::Result<()> {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], config.app_port));
     let app = router(AppState::new(pool, config));
 
@@ -29,5 +62,20 @@ async fn main() -> anyhow::Result<()> {
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .await?;
+    Ok(())
+}
+
+/// Membersihkan sesi mati sekali jalan, lalu keluar.
+///
+/// Yang dihapus hanya sesi yang **tidak mungkin** dipakai lagi: sudah dicabut
+/// (`revoked_at` terisi) atau sudah lewat `expires_at`. Sesi aktif tidak
+/// tersentuh, jadi perintah ini aman dijalankan kapan saja, termasuk saat
+/// server hidup. Middleware auth sudah menolak sesi mati, jadi tidak ada
+/// perubahan perilaku login; yang berkurang hanya ukuran tabel.
+async fn purge_sessions(pool: MySqlPool) -> anyhow::Result<()> {
+    let sessions = SqlxSessionRepository::new(pool);
+    let dihapus = sessions.purge_inactive().await?;
+
+    println!("{dihapus} baris user_sessions dihapus (dicabut atau kedaluwarsa)");
     Ok(())
 }

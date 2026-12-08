@@ -1192,6 +1192,42 @@ diperbarui.
 - `set_role_permissions` berjalan dalam transaksi dan mengosongkan cache
   `PermissionChecker` setelah berhasil, jadi perubahan akses langsung terasa.
 
+### Perintah operasional
+
+`apps/api` sekarang memakai `clap` dengan dua subcommand:
+
+```bash
+# Menjalankan server HTTP. Tanpa subcommand = `serve`.
+cargo run -p api
+cargo run -p api -- serve
+
+# Menghapus sesi mati sekali jalan, lalu keluar.
+cargo run -p api -- purge-sessions
+```
+
+Cara kerja `purge-sessions`:
+
+1. Membaca konfigurasi yang sama dengan server (`.env` / environment),
+   terutama `DATABASE_URL`.
+2. Menjalankan satu `DELETE FROM user_sessions WHERE revoked_at IS NOT NULL OR
+   expires_at <= CURRENT_TIMESTAMP(6)` lewat
+   `SessionRepository::purge_inactive` (SQL tetap di `infrastructure`).
+3. Mencetak jumlah baris yang dihapus, mis.
+   `12 baris user_sessions dihapus (dicabut atau kedaluwarsa)`, lalu keluar
+   dengan kode `0`.
+
+Sifat penting:
+
+- **Aman diulang**: sesi aktif (`revoked_at IS NULL` dan `expires_at` di masa
+  depan) tidak pernah tersentuh, jadi menjalankannya dua kali hanya
+  menghasilkan `0` pada eksekusi kedua.
+- **Aman saat server hidup**: middleware auth sudah menolak sesi mati, jadi
+  penghapusan tidak mengubah siapa yang boleh login.
+- Dijalankan berkala (cron/Task Scheduler) agar tabel tidak tumbuh tanpa batas,
+  mis. sekali sehari setelah jam kerja.
+- Migrasi skema dan seed **belum** punya subcommand; keduanya masih dijalankan
+  dengan klien `mysql` seperti `schema.md` bagian 7.
+
 ### Kriteria Selesai
 
 - [x] Login benar mengeluarkan JWT yang bisa dipakai ke route privat
