@@ -1072,8 +1072,9 @@ Catatan yang berbeda dari rencana awal:
   dan maksimum 100 (`DEFAULT_LIMIT`, `MAX_LIMIT`).
 - UUID pada path dibaca sebagai `String` lalu di-parse manual, supaya path rusak
   tetap menghasilkan amplop `422` berbahasa Indonesia.
-- `brands` tidak punya unique index pada `name`, jadi belum ada pengecekan nama
-  duplikat (tidak menambah migrasi baru di fase ini).
+- `brands.name` belum unik pada fase ini. Unique index `uq_brands_name`
+  ditambahkan pada Fase 5 lewat `migrations/0003_add_unique_indexes.sql`, dan
+  `CreateBrandHandler` sekarang menolak nama duplikat dengan `409`.
 - `created_at`/`updated_at` disimpan eksplisit dari domain agar waktu yang
   dikembalikan response sama dengan yang tersimpan.
 
@@ -1096,15 +1097,15 @@ Catatan yang berbeda dari rencana awal:
 
 ### Langkah
 
-- [ ] `users`: daftar (paginasi + filter `is_active`, `role`), detail, update
+- [x] `users`: daftar (paginasi + filter `is_active`, `role`), detail, update
       profil, ubah password, nonaktifkan.
-- [ ] Login: cari user by email → `verify_password` → catat `user_sessions`
+- [x] Login: cari user by email → `verify_password` → catat `user_sessions`
       (simpan `token_hash`, bukan token) → terbitkan JWT.
-- [ ] Logout: set `revoked_at` pada sesi.
-- [ ] Role & permission: CRUD `roles`, `permissions`, dan pemetaan
+- [x] Logout: set `revoked_at` pada sesi.
+- [x] Role & permission: CRUD `roles`, `permissions`, dan pemetaan
       `role_permissions`.
-- [ ] Middleware permission memakai data `role_permissions` (cache 60 detik).
-- [ ] Endpoint `GET /api/v1/identity/me` mengembalikan user dari token.
+- [x] Middleware permission memakai data `role_permissions` (cache 60 detik).
+- [x] Endpoint `GET /api/v1/identity/me` mengembalikan user dari token.
 
 ### Aturan khusus
 
@@ -1115,13 +1116,76 @@ Catatan yang berbeda dari rencana awal:
 4. Sesi disimpan dengan `token_hash` = hash dari token; token asli tidak
    disimpan.
 
+### Output
+
+Endpoint yang tersedia:
+
+| Method | Path | Akses |
+|---|---|---|
+| `POST` | `/api/v1/identity/login` | publik (rate limit 5/menit) |
+| `POST` | `/api/v1/identity/logout` | token |
+| `GET` | `/api/v1/identity/me` | token |
+| `PUT` | `/api/v1/identity/me/password` | token (wajib password lama) |
+| `GET` | `/api/v1/identity/users` | `identity.user.read` |
+| `POST` | `/api/v1/identity/users` | `identity.user.manage` |
+| `GET` | `/api/v1/identity/users/{id}` | `identity.user.read` |
+| `PATCH` | `/api/v1/identity/users/{id}` | `identity.user.manage` |
+| `PUT` | `/api/v1/identity/users/{id}/password` | `identity.user.manage` |
+| `DELETE` | `/api/v1/identity/users/{id}` | `identity.user.manage` |
+| `GET` | `/api/v1/identity/roles` | `identity.role.manage` |
+| `POST` | `/api/v1/identity/roles` | `identity.role.manage` |
+| `PUT` | `/api/v1/identity/roles/{id}/permissions` | `identity.role.manage` |
+| `GET` | `/api/v1/identity/permissions` | `identity.role.manage` |
+| `POST` | `/api/v1/identity/permissions` | `identity.role.manage` |
+
+File yang dibuat/diubah:
+
+```
+migrations/0003_add_unique_indexes.sql        # uq_brands_name + uq_user_sessions_token_hash
+crates/shared/src/rate_limit.rs               # RateLimiter (login 5/menit)
+crates/shared/src/token.rs                    # hash_token (SHA-256)
+crates/shared/src/middleware.rs               # PermissionGuard + bearer_token
+crates/shared/src/state.rs                    # AppState.login_limiter
+crates/shared/src/error.rs                    # AppError::RateLimited → 429
+crates/shared/src/permission.rs               # PermissionChecker::clear
+crates/identity/src/domain/{user,role}.rs
+crates/identity/src/ports/{user,session,role}_repository.rs + testing.rs
+crates/identity/src/cqrs/commands/...         # login, logout, user, role, permission
+crates/identity/src/cqrs/queries/...          # get_user, list_users, list_roles, list_permissions
+crates/identity/src/infrastructure/...        # models, mapper, 3 repository
+crates/identity/src/presentation/{dto.rs,routes/}
+crates/identity/tests/login_flow_db.rs        # 2 test integrasi
+crates/identity/tests/permission_guard_db.rs  # 3 test (401/403/200)
+apps/api/src/{app.rs,main.rs}                 # merge identity, connect info
+```
+
+Catatan yang berbeda dari rencana awal:
+
+- `identity::presentation::router(state: &AppState)` menerima state, bukan
+  `router()` tanpa argumen seperti modul lain. Alasannya: `from_fn_with_state`
+  menyuntikkan state middleware sendiri, sehingga middleware `permission` tidak
+  bisa membaca `AppState` milik router. `PermissionGuard` membawa
+  `Arc<PermissionChecker>` + kode permission. Aturan 2.4 `rules.md` sudah
+diperbarui.
+- `AppError` mendapat varian `RateLimited` (`429`, kode `ERR_RATE_LIMITED`).
+- Rate limiter disimpan di memori proses (`AppState.login_limiter`), bukan di
+  database, karena proyek ini tanpa layanan tambahan. Hitungan terpisah per
+  proses dan hilang saat restart.
+- IP pembatas login berasal dari `ConnectInfo`, jadi `main.rs` memakai
+  `into_make_service_with_connect_info`.
+- `PUT /api/v1/identity/me/password` (password lama wajib) dipisah dari
+  `PUT /api/v1/identity/users/{id}/password` (admin, tanpa password lama).
+- Logout idempoten: token yang tidak dikenal tetap `204`.
+- `set_role_permissions` berjalan dalam transaksi dan mengosongkan cache
+  `PermissionChecker` setelah berhasil, jadi perubahan akses langsung terasa.
+
 ### Kriteria Selesai
 
-- [ ] Login benar mengeluarkan JWT yang bisa dipakai ke route privat
-- [ ] Login salah → `401` tanpa membedakan email ada/tidak
-- [ ] Percobaan login berlebih → `429`
-- [ ] User nonaktif tidak bisa login
-- [ ] Test: user tanpa permission → `403`
+- [x] Login benar mengeluarkan JWT yang bisa dipakai ke route privat
+- [x] Login salah → `401` tanpa membedakan email ada/tidak
+- [x] Percobaan login berlebih → `429`
+- [x] User nonaktif tidak bisa login
+- [x] Test: user tanpa permission → `403`
 
 ---
 

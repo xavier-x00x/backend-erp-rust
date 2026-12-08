@@ -26,7 +26,8 @@ migrasi/
 ├── .env.example               # di-commit
 ├── migrations/
 │   ├── 0001_create_tables.sql
-│   └── 0002_add_indexes.sql
+│   ├── 0002_add_indexes.sql
+│   └── 0003_add_unique_indexes.sql
 ├── apps/
 │   └── api/                   # binary: serve, migrate, seed
 │       ├── Cargo.toml
@@ -126,6 +127,12 @@ tracing.workspace = true
    pemilik data.
 4. Setiap modul wajib mengekspor fungsi `pub fn router() -> Router<AppState>`
    agar `apps/api` bisa menggabungkannya.
+
+   Pengecualian: modul yang butuh permission per route (saat ini `identity`)
+   mengekspor `pub fn router(state: &AppState) -> Router<AppState>`.
+   `from_fn_with_state` menyuntikkan state middleware sendiri, jadi middleware
+   `permission` tidak dapat membaca `AppState` milik router; `PermissionGuard`
+   perlu `Arc<PermissionChecker>` dari state tersebut.
 
 ---
 

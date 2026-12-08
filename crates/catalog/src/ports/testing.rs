@@ -38,6 +38,16 @@ impl BrandRepository for FakeBrandRepository {
         Ok(brands.iter().find(|brand| brand.id == id).cloned())
     }
 
+    async fn find_by_name(&self, name: &str) -> Result<Option<Brand>, AppError> {
+        let brands = self.brands.lock().expect("mutex test tidak poison");
+        let dicari = name.trim().to_lowercase();
+
+        Ok(brands
+            .iter()
+            .find(|brand| brand.name.to_lowercase() == dicari)
+            .cloned())
+    }
+
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError> {
         let brands = self.brands.lock().expect("mutex test tidak poison");
 

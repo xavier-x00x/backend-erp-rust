@@ -1,0 +1,12 @@
+//! Command = niat mengubah state.
+
+pub mod change_own_password;
+pub mod create_permission;
+pub mod create_role;
+pub mod create_user;
+pub mod deactivate_user;
+pub mod login;
+pub mod logout;
+pub mod reset_password;
+pub mod set_role_permissions;
+pub mod update_user;

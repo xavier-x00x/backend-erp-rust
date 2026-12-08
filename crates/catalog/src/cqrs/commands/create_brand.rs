@@ -23,10 +23,16 @@ impl<'a> CreateBrandHandler<'a> {
 
     /// Mengembalikan ID brand baru.
     ///
-    /// Response lengkap diambil presentation lewat query, sesuai `rules.md` 4.6.
+    /// Nama duplikat ditolak sebagai `409` sebelum `INSERT`. Unique index
+    /// `uq_brands_name` tetap dipasang sebagai pengaman terakhir bila dua
+    /// request berjalan bersamaan (repository menerjemahkan error 1062).
     pub async fn handle(&self, cmd: CreateBrandCommand) -> Result<Uuid, AppError> {
         let brand = Brand::new(cmd.name, cmd.description)
             .map_err(|err| AppError::validation(err.to_string()))?;
+
+        if self.repo.find_by_name(&brand.name).await?.is_some() {
+            return Err(AppError::conflict("nama brand sudah dipakai"));
+        }
 
         self.repo.create(&brand).await?;
 
@@ -72,5 +78,30 @@ mod tests {
 
         assert!(matches!(err, AppError::Validation(_)));
         assert_eq!(repo.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn create_brand_menolak_nama_duplikat() {
+        let repo = FakeBrandRepository::new();
+        let handler = CreateBrandHandler::new(&repo);
+
+        handler
+            .handle(CreateBrandCommand {
+                name: "Kopi Nusantara".into(),
+                description: None,
+            })
+            .await
+            .expect("pembuatan pertama harus sukses");
+
+        let err = handler
+            .handle(CreateBrandCommand {
+                name: "  kopi nusantara ".into(),
+                description: None,
+            })
+            .await
+            .expect_err("nama sama harus ditolak");
+
+        assert!(matches!(err, AppError::Conflict(_)));
+        assert_eq!(repo.len(), 1);
     }
 }

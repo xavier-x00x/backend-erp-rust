@@ -5,6 +5,21 @@ rust-version.workspace = true
 
 [dependencies]
 shared = { path = "../shared" }
+axum.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+time.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+validator.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower.workspace = true
+serial_test.workspace = true
 
 [lints]
 workspace = true

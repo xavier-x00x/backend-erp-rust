@@ -24,6 +24,8 @@ pub enum AppError {
     NotFound(String),
     #[error("{0}")]
     Conflict(String),
+    #[error("{0}")]
+    RateLimited(String),
     #[error("kesalahan internal")]
     Internal(#[source] anyhow::Error),
 }
@@ -49,6 +51,10 @@ impl AppError {
         Self::Conflict(msg.into())
     }
 
+    pub fn rate_limited(msg: impl Into<String>) -> Self {
+        Self::RateLimited(msg.into())
+    }
+
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
@@ -56,6 +62,7 @@ impl AppError {
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -67,6 +74,7 @@ impl AppError {
             Self::Forbidden(_) => "ERR_FORBIDDEN",
             Self::NotFound(_) => "ERR_NOT_FOUND",
             Self::Conflict(_) => "ERR_CONFLICT",
+            Self::RateLimited(_) => "ERR_RATE_LIMITED",
             Self::Internal(_) => "ERR_INTERNAL",
         }
     }

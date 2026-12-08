@@ -15,6 +15,11 @@ pub trait BrandRepository: Send + Sync {
     /// Mengembalikan `None` jika brand tidak ada.
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError>;
 
+    /// Mencari brand berdasarkan nama. Perbandingan mengikuti collation
+    /// `utf8mb4_0900_ai_ci`, jadi `Kopi` dan `kopi` dianggap sama; inilah yang
+    /// dijaga unique index `uq_brands_name`.
+    async fn find_by_name(&self, name: &str) -> Result<Option<Brand>, AppError>;
+
     /// Mengambil satu halaman brand, diurutkan berdasarkan nama.
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError>;
 

@@ -56,6 +56,7 @@ bigdecimal = { version = "0.4", features = ["serde"] }
 # Auth
 jsonwebtoken = "9"
 bcrypt = "0.19"
+sha2 = "0.10"
 
 # Infrastruktur
 dotenvy = "0.15"

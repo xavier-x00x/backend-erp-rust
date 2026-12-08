@@ -912,6 +912,25 @@ FROM information_schema.statistics
 WHERE table_schema = 'noto' AND table_name = 'products';
 ```
 
+### 4.1 `0003_add_unique_indexes.sql`
+
+Dua unique index yang dibutuhkan modul identity dan catalog:
+
+```sql
+CREATE UNIQUE INDEX uq_brands_name ON brands (name);
+CREATE UNIQUE INDEX uq_user_sessions_token_hash ON user_sessions (token_hash);
+```
+
+- `brands.name` unik: nama brand duplikat harus dijawab `409`, bukan `201`.
+  Collation tabel `utf8mb4_0900_ai_ci` membuat perbandingan tidak membedakan
+  huruf besar/kecil, jadi `Kopi` dan `kopi` dianggap sama.
+- `user_sessions.token_hash` unik: satu hash = satu sesi, dan logout mencari
+  sesi lewat kolom ini.
+
+MySQL tidak punya `CREATE INDEX IF NOT EXISTS`, jadi file itu membuat indeks
+lewat prepared statement yang dicek dari `information_schema.statistics` agar
+aman dijalankan ulang.
+
 ---
 
 ## 5. Pemetaan Tipe MySQL → Rust
@@ -936,7 +955,8 @@ Kolom hasil `GENERATED ALWAYS AS ... STORED` (contoh `stock_opnames.variance`)
 ## 6. Data Awal (Seed)
 
 Data minimal agar aplikasi bisa dipakai. Buat file terpisah
-`migrations/0003_seed_core.sql` (bukan di dalam `0001`).
+`migrations/0004_seed_core.sql` (bukan di dalam `0001`). Nomor `0003` sudah
+dipakai oleh `0003_add_unique_indexes.sql`.
 
 | Tabel | Isi minimal |
 |---|---|
@@ -965,6 +985,7 @@ mysql -u root -prootpassword -e \
 # 2. Terapkan skema
 mysql -u root -prootpassword noto < migrations/0001_create_tables.sql
 mysql -u root -prootpassword noto < migrations/0002_add_indexes.sql
+mysql -u root -prootpassword noto < migrations/0003_add_unique_indexes.sql
 
 # 3. Verifikasi jumlah tabel (harus 45)
 mysql -u root -prootpassword -N -e \

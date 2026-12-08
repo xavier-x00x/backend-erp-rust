@@ -37,6 +37,18 @@ impl BrandRepository for SqlxBrandRepository {
         row.map(TryInto::try_into).transpose()
     }
 
+    async fn find_by_name(&self, name: &str) -> Result<Option<Brand>, AppError> {
+        let row = sqlx::query_as::<_, BrandRow>(
+            "SELECT id, name, description, is_active, created_at, updated_at FROM brands \
+             WHERE name = ? LIMIT 1",
+        )
+        .bind(name.trim())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(TryInto::try_into).transpose()
+    }
+
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError> {
         let rows = sqlx::query_as::<_, BrandRow>(
             "SELECT id, name, description, is_active, created_at, updated_at FROM brands \
@@ -72,7 +84,19 @@ impl BrandRepository for SqlxBrandRepository {
         .bind(ts_to_sql(brand.created_at))
         .bind(ts_to_sql(brand.updated_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            // Pengaman terakhir jika dua request membuat nama sama bersamaan:
+            // unique index menolak, dan klien tetap menerima 409 yang jelas.
+            if err
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                AppError::conflict("nama brand sudah dipakai")
+            } else {
+                AppError::from(err)
+            }
+        })?;
 
         Ok(())
     }

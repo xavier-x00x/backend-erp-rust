@@ -78,6 +78,12 @@ impl PermissionChecker {
         Ok(allowed)
     }
 
+    /// Mengosongkan cache. Dipanggil setelah `role_permissions` diubah supaya
+    /// perubahan permission langsung berlaku, tidak menunggu TTL 60 detik.
+    pub async fn clear(&self) {
+        self.cache.write().await.clear();
+    }
+
     async fn lookup(&self, role: &str, permission: &str) -> Result<bool, AppError> {
         // `CAST(... AS SIGNED)` membuat tipe hasil pasti `i64` di MySQL,
         // tidak bergantung pada jenis BIGINT UNSIGNED dari COUNT.
@@ -94,26 +100,6 @@ impl PermissionChecker {
         .await?;
 
         Ok(total > 0)
-    }
-}
-
-/// State untuk middleware `permission` pada satu route.
-#[derive(Clone)]
-pub struct PermissionState {
-    pub checker: Arc<PermissionChecker>,
-    permission: &'static str,
-}
-
-impl PermissionState {
-    pub fn new(checker: Arc<PermissionChecker>, permission: &'static str) -> Self {
-        Self {
-            checker,
-            permission,
-        }
-    }
-
-    pub fn permission(&self) -> &'static str {
-        self.permission
     }
 }
 

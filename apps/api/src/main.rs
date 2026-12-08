@@ -22,6 +22,12 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("server berjalan di http://{addr}");
-    axum::serve(listener, app).await?;
+
+    // Connect info dipakai pembatas login untuk mengenali IP pemanggil.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

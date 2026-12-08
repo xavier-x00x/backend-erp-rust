@@ -65,6 +65,31 @@ async fn repository_brand_menyimpan_dan_membaca_kembali() {
 
 #[tokio::test]
 #[serial]
+async fn repository_brand_menolak_nama_duplikat() {
+    let pool = test_pool().await;
+    reset_brands(&pool).await;
+    let repo = SqlxBrandRepository::new(pool);
+
+    let pertama = Brand::new("Kopi Nusantara", None).expect("nama valid");
+    repo.create(&pertama).await.expect("insert pertama sukses");
+
+    let kedua = Brand::new("kopi nusantara", None).expect("nama valid");
+    let err = repo
+        .create(&kedua)
+        .await
+        .expect_err("nama sama harus ditolak unique index");
+
+    assert!(matches!(err, AppError::Conflict(_)));
+    assert!(
+        repo.find_by_name("  KOPI NUSANTARA ")
+            .await
+            .expect("select sukses")
+            .is_some()
+    );
+}
+
+#[tokio::test]
+#[serial]
 async fn repository_brand_mengembalikan_not_found() {
     let pool = test_pool().await;
     reset_brands(&pool).await;
