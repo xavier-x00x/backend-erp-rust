@@ -1,0 +1,68 @@
+//! Test integrasi repository komposisi produk terhadap MySQL lokal `noto_test`.
+
+use catalog::{
+    domain::product::Product, domain::product_composition::ProductComposition,
+    infrastructure::repositories::product_composition_repository::SqlxProductCompositionRepository,
+    infrastructure::repositories::product_repository::SqlxProductRepository,
+    ports::product_composition_repository::ProductCompositionRepository,
+    ports::product_repository::ProductRepository,
+};
+use bigdecimal::BigDecimal;
+use serial_test::serial;
+use sqlx::MySqlPool;
+
+const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
+
+async fn test_pool() -> MySqlPool {
+    MySqlPool::connect(TEST_DATABASE_URL)
+        .await
+        .expect("database noto_test harus bisa diakses")
+}
+
+async fn reset_all(pool: &MySqlPool) {
+    sqlx::query("DELETE FROM product_compositions")
+        .execute(pool)
+        .await
+        .expect("reset tabel product_compositions harus sukses");
+    sqlx::query("DELETE FROM products")
+        .execute(pool)
+        .await
+        .expect("reset tabel products harus sukses");
+}
+
+#[tokio::test]
+#[serial]
+async fn repository_product_composition_menyimpan_dan_menghapus() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let product_repo = SqlxProductRepository::new(pool.clone());
+    let product = Product::new("SKU-P", "Produk", None, None, None, BigDecimal::from(10), None, 0, true)
+        .expect("data valid");
+    let component = Product::new("SKU-C", "Komponen", None, None, None, BigDecimal::from(2), None, 0, true)
+        .expect("data valid");
+    product_repo.create(&product).await.expect("insert produk harus sukses");
+    product_repo.create(&component).await.expect("insert komponen harus sukses");
+
+    let repo = SqlxProductCompositionRepository::new(pool.clone());
+    let composition =
+        ProductComposition::new(product.id, component.id, 3, None).expect("data valid");
+    repo.create(&composition).await.expect("insert komposisi harus sukses");
+
+    let tersimpan = repo
+        .find_by_id(composition.id)
+        .await
+        .expect("select harus sukses")
+        .expect("komposisi harus ada");
+    assert_eq!(tersimpan.quantity, 3);
+
+    let daftar = repo
+        .list(Some(product.id), None, 10, 0)
+        .await
+        .expect("list harus sukses");
+    assert_eq!(daftar.len(), 1);
+    assert_eq!(repo.count(Some(product.id), None).await.expect("count harus sukses"), 1);
+
+    repo.delete(composition.id).await.expect("hapus harus sukses");
+    assert!(repo.find_by_id(composition.id).await.expect("select harus sukses").is_none());
+}

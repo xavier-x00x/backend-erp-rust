@@ -5,5 +5,6 @@ pub mod category;
 pub mod price_list;
 pub mod price_list_item;
 pub mod product;
+pub mod product_composition;
 pub mod tax;
 pub mod uom;

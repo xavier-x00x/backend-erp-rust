@@ -25,22 +25,25 @@ use crate::{
             create_category::{CreateCategoryCommand, CreateCategoryHandler},
             create_price_list::{CreatePriceListCommand, CreatePriceListHandler},
             create_price_list_item::{CreatePriceListItemCommand, CreatePriceListItemHandler},
+            create_product_composition::{CreateProductCompositionCommand, CreateProductCompositionHandler},
             create_product::{CreateProductCommand, CreateProductHandler},
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
             deactivate_category::{DeactivateCategoryCommand, DeactivateCategoryHandler},
             deactivate_price_list::{DeactivatePriceListCommand, DeactivatePriceListHandler},
+            delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
+            delete_product_composition::{DeleteProductCompositionCommand, DeleteProductCompositionHandler},
             deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
-            delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
         },
         queries::{
             get_brand::{GetBrandHandler, GetBrandQuery},
             get_category::{GetCategoryHandler, GetCategoryQuery},
             get_price_list::{GetPriceListHandler, GetPriceListQuery},
             get_price_list_item::{GetPriceListItemHandler, GetPriceListItemQuery},
+            get_product_composition::{GetProductCompositionHandler, GetProductCompositionQuery},
             get_product::{GetProductHandler, GetProductQuery},
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
@@ -48,6 +51,7 @@ use crate::{
             list_categories::{self, ListCategoriesHandler, ListCategoriesQuery},
             list_price_list_items::{self, ListPriceListItemsHandler, ListPriceListItemsQuery},
             list_price_lists::{self, ListPriceListsHandler, ListPriceListsQuery},
+            list_product_compositions::{self, ListProductCompositionsHandler, ListProductCompositionsQuery},
             list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
@@ -55,16 +59,20 @@ use crate::{
     },
     infrastructure::repositories::{
         brand_repository::SqlxBrandRepository, category_repository::SqlxCategoryRepository,
-        price_list_item_repository::SqlxPriceListItemRepository,
-        price_list_repository::SqlxPriceListRepository, product_repository::SqlxProductRepository,
-        tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
+                price_list_item_repository::SqlxPriceListItemRepository,
+        price_list_repository::SqlxPriceListRepository,
+        product_composition_repository::SqlxProductCompositionRepository,
+        product_repository::SqlxProductRepository, tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
         BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
-        CreatePriceListItemRequest, CreatePriceListRequest, CreateProductRequest, CreateTaxRequest,
-        CreateUomRequest, ListBrandsParams, ListCategoriesParams, ListPriceListItemsParams,
-        ListPriceListsParams, ListProductsParams, ListTaxesParams, ListUomsParams,
-        PriceListItemResponse, PriceListResponse, ProductResponse, TaxResponse, UomResponse,
+                CreatePriceListItemRequest,
+        CreatePriceListRequest, CreateProductCompositionRequest,
+        CreateProductRequest, CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
+        ListPriceListsParams, ListProductCompositionsParams, ListProductsParams,
+        ListTaxesParams, ListUomsParams,
+                PriceListItemResponse, PriceListResponse, ProductCompositionResponse,
+        ProductResponse, TaxResponse, UomResponse,
     },
 };
 
@@ -102,6 +110,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/catalog/price-list-items/{id}",
             get(get_price_list_item).delete(delete_price_list_item),
+        )
+        .route(
+            "/api/v1/catalog/product-compositions",
+            get(list_product_compositions).post(create_product_composition),
+        )
+        .route(
+            "/api/v1/catalog/product-compositions/{id}",
+            get(get_product_composition).delete(delete_product_composition),
         )
         .route(
             "/api/v1/catalog/products",
@@ -753,4 +769,92 @@ fn parse_price_list_id(raw: &str) -> Result<Uuid, AppError> {
 
 fn parse_price_list_item_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id item harga bukan UUID yang valid"))
+}
+
+/// `POST /api/v1/catalog/product-compositions` → `201`.
+async fn create_product_composition(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProductCompositionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ProductCompositionResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let repo = SqlxProductCompositionRepository::new(state.pool.clone());
+
+    let id = CreateProductCompositionHandler::new(&repo)
+        .handle(CreateProductCompositionCommand {
+            product_id: req.product_id,
+            component_product_id: req.component_product_id,
+            quantity: req.quantity,
+            uom_id: req.uom_id,
+        })
+        .await?;
+
+    let composition = GetProductCompositionHandler::new(&repo)
+        .handle(GetProductCompositionQuery { id })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ProductCompositionResponse::from(&composition))),
+    ))
+}
+
+/// `GET /api/v1/catalog/product-compositions` dengan filter + paginasi.
+async fn list_product_compositions(
+    State(state): State<AppState>,
+    Query(params): Query<ListProductCompositionsParams>,
+) -> Result<Json<ApiResponse<Vec<ProductCompositionResponse>>>, AppError> {
+    let repo = SqlxProductCompositionRepository::new(state.pool.clone());
+
+    let hasil = ListProductCompositionsHandler::new(&repo)
+        .handle(ListProductCompositionsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_product_compositions::DEFAULT_LIMIT),
+            product_id: params.product_id,
+            component_product_id: params.component_product_id,
+        })
+        .await?;
+
+    let data: Vec<ProductCompositionResponse> =
+        hasil.items.iter().map(ProductCompositionResponse::from).collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/product-compositions/{id}` → `404` bila tidak ada.
+async fn get_product_composition(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ProductCompositionResponse>>, AppError> {
+    let id = parse_product_composition_id(&id)?;
+    let repo = SqlxProductCompositionRepository::new(state.pool.clone());
+
+    let composition = GetProductCompositionHandler::new(&repo)
+        .handle(GetProductCompositionQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductCompositionResponse::from(
+        &composition,
+    ))))
+}
+
+/// `DELETE /api/v1/catalog/product-compositions/{id}` → `204`.
+async fn delete_product_composition(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_product_composition_id(&id)?;
+    let repo = SqlxProductCompositionRepository::new(state.pool.clone());
+
+    DeleteProductCompositionHandler::new(&repo)
+        .handle(DeleteProductCompositionCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_product_composition_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id komposisi produk bukan UUID yang valid"))
 }

@@ -78,6 +78,17 @@ pub struct PriceListItemRow {
     pub created_at: PrimitiveDateTime,
 }
 
+/// Satu baris tabel `product_compositions`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductCompositionRow {
+    pub id: String,
+    pub product_id: String,
+    pub component_product_id: String,
+    pub quantity: i32,
+    pub uom_id: Option<String>,
+    pub created_at: PrimitiveDateTime,
+}
+
 /// Satu baris tabel `products`.
 #[derive(Debug, sqlx::FromRow)]
 pub struct ProductRow {

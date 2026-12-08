@@ -9,6 +9,7 @@ use crate::domain::category::Category;
 use crate::domain::price_list::PriceList;
 use crate::domain::price_list_item::PriceListItem;
 use crate::domain::product::Product;
+use crate::domain::product_composition::ProductComposition;
 use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
 
@@ -381,6 +382,55 @@ impl From<&PriceListItem> for PriceListItemResponse {
             valid_from: item.valid_from.map(|value| value.to_string()),
             valid_until: item.valid_until.map(|value| value.to_string()),
             created_at: item.created_at.to_string(),
+        }
+    }
+}
+
+
+/// Body `POST /api/v1/catalog/product-compositions`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateProductCompositionRequest {
+    pub product_id: Uuid,
+    pub component_product_id: Uuid,
+    #[serde(default = "default_one")]
+    #[validate(range(min = 1, message = "kuantitas harus lebih dari 0"))]
+    pub quantity: i32,
+    pub uom_id: Option<Uuid>,
+}
+
+fn default_one() -> i32 {
+    1
+}
+
+/// Query string `GET /api/v1/catalog/product-compositions`.
+#[derive(Debug, Deserialize)]
+pub struct ListProductCompositionsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub product_id: Option<Uuid>,
+    pub component_product_id: Option<Uuid>,
+}
+
+/// Bentuk komposisi produk di response.
+#[derive(Debug, Serialize)]
+pub struct ProductCompositionResponse {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub component_product_id: Uuid,
+    pub quantity: i32,
+    pub uom_id: Option<Uuid>,
+    pub created_at: String,
+}
+
+impl From<&ProductComposition> for ProductCompositionResponse {
+    fn from(composition: &ProductComposition) -> Self {
+        Self {
+            id: composition.id,
+            product_id: composition.product_id,
+            component_product_id: composition.component_product_id,
+            quantity: composition.quantity,
+            uom_id: composition.uom_id,
+            created_at: composition.created_at.to_string(),
         }
     }
 }

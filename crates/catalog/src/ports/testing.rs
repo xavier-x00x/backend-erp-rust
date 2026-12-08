@@ -11,12 +11,14 @@ use crate::{
     domain::price_list::PriceList,
     domain::price_list_item::PriceListItem,
     domain::product::Product,
+    domain::product_composition::ProductComposition,
     domain::tax::Tax,
     domain::uom::Uom,
     ports::brand_repository::BrandRepository,
     ports::category_repository::CategoryRepository,
     ports::price_list_item_repository::PriceListItemRepository,
     ports::price_list_repository::PriceListRepository,
+    ports::product_composition_repository::ProductCompositionRepository,
     ports::product_repository::{ProductFilter, ProductRepository},
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
@@ -606,6 +608,88 @@ impl PriceListItemRepository for FakePriceListItemRepository {
         items.retain(|item| item.id != id);
         if items.len() == before {
             return Err(AppError::not_found("item harga tidak ditemukan"));
+        }
+        Ok(())
+    }
+}
+
+
+/// Repository in-memory untuk komposisi produk (BOM).
+#[derive(Default)]
+pub struct FakeProductCompositionRepository {
+    compositions: Mutex<Vec<ProductComposition>>,
+}
+
+impl FakeProductCompositionRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.compositions.lock().expect("mutex test tidak poison").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl ProductCompositionRepository for FakeProductCompositionRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductComposition>, AppError> {
+        let compositions = self.compositions.lock().expect("mutex test tidak poison");
+        Ok(compositions.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        product_id: Option<Uuid>,
+        component_product_id: Option<Uuid>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<ProductComposition>, AppError> {
+        let compositions = self.compositions.lock().expect("mutex test tidak poison");
+        Ok(compositions
+            .iter()
+            .filter(|item| {
+                product_id.is_none_or(|id| item.product_id == id)
+                    && component_product_id.is_none_or(|id| item.component_product_id == id)
+            })
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(
+        &self,
+        product_id: Option<Uuid>,
+        component_product_id: Option<Uuid>,
+    ) -> Result<u64, AppError> {
+        let compositions = self.compositions.lock().expect("mutex test tidak poison");
+        Ok(compositions
+            .iter()
+            .filter(|item| {
+                product_id.is_none_or(|id| item.product_id == id)
+                    && component_product_id.is_none_or(|id| item.component_product_id == id)
+            })
+            .count() as u64)
+    }
+
+    async fn create(&self, composition: &ProductComposition) -> Result<(), AppError> {
+        self.compositions
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(composition.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut compositions = self.compositions.lock().expect("mutex test tidak poison");
+        let before = compositions.len();
+        compositions.retain(|item| item.id != id);
+        if compositions.len() == before {
+            return Err(AppError::not_found("komposisi produk tidak ditemukan"));
         }
         Ok(())
     }
