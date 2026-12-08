@@ -2,5 +2,7 @@
 
 pub mod get_brand;
 pub mod get_category;
+pub mod get_uom;
 pub mod list_brands;
 pub mod list_categories;
+pub mod list_uoms;

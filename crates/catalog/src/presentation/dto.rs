@@ -6,6 +6,7 @@ use validator::Validate;
 
 use crate::domain::brand::Brand;
 use crate::domain::category::Category;
+use crate::domain::uom::Uom;
 
 /// Body `POST /api/v1/catalog/brands`.
 #[derive(Debug, Deserialize, Validate)]
@@ -97,6 +98,58 @@ impl From<&Category> for CategoryResponse {
             sort_order: category.sort_order,
             created_at: category.created_at.to_string(),
             updated_at: category.updated_at.to_string(),
+        }
+    }
+}
+
+/// Body `POST /api/v1/catalog/uoms`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateUomRequest {
+    #[validate(length(
+        min = 1,
+        max = 50,
+        message = "kode satuan wajib diisi, maksimal 50 karakter"
+    ))]
+    pub code: String,
+    #[validate(length(
+        min = 1,
+        max = 100,
+        message = "nama satuan wajib diisi, maksimal 100 karakter"
+    ))]
+    pub name: String,
+    #[validate(length(max = 20, message = "singkatan maksimal 20 karakter"))]
+    pub abbreviation: Option<String>,
+}
+
+/// Query string `GET /api/v1/catalog/uoms`.
+#[derive(Debug, Deserialize)]
+pub struct ListUomsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+}
+
+/// Bentuk satuan di response.
+#[derive(Debug, Serialize)]
+pub struct UomResponse {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub abbreviation: Option<String>,
+    pub is_active: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&Uom> for UomResponse {
+    fn from(uom: &Uom) -> Self {
+        Self {
+            id: uom.id,
+            code: uom.code.clone(),
+            name: uom.name.clone(),
+            abbreviation: uom.abbreviation.clone(),
+            is_active: uom.is_active,
+            created_at: uom.created_at.to_string(),
+            updated_at: uom.updated_at.to_string(),
         }
     }
 }

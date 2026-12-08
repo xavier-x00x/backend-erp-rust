@@ -6,8 +6,9 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::brand::Brand, domain::category::Category, ports::brand_repository::BrandRepository,
-    ports::category_repository::CategoryRepository,
+    domain::brand::Brand, domain::category::Category, domain::uom::Uom,
+    ports::brand_repository::BrandRepository, ports::category_repository::CategoryRepository,
+    ports::uom_repository::UomRepository,
 };
 
 /// Repository in-memory. Cukup untuk menguji handler; bukan untuk produksi.
@@ -160,6 +161,87 @@ impl CategoryRepository for FakeCategoryRepository {
                 Ok(())
             }
             None => Err(AppError::not_found("kategori tidak ditemukan")),
+        }
+    }
+}
+
+/// Repository in-memory untuk satuan. Cukup untuk menguji handler; bukan
+/// untuk produksi.
+#[derive(Default)]
+pub struct FakeUomRepository {
+    uoms: Mutex<Vec<Uom>>,
+}
+
+impl FakeUomRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.uoms.lock().expect("mutex test tidak poison").len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl UomRepository for FakeUomRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Uom>, AppError> {
+        let uoms = self.uoms.lock().expect("mutex test tidak poison");
+
+        Ok(uoms.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn find_by_code(&self, code: &str) -> Result<Option<Uom>, AppError> {
+        let uoms = self.uoms.lock().expect("mutex test tidak poison");
+        let dicari = code.trim().to_lowercase();
+
+        Ok(uoms
+            .iter()
+            .find(|item| item.code.to_lowercase() == dicari)
+            .cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Uom>, AppError> {
+        let uoms = self.uoms.lock().expect("mutex test tidak poison");
+
+        Ok(uoms
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self) -> Result<u64, AppError> {
+        let uoms = self.uoms.lock().expect("mutex test tidak poison");
+
+        Ok(uoms.len() as u64)
+    }
+
+    async fn create(&self, uom: &Uom) -> Result<(), AppError> {
+        self.uoms
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(uom.clone());
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut uoms = self.uoms.lock().expect("mutex test tidak poison");
+
+        match uoms.iter_mut().find(|item| item.id == id) {
+            Some(uom) => {
+                uom.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("satuan tidak ditemukan")),
         }
     }
 }

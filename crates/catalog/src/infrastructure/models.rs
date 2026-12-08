@@ -28,3 +28,15 @@ pub struct CategoryRow {
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
+
+/// Satu baris tabel `uoms`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct UomRow {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub abbreviation: Option<String>,
+    pub is_active: bool,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}

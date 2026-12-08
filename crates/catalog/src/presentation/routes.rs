@@ -22,22 +22,27 @@ use crate::{
         commands::{
             create_brand::{CreateBrandCommand, CreateBrandHandler},
             create_category::{CreateCategoryCommand, CreateCategoryHandler},
+            create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
             deactivate_category::{DeactivateCategoryCommand, DeactivateCategoryHandler},
+            deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
         },
         queries::{
             get_brand::{GetBrandHandler, GetBrandQuery},
             get_category::{GetCategoryHandler, GetCategoryQuery},
+            get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
             list_categories::{self, ListCategoriesHandler, ListCategoriesQuery},
+            list_uoms::{self, ListUomsHandler, ListUomsQuery},
         },
     },
     infrastructure::repositories::{
         brand_repository::SqlxBrandRepository, category_repository::SqlxCategoryRepository,
+        uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
         BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
-        ListBrandsParams, ListCategoriesParams,
+        CreateUomRequest, ListBrandsParams, ListCategoriesParams, ListUomsParams, UomResponse,
     },
 };
 
@@ -59,6 +64,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/catalog/categories/{id}",
             get(get_category).delete(deactivate_category),
+        )
+        .route("/api/v1/catalog/uoms", get(list_uoms).post(create_uom))
+        .route(
+            "/api/v1/catalog/uoms/{id}",
+            get(get_uom).delete(deactivate_uom),
         )
 }
 
@@ -226,4 +236,83 @@ async fn deactivate_category(
 /// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
 fn parse_category_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id kategori bukan UUID yang valid"))
+}
+
+/// `POST /api/v1/catalog/uoms` → `201` berisi satuan yang baru dibuat.
+async fn create_uom(
+    State(state): State<AppState>,
+    Json(req): Json<CreateUomRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<UomResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let repo = SqlxUomRepository::new(state.pool.clone());
+
+    let id = CreateUomHandler::new(&repo)
+        .handle(CreateUomCommand {
+            code: req.code,
+            name: req.name,
+            abbreviation: req.abbreviation,
+        })
+        .await?;
+
+    let uom = GetUomHandler::new(&repo).handle(GetUomQuery { id }).await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(UomResponse::from(&uom))),
+    ))
+}
+
+/// `GET /api/v1/catalog/uoms?page=1&limit=20` → daftar + `meta` paginasi.
+async fn list_uoms(
+    State(state): State<AppState>,
+    Query(params): Query<ListUomsParams>,
+) -> Result<Json<ApiResponse<Vec<UomResponse>>>, AppError> {
+    let repo = SqlxUomRepository::new(state.pool.clone());
+
+    let hasil = ListUomsHandler::new(&repo)
+        .handle(ListUomsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_uoms::DEFAULT_LIMIT),
+        })
+        .await?;
+
+    let data: Vec<UomResponse> = hasil.items.iter().map(UomResponse::from).collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/uoms/{id}` → `404` bila tidak ada.
+async fn get_uom(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<UomResponse>>, AppError> {
+    let id = parse_uom_id(&id)?;
+    let repo = SqlxUomRepository::new(state.pool.clone());
+
+    let uom = GetUomHandler::new(&repo).handle(GetUomQuery { id }).await?;
+
+    Ok(Json(ApiResponse::ok(UomResponse::from(&uom))))
+}
+
+/// `DELETE /api/v1/catalog/uoms/{id}` → `204` tanpa body (satuan dinonaktifkan).
+async fn deactivate_uom(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_uom_id(&id)?;
+    let repo = SqlxUomRepository::new(state.pool.clone());
+
+    DeactivateUomHandler::new(&repo)
+        .handle(DeactivateUomCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
+fn parse_uom_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id satuan bukan UUID yang valid"))
 }
