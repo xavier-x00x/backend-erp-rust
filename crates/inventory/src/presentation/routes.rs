@@ -12,6 +12,7 @@ use crate::{
     cqrs::{
         commands::{
             create_stock_adjustment::{CreateStockAdjustmentCommand, CreateStockAdjustmentHandler},
+            create_stock_disposal::{CreateStockDisposalCommand, CreateStockDisposalHandler},
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
             create_work_center::{CreateWorkCenterCommand, CreateWorkCenterHandler},
@@ -24,12 +25,17 @@ use crate::{
         },
         queries::{
             get_stock_adjustment::{GetStockAdjustmentHandler, GetStockAdjustmentQuery},
+            get_stock_disposal::{GetStockDisposalHandler, GetStockDisposalQuery},
             get_store::{GetStoreHandler, GetStoreQuery},
             get_warehouse::{GetWarehouseHandler, GetWarehouseQuery},
             get_work_center::{GetWorkCenterHandler, GetWorkCenterQuery},
             list_stock_adjustments::{
                 DEFAULT_LIMIT as SA_DEFAULT_LIMIT, ListStockAdjustmentsHandler,
                 ListStockAdjustmentsQuery,
+            },
+            list_stock_disposals::{
+                DEFAULT_LIMIT as SD_DEFAULT_LIMIT, ListStockDisposalsHandler,
+                ListStockDisposalsQuery,
             },
             list_stores::{
                 DEFAULT_LIMIT as STORE_DEFAULT_LIMIT, ListStoresHandler, ListStoresQuery,
@@ -43,13 +49,14 @@ use crate::{
         },
     },
     infrastructure::repositories::{
-        SqlxStockAdjustmentRepository, SqlxStoreRepository, SqlxWarehouseRepository,
-        SqlxWorkCenterRepository,
+        SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStoreRepository,
+        SqlxWarehouseRepository, SqlxWorkCenterRepository,
     },
     presentation::dto::{
-        CreateStockAdjustmentRequest, CreateStoreRequest, CreateWarehouseRequest,
-        CreateWorkCenterRequest, StockAdjustmentResponse, StoreResponse, UpdateStoreRequest,
-        UpdateWarehouseRequest, UpdateWorkCenterRequest, WarehouseResponse, WorkCenterResponse,
+        CreateStockAdjustmentRequest, CreateStockDisposalRequest, CreateStoreRequest,
+        CreateWarehouseRequest, CreateWorkCenterRequest, StockAdjustmentResponse,
+        StockDisposalResponse, StoreResponse, UpdateStoreRequest, UpdateWarehouseRequest,
+        UpdateWorkCenterRequest, WarehouseResponse, WorkCenterResponse,
     },
 };
 
@@ -74,6 +81,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/inventory/stock-adjustments/{id}",
             get(get_stock_adjustment),
+        )
+        .route(
+            "/api/v1/inventory/stock-disposals",
+            get(list_stock_disposals).post(create_stock_disposal),
+        )
+        .route(
+            "/api/v1/inventory/stock-disposals/{id}",
+            get(get_stock_disposal),
         )
         .route(
             "/api/v1/inventory/stores",
@@ -395,6 +410,61 @@ async fn list_stock_adjustments(
 
 #[derive(serde::Deserialize)]
 struct ListStockAdjustmentsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_stock_disposal(
+    State(state): State<AppState>,
+    Json(req): Json<CreateStockDisposalRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<StockDisposalResponse>>), AppError> {
+    let repo = SqlxStockDisposalRepository::new(state.pool.clone());
+    let item = CreateStockDisposalHandler::new(&repo)
+        .handle(CreateStockDisposalCommand {
+            warehouse_id: req.warehouse_id,
+            product_id: req.product_id,
+            quantity: req.quantity,
+            reason: req.reason,
+            reference_number: req.reference_number,
+            disposed_by: req.disposed_by,
+            notes: req.notes,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(StockDisposalResponse::from(&item))),
+    ))
+}
+
+async fn get_stock_disposal(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<StockDisposalResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id stock disposal tidak valid"))?;
+    let repo = SqlxStockDisposalRepository::new(state.pool.clone());
+    let item = GetStockDisposalHandler::new(&repo)
+        .handle(GetStockDisposalQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(StockDisposalResponse::from(&item))))
+}
+
+async fn list_stock_disposals(
+    State(state): State<AppState>,
+    Query(params): Query<ListStockDisposalsParams>,
+) -> Result<Json<ApiResponse<Vec<StockDisposalResponse>>>, AppError> {
+    let repo = SqlxStockDisposalRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(SD_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListStockDisposalsHandler::new(&repo)
+        .handle(ListStockDisposalsQuery { limit, offset })
+        .await?;
+    let data: Vec<StockDisposalResponse> = items.iter().map(StockDisposalResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(serde::Deserialize)]
+struct ListStockDisposalsParams {
     limit: Option<u32>,
     offset: Option<u32>,
 }

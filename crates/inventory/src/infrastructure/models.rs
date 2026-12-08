@@ -46,3 +46,16 @@ pub struct StockAdjustmentRow {
     pub notes: Option<String>,
     pub created_at: time::PrimitiveDateTime,
 }
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct StockDisposalRow {
+    pub id: String,
+    pub warehouse_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub disposed_by: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: time::PrimitiveDateTime,
+}

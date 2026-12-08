@@ -238,3 +238,40 @@ impl StockAdjustmentRepository for FakeStockAdjustmentRepository {
         Ok(())
     }
 }
+
+use crate::domain::stock_disposal::StockDisposal;
+use crate::ports::stock_disposal_repository::StockDisposalRepository;
+
+#[derive(Default)]
+pub struct FakeStockDisposalRepository {
+    items: Mutex<Vec<StockDisposal>>,
+}
+impl FakeStockDisposalRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl StockDisposalRepository for FakeStockDisposalRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<StockDisposal>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|x| x.id == id)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<StockDisposal>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn create(&self, item: &StockDisposal) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+}

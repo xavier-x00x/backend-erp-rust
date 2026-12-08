@@ -144,3 +144,40 @@ impl From<&crate::domain::stock_adjustment::StockAdjustment> for StockAdjustment
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct CreateStockDisposalRequest {
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub disposed_by: Option<uuid::Uuid>,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct StockDisposalResponse {
+    pub id: uuid::Uuid,
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub disposed_by: Option<uuid::Uuid>,
+    pub notes: Option<String>,
+}
+impl From<&crate::domain::stock_disposal::StockDisposal> for StockDisposalResponse {
+    fn from(s: &crate::domain::stock_disposal::StockDisposal) -> Self {
+        Self {
+            id: s.id,
+            warehouse_id: s.warehouse_id,
+            product_id: s.product_id,
+            quantity: s.quantity,
+            reason: s.reason.clone(),
+            reference_number: s.reference_number.clone(),
+            disposed_by: s.disposed_by,
+            notes: s.notes.clone(),
+        }
+    }
+}

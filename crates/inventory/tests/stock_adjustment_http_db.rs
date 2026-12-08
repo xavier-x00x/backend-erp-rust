@@ -16,6 +16,10 @@ async fn test_pool() -> MySqlPool {
 }
 async fn reset_all(pool: &MySqlPool) {
     let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("DELETE FROM stock_disposals")
+        .execute(&mut *conn)
+        .await
+        .expect("reset sd");
     sqlx::query("DELETE FROM stock_adjustments")
         .execute(&mut *conn)
         .await
