@@ -101,6 +101,35 @@ impl BrandRepository for SqlxBrandRepository {
         Ok(())
     }
 
+    async fn update(&self, brand: &Brand) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE brands SET name = ?, description = ?, is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&brand.name)
+        .bind(&brand.description)
+        .bind(brand.is_active)
+        .bind(ts_to_sql(brand.updated_at))
+        .bind(brand.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            if err
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                AppError::conflict("nama brand sudah dipakai")
+            } else {
+                AppError::from(err)
+            }
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("brand tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE brands SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

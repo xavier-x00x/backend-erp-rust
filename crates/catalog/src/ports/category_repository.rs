@@ -21,6 +21,9 @@ pub trait CategoryRepository: Send + Sync {
     /// Menyimpan kategori baru. ID sudah dibuat domain.
     async fn create(&self, category: &Category) -> Result<(), AppError>;
 
+    /// Memperbarui kategori. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn update(&self, category: &Category) -> Result<(), AppError>;
+
     /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

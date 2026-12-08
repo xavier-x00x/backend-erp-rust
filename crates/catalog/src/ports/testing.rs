@@ -11,8 +11,8 @@ use crate::{
     domain::price_list::PriceList,
     domain::price_list_item::PriceListItem,
     domain::product::Product,
-    domain::product_price::ProductPrice,
     domain::product_composition::ProductComposition,
+    domain::product_price::ProductPrice,
     domain::product_uom_conversion::ProductUomConversion,
     domain::tax::Tax,
     domain::uom::Uom,
@@ -22,8 +22,8 @@ use crate::{
     ports::price_list_repository::PriceListRepository,
     ports::product_composition_repository::ProductCompositionRepository,
     ports::product_price_repository::ProductPriceRepository,
-    ports::product_uom_conversion_repository::ProductUomConversionRepository,
     ports::product_repository::{ProductFilter, ProductRepository},
+    ports::product_uom_conversion_repository::ProductUomConversionRepository,
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
 };
@@ -93,6 +93,18 @@ impl BrandRepository for FakeBrandRepository {
             .push(brand.clone());
 
         Ok(())
+    }
+
+    async fn update(&self, brand: &Brand) -> Result<(), AppError> {
+        let mut brands = self.brands.lock().expect("mutex test tidak poison");
+
+        match brands.iter_mut().find(|item| item.id == brand.id) {
+            Some(existing) => {
+                *existing = brand.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("brand tidak ditemukan")),
+        }
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
@@ -167,6 +179,18 @@ impl CategoryRepository for FakeCategoryRepository {
             .push(category.clone());
 
         Ok(())
+    }
+
+    async fn update(&self, category: &Category) -> Result<(), AppError> {
+        let mut categories = self.categories.lock().expect("mutex test tidak poison");
+
+        match categories.iter_mut().find(|item| item.id == category.id) {
+            Some(existing) => {
+                *existing = category.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("kategori tidak ditemukan")),
+        }
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
@@ -250,6 +274,18 @@ impl UomRepository for FakeUomRepository {
         Ok(())
     }
 
+    async fn update(&self, uom: &Uom) -> Result<(), AppError> {
+        let mut uoms = self.uoms.lock().expect("mutex test tidak poison");
+
+        match uoms.iter_mut().find(|item| item.id == uom.id) {
+            Some(existing) => {
+                *existing = uom.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("satuan tidak ditemukan")),
+        }
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let mut uoms = self.uoms.lock().expect("mutex test tidak poison");
 
@@ -329,6 +365,18 @@ impl TaxRepository for FakeTaxRepository {
             .push(tax.clone());
 
         Ok(())
+    }
+
+    async fn update(&self, tax: &Tax) -> Result<(), AppError> {
+        let mut taxes = self.taxes.lock().expect("mutex test tidak poison");
+
+        match taxes.iter_mut().find(|item| item.id == tax.id) {
+            Some(existing) => {
+                *existing = tax.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("pajak tidak ditemukan")),
+        }
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
@@ -449,6 +497,18 @@ impl ProductRepository for FakeProductRepository {
         Ok(())
     }
 
+    async fn update(&self, product: &Product) -> Result<(), AppError> {
+        let mut products = self.products.lock().expect("mutex test tidak poison");
+
+        match products.iter_mut().find(|item| item.id == product.id) {
+            Some(existing) => {
+                *existing = product.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("produk tidak ditemukan")),
+        }
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let mut products = self.products.lock().expect("mutex test tidak poison");
 
@@ -516,12 +576,25 @@ impl PriceListRepository for FakePriceListRepository {
             .count() as u64)
     }
 
-    async fn create(&self, price_list: &PriceList) -> Result<(), AppError> {
+        async fn create(&self, price_list: &PriceList) -> Result<(), AppError> {
         self.price_lists
             .lock()
             .expect("mutex test tidak poison")
             .push(price_list.clone());
+
         Ok(())
+    }
+
+    async fn update(&self, price_list: &PriceList) -> Result<(), AppError> {
+        let mut price_lists = self.price_lists.lock().expect("mutex test tidak poison");
+
+        match price_lists.iter_mut().find(|item| item.id == price_list.id) {
+            Some(existing) => {
+                *existing = price_list.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("daftar harga tidak ditemukan")),
+        }
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
@@ -617,7 +690,6 @@ impl PriceListItemRepository for FakePriceListItemRepository {
     }
 }
 
-
 /// Repository in-memory untuk komposisi produk (BOM).
 #[derive(Default)]
 pub struct FakeProductCompositionRepository {
@@ -630,7 +702,10 @@ impl FakeProductCompositionRepository {
     }
 
     pub fn len(&self) -> usize {
-        self.compositions.lock().expect("mutex test tidak poison").len()
+        self.compositions
+            .lock()
+            .expect("mutex test tidak poison")
+            .len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -698,7 +773,6 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
         Ok(())
     }
 }
-
 
 /// Repository in-memory untuk harga produk.
 #[derive(Default)]
@@ -785,7 +859,6 @@ impl ProductPriceRepository for FakeProductPriceRepository {
     }
 }
 
-
 /// Repository in-memory untuk konversi satuan produk.
 #[derive(Default)]
 pub struct FakeProductUomConversionRepository {
@@ -798,7 +871,10 @@ impl FakeProductUomConversionRepository {
     }
 
     pub fn len(&self) -> usize {
-        self.conversions.lock().expect("mutex test tidak poison").len()
+        self.conversions
+            .lock()
+            .expect("mutex test tidak poison")
+            .len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -833,11 +909,7 @@ impl ProductUomConversionRepository for FakeProductUomConversionRepository {
             .collect())
     }
 
-    async fn count(
-        &self,
-        product_id: Option<Uuid>,
-        uom_id: Option<Uuid>,
-    ) -> Result<u64, AppError> {
+    async fn count(&self, product_id: Option<Uuid>, uom_id: Option<Uuid>) -> Result<u64, AppError> {
         let conversions = self.conversions.lock().expect("mutex test tidak poison");
         Ok(conversions
             .iter()
@@ -861,7 +933,9 @@ impl ProductUomConversionRepository for FakeProductUomConversionRepository {
         let before = conversions.len();
         conversions.retain(|item| item.id != id);
         if conversions.len() == before {
-            return Err(AppError::not_found("konversi satuan produk tidak ditemukan"));
+            return Err(AppError::not_found(
+                "konversi satuan produk tidak ditemukan",
+            ));
         }
         Ok(())
     }

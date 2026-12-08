@@ -74,6 +74,48 @@ impl Uom {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data satuan.
+    pub fn update(
+        &mut self,
+        code: impl Into<String>,
+        name: impl Into<String>,
+        abbreviation: Option<String>,
+        is_active: bool,
+    ) -> Result<(), UomError> {
+        let code = code.into().trim().to_string();
+        if code.is_empty() {
+            return Err(UomError::EmptyCode);
+        }
+        if code.chars().count() > MAX_CODE_LEN {
+            return Err(UomError::CodeTooLong);
+        }
+
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(UomError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(UomError::NameTooLong);
+        }
+
+        let abbreviation = abbreviation
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        if let Some(value) = &abbreviation
+            && value.chars().count() > MAX_ABBREVIATION_LEN
+        {
+            return Err(UomError::AbbreviationTooLong);
+        }
+
+        self.code = code;
+        self.name = name;
+        self.abbreviation = abbreviation;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis satuan.

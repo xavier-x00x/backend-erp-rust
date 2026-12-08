@@ -18,11 +18,7 @@ pub trait ProductUomConversionRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<ProductUomConversion>, AppError>;
 
-    async fn count(
-        &self,
-        product_id: Option<Uuid>,
-        uom_id: Option<Uuid>,
-    ) -> Result<u64, AppError>;
+    async fn count(&self, product_id: Option<Uuid>, uom_id: Option<Uuid>) -> Result<u64, AppError>;
 
     async fn create(&self, conversion: &ProductUomConversion) -> Result<(), AppError>;
 

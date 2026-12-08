@@ -37,8 +37,18 @@ mod tests {
     #[tokio::test]
     async fn get_product_mengembalikan_produk_yang_ada() {
         let repo = FakeProductRepository::new();
-        let product = Product::new("SKU", "Produk", None, None, None, BigDecimal::from(10), None, 0, true)
-            .expect("data valid");
+        let product = Product::new(
+            "SKU",
+            "Produk",
+            None,
+            None,
+            None,
+            BigDecimal::from(10),
+            None,
+            0,
+            true,
+        )
+        .expect("data valid");
         repo.create(&product).await.expect("seed harus sukses");
 
         let hasil = GetProductHandler::new(&repo)

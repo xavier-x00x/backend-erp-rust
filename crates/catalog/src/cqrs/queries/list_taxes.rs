@@ -58,8 +58,12 @@ mod tests {
 
     async fn seed(repo: &FakeTaxRepository, jumlah: usize) {
         for i in 0..jumlah {
-            let tax = Tax::new(format!("T{i:02}"), format!("Tax {i:02}"), bigdecimal::BigDecimal::from(i as i64))
-                .expect("data valid");
+            let tax = Tax::new(
+                format!("T{i:02}"),
+                format!("Tax {i:02}"),
+                bigdecimal::BigDecimal::from(i as i64),
+            )
+            .expect("data valid");
             repo.create(&tax).await.expect("seed harus sukses");
         }
     }

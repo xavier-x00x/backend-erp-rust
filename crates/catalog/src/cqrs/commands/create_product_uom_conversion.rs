@@ -84,7 +84,12 @@ mod tests {
             .expect("pembuatan harus sukses");
 
         assert_eq!(repo.len(), 1);
-        assert!(repo.find_by_id(id).await.expect("query harus sukses").is_some());
+        assert!(
+            repo.find_by_id(id)
+                .await
+                .expect("query harus sukses")
+                .is_some()
+        );
     }
 
     #[tokio::test]

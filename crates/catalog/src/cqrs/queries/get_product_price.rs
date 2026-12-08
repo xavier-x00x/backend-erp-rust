@@ -4,8 +4,7 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::product_price::ProductPrice,
-    ports::product_price_repository::ProductPriceRepository,
+    domain::product_price::ProductPrice, ports::product_price_repository::ProductPriceRepository,
 };
 
 /// Niat membaca satu harga produk berdasarkan ID.
@@ -34,10 +33,7 @@ impl<'a> GetProductPriceHandler<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        domain::product_price::ProductPrice,
-        ports::testing::FakeProductPriceRepository,
-    };
+    use crate::{domain::product_price::ProductPrice, ports::testing::FakeProductPriceRepository};
     use bigdecimal::BigDecimal;
 
     #[tokio::test]

@@ -34,8 +34,18 @@ mod tests {
     #[tokio::test]
     async fn deactivate_product_mengubah_status_aktif() {
         let repo = FakeProductRepository::new();
-        let product = Product::new("SKU", "Produk", None, None, None, BigDecimal::from(10), None, 0, true)
-            .expect("data valid");
+        let product = Product::new(
+            "SKU",
+            "Produk",
+            None,
+            None,
+            None,
+            BigDecimal::from(10),
+            None,
+            0,
+            true,
+        )
+        .expect("data valid");
         repo.create(&product).await.expect("seed harus sukses");
 
         DeactivateProductHandler::new(&repo)

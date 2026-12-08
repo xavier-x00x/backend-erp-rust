@@ -100,6 +100,70 @@ impl Product {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data produk.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self,
+        sku: impl Into<String>,
+        name: impl Into<String>,
+        description: Option<String>,
+        category_id: Option<Uuid>,
+        brand_id: Option<Uuid>,
+        price: BigDecimal,
+        cost_price: Option<BigDecimal>,
+        stock_quantity: i32,
+        is_tracked: bool,
+        is_active: bool,
+    ) -> Result<(), ProductError> {
+        let sku = sku.into().trim().to_string();
+        if sku.is_empty() {
+            return Err(ProductError::EmptySku);
+        }
+        if sku.chars().count() > MAX_SKU_LEN {
+            return Err(ProductError::SkuTooLong);
+        }
+
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(ProductError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(ProductError::NameTooLong);
+        }
+
+        if price < 0 {
+            return Err(ProductError::NegativePrice);
+        }
+
+        if let Some(cost) = &cost_price
+            && *cost < 0
+        {
+            return Err(ProductError::NegativeCostPrice);
+        }
+
+        if stock_quantity < 0 {
+            return Err(ProductError::NegativeStock);
+        }
+
+        let description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        self.sku = sku;
+        self.name = name;
+        self.description = description;
+        self.category_id = category_id;
+        self.brand_id = brand_id;
+        self.price = price;
+        self.cost_price = cost_price;
+        self.stock_quantity = stock_quantity;
+        self.is_tracked = is_tracked;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis produk.

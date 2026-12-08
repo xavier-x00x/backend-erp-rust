@@ -29,6 +29,9 @@ pub trait BrandRepository: Send + Sync {
     /// Menyimpan brand baru. ID sudah dibuat domain.
     async fn create(&self, brand: &Brand) -> Result<(), AppError>;
 
+    /// Memperbarui brand. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn update(&self, brand: &Brand) -> Result<(), AppError>;
+
     /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

@@ -23,7 +23,10 @@ impl<'a> GetProductUomConversionHandler<'a> {
         Self { repo }
     }
 
-    pub async fn handle(&self, query: GetProductUomConversionQuery) -> Result<ProductUomConversion, AppError> {
+    pub async fn handle(
+        &self,
+        query: GetProductUomConversionQuery,
+    ) -> Result<ProductUomConversion, AppError> {
         self.repo
             .find_by_id(query.id)
             .await?

@@ -58,8 +58,8 @@ mod tests {
     fn komposisi_menolak_referensi_diri() {
         let id = Uuid::now_v7();
 
-        let err = ProductComposition::new(id, id, 1, None)
-            .expect_err("referensi diri harus ditolak");
+        let err =
+            ProductComposition::new(id, id, 1, None).expect_err("referensi diri harus ditolak");
 
         assert_eq!(err, ProductCompositionError::SelfReference);
     }
@@ -74,13 +74,8 @@ mod tests {
 
     #[test]
     fn komposisi_valid() {
-        let composition = ProductComposition::new(
-            Uuid::now_v7(),
-            Uuid::now_v7(),
-            2,
-            None,
-        )
-        .expect("data valid");
+        let composition =
+            ProductComposition::new(Uuid::now_v7(), Uuid::now_v7(), 2, None).expect("data valid");
 
         assert_eq!(composition.quantity, 2);
     }

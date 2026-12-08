@@ -86,6 +86,27 @@ impl PriceListRepository for SqlxPriceListRepository {
         Ok(())
     }
 
+    async fn update(&self, price_list: &PriceList) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE price_lists SET name = ?, description = ?, is_active = ?, starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&price_list.name)
+        .bind(&price_list.description)
+        .bind(price_list.is_active)
+        .bind(price_list.starts_at.map(ts_to_sql))
+        .bind(price_list.ends_at.map(ts_to_sql))
+        .bind(ts_to_sql(price_list.updated_at))
+        .bind(price_list.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("daftar harga tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE price_lists SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

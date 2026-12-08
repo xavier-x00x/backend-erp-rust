@@ -65,11 +65,7 @@ impl ProductUomConversionRepository for SqlxProductUomConversionRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn count(
-        &self,
-        product_id: Option<Uuid>,
-        uom_id: Option<Uuid>,
-    ) -> Result<u64, AppError> {
+    async fn count(&self, product_id: Option<Uuid>, uom_id: Option<Uuid>) -> Result<u64, AppError> {
         let product_id = product_id.map(|id| id.to_string());
         let uom_id = uom_id.map(|id| id.to_string());
 
@@ -119,7 +115,9 @@ impl ProductUomConversionRepository for SqlxProductUomConversionRepository {
             .await?;
 
         if result.rows_affected() == 0 {
-            return Err(AppError::not_found("konversi satuan produk tidak ditemukan"));
+            return Err(AppError::not_found(
+                "konversi satuan produk tidak ditemukan",
+            ));
         }
 
         Ok(())

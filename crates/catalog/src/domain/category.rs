@@ -69,6 +69,42 @@ impl Category {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data kategori. Mengembalikan kesalahan validasi nama.
+    pub fn update(
+        &mut self,
+        name: impl Into<String>,
+        description: Option<String>,
+        parent_id: Option<Uuid>,
+        sort_order: i32,
+        is_active: bool,
+    ) -> Result<(), CategoryError> {
+        let name = name.into().trim().to_string();
+
+        if name.is_empty() {
+            return Err(CategoryError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(CategoryError::NameTooLong);
+        }
+
+        let description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        if parent_id == Some(self.id) {
+            return Err(CategoryError::SelfParent);
+        }
+
+        self.name = name;
+        self.description = description;
+        self.parent_id = parent_id;
+        self.sort_order = sort_order;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis kategori.
@@ -78,6 +114,8 @@ pub enum CategoryError {
     EmptyName,
     #[error("nama kategori maksimal {MAX_NAME_LEN} karakter")]
     NameTooLong,
+    #[error("kategori tidak boleh menjadi induk dirinya sendiri")]
+    SelfParent,
 }
 
 #[cfg(test)]

@@ -74,6 +74,27 @@ impl CategoryRepository for SqlxCategoryRepository {
         Ok(())
     }
 
+    async fn update(&self, category: &Category) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE categories SET name = ?, description = ?, parent_id = ?, sort_order = ?, is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&category.name)
+        .bind(&category.description)
+        .bind(category.parent_id.map(|value| value.to_string()))
+        .bind(category.sort_order)
+        .bind(category.is_active)
+        .bind(ts_to_sql(category.updated_at))
+        .bind(category.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("kategori tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE categories SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

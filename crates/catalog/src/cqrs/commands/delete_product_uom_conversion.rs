@@ -57,7 +57,12 @@ mod tests {
             .await
             .expect("hapus harus sukses");
 
-        assert!(repo.find_by_id(conversion.id).await.expect("query harus sukses").is_none());
+        assert!(
+            repo.find_by_id(conversion.id)
+                .await
+                .expect("query harus sukses")
+                .is_none()
+        );
     }
 
     #[tokio::test]

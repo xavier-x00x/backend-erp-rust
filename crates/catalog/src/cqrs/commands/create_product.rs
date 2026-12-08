@@ -4,10 +4,7 @@ use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{
-    domain::product::Product,
-    ports::product_repository::ProductRepository,
-};
+use crate::{domain::product::Product, ports::product_repository::ProductRepository};
 
 /// Niat membuat satu produk baru.
 #[allow(clippy::too_many_arguments)]

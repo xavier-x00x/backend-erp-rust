@@ -36,13 +36,8 @@ mod tests {
     #[tokio::test]
     async fn delete_product_composition_menghapus_komposisi() {
         let repo = FakeProductCompositionRepository::new();
-        let composition = ProductComposition::new(
-            Uuid::now_v7(),
-            Uuid::now_v7(),
-            2,
-            None,
-        )
-        .expect("data valid");
+        let composition =
+            ProductComposition::new(Uuid::now_v7(), Uuid::now_v7(), 2, None).expect("data valid");
         repo.create(&composition).await.expect("seed harus sukses");
 
         DeleteProductCompositionHandler::new(&repo)
@@ -50,7 +45,12 @@ mod tests {
             .await
             .expect("hapus harus sukses");
 
-        assert!(repo.find_by_id(composition.id).await.expect("query harus sukses").is_none());
+        assert!(
+            repo.find_by_id(composition.id)
+                .await
+                .expect("query harus sukses")
+                .is_none()
+        );
     }
 
     #[tokio::test]

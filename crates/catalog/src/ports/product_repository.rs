@@ -38,6 +38,9 @@ pub trait ProductRepository: Send + Sync {
     /// Menyimpan produk baru. ID sudah dibuat domain.
     async fn create(&self, product: &Product) -> Result<(), AppError>;
 
+    /// Memperbarui produk. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn update(&self, product: &Product) -> Result<(), AppError>;
+
     /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

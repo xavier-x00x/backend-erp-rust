@@ -34,8 +34,8 @@ async fn repository_price_list_menyimpan_dan_membaca_kembali() {
     reset_price_lists(&pool).await;
     let repo = SqlxPriceListRepository::new(pool.clone());
 
-    let price_list = PriceList::new("Harga Grosir", Some("deskripsi".into()), None, None)
-        .expect("data valid");
+    let price_list =
+        PriceList::new("Harga Grosir", Some("deskripsi".into()), None, None).expect("data valid");
     repo.create(&price_list).await.expect("insert harus sukses");
 
     let tersimpan = repo

@@ -155,6 +155,43 @@ impl ProductRepository for SqlxProductRepository {
         Ok(())
     }
 
+    async fn update(&self, product: &Product) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE products SET sku = ?, name = ?, description = ?, category_id = ?, brand_id = ?, \
+             price = ?, cost_price = ?, stock_quantity = ?, is_active = ?, is_tracked = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&product.sku)
+        .bind(&product.name)
+        .bind(&product.description)
+        .bind(product.category_id.map(|id| id.to_string()))
+        .bind(product.brand_id.map(|id| id.to_string()))
+        .bind(&product.price)
+        .bind(&product.cost_price)
+        .bind(product.stock_quantity)
+        .bind(product.is_active)
+        .bind(product.is_tracked)
+        .bind(ts_to_sql(product.updated_at))
+        .bind(product.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            if err
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                AppError::conflict("SKU produk sudah dipakai")
+            } else {
+                AppError::from(err)
+            }
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("produk tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE products SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
@@ -171,4 +208,3 @@ impl ProductRepository for SqlxProductRepository {
         Ok(())
     }
 }
-

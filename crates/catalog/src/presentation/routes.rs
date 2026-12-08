@@ -25,41 +25,61 @@ use crate::{
             create_category::{CreateCategoryCommand, CreateCategoryHandler},
             create_price_list::{CreatePriceListCommand, CreatePriceListHandler},
             create_price_list_item::{CreatePriceListItemCommand, CreatePriceListItemHandler},
-            create_product_composition::{CreateProductCompositionCommand, CreateProductCompositionHandler},
             create_product::{CreateProductCommand, CreateProductHandler},
+            create_product_composition::{
+                CreateProductCompositionCommand, CreateProductCompositionHandler,
+            },
             create_product_price::{CreateProductPriceCommand, CreateProductPriceHandler},
-            create_product_uom_conversion::{CreateProductUomConversionCommand, CreateProductUomConversionHandler},
+            create_product_uom_conversion::{
+                CreateProductUomConversionCommand, CreateProductUomConversionHandler,
+            },
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
+            update_brand::{UpdateBrandCommand, UpdateBrandHandler},
+            update_category::{UpdateCategoryCommand, UpdateCategoryHandler},
+            update_price_list::{UpdatePriceListCommand, UpdatePriceListHandler},
+            update_product::{UpdateProductCommand, UpdateProductHandler},
+            update_tax::{UpdateTaxCommand, UpdateTaxHandler},
+            update_uom::{UpdateUomCommand, UpdateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
             deactivate_category::{DeactivateCategoryCommand, DeactivateCategoryHandler},
             deactivate_price_list::{DeactivatePriceListCommand, DeactivatePriceListHandler},
-            delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
-            delete_product_composition::{DeleteProductCompositionCommand, DeleteProductCompositionHandler},
-            delete_product_price::{DeleteProductPriceCommand, DeleteProductPriceHandler},
-            delete_product_uom_conversion::{DeleteProductUomConversionCommand, DeleteProductUomConversionHandler},
             deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
+            delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
+            delete_product_composition::{
+                DeleteProductCompositionCommand, DeleteProductCompositionHandler,
+            },
+            delete_product_price::{DeleteProductPriceCommand, DeleteProductPriceHandler},
+            delete_product_uom_conversion::{
+                DeleteProductUomConversionCommand, DeleteProductUomConversionHandler,
+            },
         },
         queries::{
             get_brand::{GetBrandHandler, GetBrandQuery},
             get_category::{GetCategoryHandler, GetCategoryQuery},
             get_price_list::{GetPriceListHandler, GetPriceListQuery},
             get_price_list_item::{GetPriceListItemHandler, GetPriceListItemQuery},
-            get_product_composition::{GetProductCompositionHandler, GetProductCompositionQuery},
             get_product::{GetProductHandler, GetProductQuery},
+            get_product_composition::{GetProductCompositionHandler, GetProductCompositionQuery},
             get_product_price::{GetProductPriceHandler, GetProductPriceQuery},
-            get_product_uom_conversion::{GetProductUomConversionHandler, GetProductUomConversionQuery},
+            get_product_uom_conversion::{
+                GetProductUomConversionHandler, GetProductUomConversionQuery,
+            },
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
             list_categories::{self, ListCategoriesHandler, ListCategoriesQuery},
             list_price_list_items::{self, ListPriceListItemsHandler, ListPriceListItemsQuery},
             list_price_lists::{self, ListPriceListsHandler, ListPriceListsQuery},
-            list_product_compositions::{self, ListProductCompositionsHandler, ListProductCompositionsQuery},
+            list_product_compositions::{
+                self, ListProductCompositionsHandler, ListProductCompositionsQuery,
+            },
             list_product_prices::{self, ListProductPricesHandler, ListProductPricesQuery},
-            list_product_uom_conversions::{self, ListProductUomConversionsHandler, ListProductUomConversionsQuery},
+            list_product_uom_conversions::{
+                self, ListProductUomConversionsHandler, ListProductUomConversionsQuery,
+            },
             list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
@@ -67,7 +87,7 @@ use crate::{
     },
     infrastructure::repositories::{
         brand_repository::SqlxBrandRepository, category_repository::SqlxCategoryRepository,
-                price_list_item_repository::SqlxPriceListItemRepository,
+        price_list_item_repository::SqlxPriceListItemRepository,
         price_list_repository::SqlxPriceListRepository,
         product_composition_repository::SqlxProductCompositionRepository,
         product_price_repository::SqlxProductPriceRepository,
@@ -77,16 +97,16 @@ use crate::{
     },
     presentation::dto::{
         BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
-                CreatePriceListItemRequest,
-        CreatePriceListRequest,         CreateProductCompositionRequest,
-        CreateProductPriceRequest,
-        CreateProductRequest, CreateProductUomConversionRequest,
-        CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
-        ListPriceListsParams,         ListProductCompositionsParams,         ListProductPricesParams, ListProductUomConversionsParams,
-        ListProductsParams, ListTaxesParams, ListUomsParams,
-                PriceListItemResponse, PriceListResponse,         ProductCompositionResponse,
-        ProductPriceResponse, ProductResponse,
-        ProductUomConversionResponse, TaxResponse, UomResponse,
+        CreatePriceListItemRequest, CreatePriceListRequest, CreateProductCompositionRequest,
+        CreateProductPriceRequest, CreateProductRequest, CreateProductUomConversionRequest,
+        CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,
+        UpdatePriceListRequest, UpdateProductRequest, UpdateTaxRequest, UpdateUomRequest,
+        ListPriceListItemsParams, ListPriceListsParams, ListProductCompositionsParams,
+        ListProductPricesParams, ListProductUomConversionsParams, ListProductsParams,
+        ListTaxesParams, ListUomsParams, PriceListItemResponse, PriceListResponse,
+        ProductCompositionResponse, ProductPriceResponse, ProductResponse,
+        ProductUomConversionResponse, TaxResponse, UomResponse, UpdateBrandRequest,
+        UpdateCategoryRequest,
     },
 };
 
@@ -99,7 +119,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/catalog/brands/{id}",
-            get(get_brand).delete(deactivate_brand),
+            get(get_brand).put(update_brand).delete(deactivate_brand),
         )
         .route(
             "/api/v1/catalog/categories",
@@ -107,7 +127,9 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/catalog/categories/{id}",
-            get(get_category).delete(deactivate_category),
+            get(get_category)
+                .put(update_category)
+                .delete(deactivate_category),
         )
         .route(
             "/api/v1/catalog/price-lists",
@@ -115,7 +137,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/catalog/price-lists/{id}",
-            get(get_price_list).delete(deactivate_price_list),
+            get(get_price_list).put(update_price_list).delete(deactivate_price_list),
         )
         .route(
             "/api/v1/catalog/price-list-items",
@@ -155,17 +177,17 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/catalog/products/{id}",
-            get(get_product).delete(deactivate_product),
+            get(get_product).put(update_product).delete(deactivate_product),
         )
         .route("/api/v1/catalog/taxes", get(list_taxes).post(create_tax))
         .route(
             "/api/v1/catalog/taxes/{id}",
-            get(get_tax).delete(deactivate_tax),
+            get(get_tax).put(update_tax).delete(deactivate_tax),
         )
         .route("/api/v1/catalog/uoms", get(list_uoms).post(create_uom))
         .route(
             "/api/v1/catalog/uoms/{id}",
-            get(get_uom).delete(deactivate_uom),
+            get(get_uom).put(update_uom).delete(deactivate_uom),
         )
 }
 
@@ -826,7 +848,9 @@ async fn create_product_composition(
 
     Ok((
         StatusCode::CREATED,
-        Json(ApiResponse::ok(ProductCompositionResponse::from(&composition))),
+        Json(ApiResponse::ok(ProductCompositionResponse::from(
+            &composition,
+        ))),
     ))
 }
 
@@ -840,14 +864,19 @@ async fn list_product_compositions(
     let hasil = ListProductCompositionsHandler::new(&repo)
         .handle(ListProductCompositionsQuery {
             page: params.page.unwrap_or(1),
-            limit: params.limit.unwrap_or(list_product_compositions::DEFAULT_LIMIT),
+            limit: params
+                .limit
+                .unwrap_or(list_product_compositions::DEFAULT_LIMIT),
             product_id: params.product_id,
             component_product_id: params.component_product_id,
         })
         .await?;
 
-    let data: Vec<ProductCompositionResponse> =
-        hasil.items.iter().map(ProductCompositionResponse::from).collect();
+    let data: Vec<ProductCompositionResponse> = hasil
+        .items
+        .iter()
+        .map(ProductCompositionResponse::from)
+        .collect();
     let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
 
     Ok(Json(ApiResponse::with_meta(data, meta)))
@@ -885,8 +914,63 @@ async fn delete_product_composition(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `PUT /api/v1/catalog/brands/{id}` → `200`.
+async fn update_brand(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateBrandRequest>,
+) -> Result<Json<ApiResponse<BrandResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_brand_id(&id)?;
+    let repo = SqlxBrandRepository::new(state.pool.clone());
+
+    let brand = UpdateBrandHandler::new(&repo)
+        .handle(UpdateBrandCommand {
+            id,
+            name: req.name,
+            description: req.description,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(BrandResponse::from(&brand))))
+}
+
+/// `PUT /api/v1/catalog/categories/{id}` → `200`.
+async fn update_category(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateCategoryRequest>,
+) -> Result<Json<ApiResponse<CategoryResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_category_id(&id)?;
+    let repo = SqlxCategoryRepository::new(state.pool.clone());
+
+    let category = UpdateCategoryHandler::new(&repo)
+        .handle(UpdateCategoryCommand {
+            id,
+            name: req.name,
+            description: req.description,
+            parent_id: req.parent_id,
+            sort_order: req.sort_order,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(CategoryResponse::from(&category))))
+}
+
+fn parse_brand_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id brand bukan UUID yang valid"))
+}
+
 fn parse_product_composition_id(raw: &str) -> Result<Uuid, AppError> {
-    Uuid::parse_str(raw).map_err(|_| AppError::validation("id komposisi produk bukan UUID yang valid"))
+    Uuid::parse_str(raw)
+        .map_err(|_| AppError::validation("id komposisi produk bukan UUID yang valid"))
 }
 
 /// `POST /api/v1/catalog/product-prices` → `201`.
@@ -1076,7 +1160,9 @@ async fn list_product_uom_conversions(
     let hasil = ListProductUomConversionsHandler::new(&repo)
         .handle(ListProductUomConversionsQuery {
             page: params.page.unwrap_or(1),
-            limit: params.limit.unwrap_or(list_product_uom_conversions::DEFAULT_LIMIT),
+            limit: params
+                .limit
+                .unwrap_or(list_product_uom_conversions::DEFAULT_LIMIT),
             product_id: params.product_id,
             uom_id: params.uom_id,
         })
@@ -1125,5 +1211,132 @@ async fn delete_product_uom_conversion(
 }
 
 fn parse_product_uom_conversion_id(raw: &str) -> Result<Uuid, AppError> {
-    Uuid::parse_str(raw).map_err(|_| AppError::validation("id konversi satuan produk bukan UUID yang valid"))
+    Uuid::parse_str(raw)
+        .map_err(|_| AppError::validation("id konversi satuan produk bukan UUID yang valid"))
+}
+
+
+/// `PUT /api/v1/catalog/uoms/{id}` → `200`.
+async fn update_uom(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateUomRequest>,
+) -> Result<Json<ApiResponse<UomResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_uom_id(&id)?;
+    let repo = SqlxUomRepository::new(state.pool.clone());
+
+    let uom = UpdateUomHandler::new(&repo)
+        .handle(UpdateUomCommand {
+            id,
+            code: req.code,
+            name: req.name,
+            abbreviation: req.abbreviation,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(UomResponse::from(&uom))))
+}
+
+/// `PUT /api/v1/catalog/taxes/{id}` → `200`.
+async fn update_tax(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateTaxRequest>,
+) -> Result<Json<ApiResponse<TaxResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let rate = req
+        .rate
+        .parse::<BigDecimal>()
+        .map_err(|_| AppError::validation("tarif pajak tidak valid"))?;
+
+    let id = parse_tax_id(&id)?;
+    let repo = SqlxTaxRepository::new(state.pool.clone());
+
+    let tax = UpdateTaxHandler::new(&repo)
+        .handle(UpdateTaxCommand {
+            id,
+            code: req.code,
+            name: req.name,
+            rate,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(TaxResponse::from(&tax))))
+}
+
+/// `PUT /api/v1/catalog/products/{id}` → `200`.
+async fn update_product(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateProductRequest>,
+) -> Result<Json<ApiResponse<ProductResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let price = req
+        .price
+        .parse::<BigDecimal>()
+        .map_err(|_| AppError::validation("harga tidak valid"))?;
+    let cost_price = req
+        .cost_price
+        .map(|value| value.parse::<bigdecimal::BigDecimal>())
+        .transpose()
+        .map_err(|_| AppError::validation("harga pokok tidak valid"))?;
+
+    let id = parse_product_id(&id)?;
+    let repo = SqlxProductRepository::new(state.pool.clone());
+
+    let product = UpdateProductHandler::new(&repo)
+        .handle(UpdateProductCommand {
+            id,
+            sku: req.sku,
+            name: req.name,
+            description: req.description,
+            category_id: req.category_id,
+            brand_id: req.brand_id,
+            price,
+            cost_price,
+            stock_quantity: req.stock_quantity,
+            is_tracked: req.is_tracked,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductResponse::from(&product))))
+}
+
+/// `PUT /api/v1/catalog/price-lists/{id}` → `200`.
+async fn update_price_list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdatePriceListRequest>,
+) -> Result<Json<ApiResponse<PriceListResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let starts_at = parse_optional_timestamp(req.starts_at)?;
+    let ends_at = parse_optional_timestamp(req.ends_at)?;
+
+    let id = parse_price_list_id(&id)?;
+    let repo = SqlxPriceListRepository::new(state.pool.clone());
+
+    let price_list = UpdatePriceListHandler::new(&repo)
+        .handle(UpdatePriceListCommand {
+            id,
+            name: req.name,
+            description: req.description,
+            starts_at,
+            ends_at,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PriceListResponse::from(&price_list))))
 }

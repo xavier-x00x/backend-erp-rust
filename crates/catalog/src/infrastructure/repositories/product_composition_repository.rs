@@ -5,8 +5,7 @@ use sqlx::MySqlPool;
 use uuid::Uuid;
 
 use crate::{
-    domain::product_composition::ProductComposition,
-    infrastructure::models::ProductCompositionRow,
+    domain::product_composition::ProductComposition, infrastructure::models::ProductCompositionRow,
     ports::product_composition_repository::ProductCompositionRepository,
 };
 

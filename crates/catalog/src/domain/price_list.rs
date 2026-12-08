@@ -64,6 +64,43 @@ impl PriceList {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data daftar harga.
+    pub fn update(
+        &mut self,
+        name: impl Into<String>,
+        description: Option<String>,
+        starts_at: Option<Timestamp>,
+        ends_at: Option<Timestamp>,
+        is_active: bool,
+    ) -> Result<(), PriceListError> {
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(PriceListError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(PriceListError::NameTooLong);
+        }
+
+        if let (Some(starts), Some(ends)) = (starts_at, ends_at)
+            && starts > ends
+        {
+            return Err(PriceListError::InvalidPeriod);
+        }
+
+        let description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        self.name = name;
+        self.description = description;
+        self.starts_at = starts_at;
+        self.ends_at = ends_at;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis daftar harga.

@@ -15,7 +15,8 @@ use crate::{
     domain::tax::Tax,
     domain::uom::Uom,
     infrastructure::models::{
-        BrandRow, CategoryRow, PriceListItemRow, PriceListRow,         ProductCompositionRow,         ProductPriceRow, ProductRow, ProductUomConversionRow, TaxRow, UomRow,
+        BrandRow, CategoryRow, PriceListItemRow, PriceListRow, ProductCompositionRow,
+        ProductPriceRow, ProductRow, ProductUomConversionRow, TaxRow, UomRow,
     },
 };
 
@@ -167,7 +168,6 @@ impl TryFrom<PriceListItemRow> for PriceListItem {
     }
 }
 
-
 impl TryFrom<ProductCompositionRow> for ProductComposition {
     type Error = AppError;
 
@@ -193,7 +193,6 @@ impl TryFrom<ProductCompositionRow> for ProductComposition {
     }
 }
 
-
 impl TryFrom<ProductPriceRow> for ProductPrice {
     type Error = AppError;
 
@@ -214,7 +213,6 @@ impl TryFrom<ProductPriceRow> for ProductPrice {
         })
     }
 }
-
 
 impl TryFrom<ProductUomConversionRow> for ProductUomConversion {
     type Error = AppError;

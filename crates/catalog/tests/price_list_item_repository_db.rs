@@ -1,5 +1,6 @@
 //! Test integrasi repository item harga terhadap MySQL lokal `noto_test`.
 
+use bigdecimal::BigDecimal;
 use catalog::{
     domain::price_list::PriceList, domain::price_list_item::PriceListItem,
     domain::product::Product,
@@ -10,7 +11,6 @@ use catalog::{
     ports::price_list_repository::PriceListRepository,
     ports::product_repository::ProductRepository,
 };
-use bigdecimal::BigDecimal;
 use serial_test::serial;
 use sqlx::MySqlPool;
 
@@ -44,18 +44,37 @@ async fn repository_price_list_item_menyimpan_dan_menghapus() {
     reset_all(&pool).await;
 
     let product_repo = SqlxProductRepository::new(pool.clone());
-    let product = Product::new("SKU-PLI", "Produk PLI", None, None, None, BigDecimal::from(10), None, 0, true)
-        .expect("data valid");
-    product_repo.create(&product).await.expect("insert produk harus sukses");
+    let product = Product::new(
+        "SKU-PLI",
+        "Produk PLI",
+        None,
+        None,
+        None,
+        BigDecimal::from(10),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    product_repo
+        .create(&product)
+        .await
+        .expect("insert produk harus sukses");
 
     let price_list_repo = SqlxPriceListRepository::new(pool.clone());
     let price_list = PriceList::new("Harga", None, None, None).expect("data valid");
-    price_list_repo.create(&price_list).await.expect("insert daftar harga harus sukses");
+    price_list_repo
+        .create(&price_list)
+        .await
+        .expect("insert daftar harga harus sukses");
 
     let item_repo = SqlxPriceListItemRepository::new(pool.clone());
     let item = PriceListItem::new(price_list.id, product.id, BigDecimal::from(9), None, None)
         .expect("data valid");
-    item_repo.create(&item).await.expect("insert item harus sukses");
+    item_repo
+        .create(&item)
+        .await
+        .expect("insert item harus sukses");
 
     let tersimpan = item_repo
         .find_by_id(item.id)
@@ -69,8 +88,20 @@ async fn repository_price_list_item_menyimpan_dan_menghapus() {
         .await
         .expect("list harus sukses");
     assert_eq!(daftar.len(), 1);
-    assert_eq!(item_repo.count(Some(price_list.id), None).await.expect("count harus sukses"), 1);
+    assert_eq!(
+        item_repo
+            .count(Some(price_list.id), None)
+            .await
+            .expect("count harus sukses"),
+        1
+    );
 
     item_repo.delete(item.id).await.expect("hapus harus sukses");
-    assert!(item_repo.find_by_id(item.id).await.expect("select harus sukses").is_none());
+    assert!(
+        item_repo
+            .find_by_id(item.id)
+            .await
+            .expect("select harus sukses")
+            .is_none()
+    );
 }

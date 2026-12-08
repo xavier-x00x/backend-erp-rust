@@ -1,14 +1,14 @@
 //! Test integrasi repository pajak terhadap MySQL lokal `noto_test`.
 
+use bigdecimal::BigDecimal;
 use catalog::{
     domain::tax::Tax, infrastructure::repositories::tax_repository::SqlxTaxRepository,
     ports::tax_repository::TaxRepository,
 };
-use bigdecimal::BigDecimal;
 use serial_test::serial;
-use std::str::FromStr;
 use shared::error::AppError;
 use sqlx::MySqlPool;
+use std::str::FromStr;
 
 const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
 
@@ -32,8 +32,12 @@ async fn repository_tax_menyimpan_dan_membaca_kembali() {
     reset_taxes(&pool).await;
     let repo = SqlxTaxRepository::new(pool.clone());
 
-    let tax = Tax::new("PPN", "Pajak Pertambahan Nilai", BigDecimal::from_str("11.00").expect("desimal valid"))
-        .expect("data valid");
+    let tax = Tax::new(
+        "PPN",
+        "Pajak Pertambahan Nilai",
+        BigDecimal::from_str("11.00").expect("desimal valid"),
+    )
+    .expect("data valid");
     repo.create(&tax).await.expect("insert harus sukses");
 
     let tersimpan = repo

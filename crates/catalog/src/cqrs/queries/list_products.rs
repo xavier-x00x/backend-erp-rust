@@ -101,7 +101,9 @@ mod tests {
         .expect("data valid");
         // tandai nonaktif langsung via repository
         repo.create(&nonaktif).await.expect("seed harus sukses");
-        repo.set_active(nonaktif.id, false).await.expect("update harus sukses");
+        repo.set_active(nonaktif.id, false)
+            .await
+            .expect("update harus sukses");
     }
 
     #[tokio::test]

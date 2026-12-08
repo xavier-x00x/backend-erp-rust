@@ -5,9 +5,7 @@ use sqlx::MySqlPool;
 use uuid::Uuid;
 
 use crate::{
-    domain::tax::Tax,
-    infrastructure::models::TaxRow,
-    ports::tax_repository::TaxRepository,
+    domain::tax::Tax, infrastructure::models::TaxRow, ports::tax_repository::TaxRepository,
 };
 
 /// Repository pajak berbasis pool MySQL bersama.
@@ -96,6 +94,36 @@ impl TaxRepository for SqlxTaxRepository {
         Ok(())
     }
 
+    async fn update(&self, tax: &Tax) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE taxes SET code = ?, name = ?, rate = ?, is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&tax.code)
+        .bind(&tax.name)
+        .bind(&tax.rate)
+        .bind(tax.is_active)
+        .bind(ts_to_sql(tax.updated_at))
+        .bind(tax.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            if err
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                AppError::conflict("kode pajak sudah dipakai")
+            } else {
+                AppError::from(err)
+            }
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("pajak tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE taxes SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
@@ -112,4 +140,3 @@ impl TaxRepository for SqlxTaxRepository {
         Ok(())
     }
 }
-

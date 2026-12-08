@@ -67,6 +67,43 @@ impl Tax {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data pajak.
+    pub fn update(
+        &mut self,
+        code: impl Into<String>,
+        name: impl Into<String>,
+        rate: BigDecimal,
+        is_active: bool,
+    ) -> Result<(), TaxError> {
+        let code = code.into().trim().to_string();
+        if code.is_empty() {
+            return Err(TaxError::EmptyCode);
+        }
+        if code.chars().count() > MAX_CODE_LEN {
+            return Err(TaxError::CodeTooLong);
+        }
+
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(TaxError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(TaxError::NameTooLong);
+        }
+
+        if rate < 0 {
+            return Err(TaxError::NegativeRate);
+        }
+
+        self.code = code;
+        self.name = name;
+        self.rate = rate;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis pajak.
@@ -92,8 +129,12 @@ mod tests {
 
     #[test]
     fn tax_baru_merapikan_spasi() {
-        let tax = Tax::new("  PPN  ", "  Pajak Pertambahan Nilai  ", BigDecimal::from_str("11.00").expect("desimal valid"))
-            .expect("data valid");
+        let tax = Tax::new(
+            "  PPN  ",
+            "  Pajak Pertambahan Nilai  ",
+            BigDecimal::from_str("11.00").expect("desimal valid"),
+        )
+        .expect("data valid");
 
         assert_eq!(tax.code, "PPN");
         assert_eq!(tax.name, "Pajak Pertambahan Nilai");
@@ -102,15 +143,16 @@ mod tests {
 
     #[test]
     fn tax_menolak_kode_kosong() {
-        let err = Tax::new("   ", "PPN", BigDecimal::from(0)).expect_err("kode kosong harus ditolak");
+        let err =
+            Tax::new("   ", "PPN", BigDecimal::from(0)).expect_err("kode kosong harus ditolak");
 
         assert_eq!(err, TaxError::EmptyCode);
     }
 
     #[test]
     fn tax_menolak_tarif_negatif() {
-        let err = Tax::new("PPN", "PPN", BigDecimal::from(-1))
-            .expect_err("tarif negatif harus ditolak");
+        let err =
+            Tax::new("PPN", "PPN", BigDecimal::from(-1)).expect_err("tarif negatif harus ditolak");
 
         assert_eq!(err, TaxError::NegativeRate);
     }

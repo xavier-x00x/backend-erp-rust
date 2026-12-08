@@ -24,6 +24,9 @@ pub trait UomRepository: Send + Sync {
     /// Menyimpan satuan baru. ID sudah dibuat domain.
     async fn create(&self, uom: &Uom) -> Result<(), AppError>;
 
+    /// Memperbarui satuan. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn update(&self, uom: &Uom) -> Result<(), AppError>;
+
     /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

@@ -59,6 +59,34 @@ impl Brand {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
+
+    /// Memperbarui data brand. Mengembalikan kesalahan validasi nama.
+    pub fn update(
+        &mut self,
+        name: impl Into<String>,
+        description: Option<String>,
+        is_active: bool,
+    ) -> Result<(), BrandError> {
+        let name = name.into().trim().to_string();
+
+        if name.is_empty() {
+            return Err(BrandError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_LEN {
+            return Err(BrandError::NameTooLong);
+        }
+
+        let description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        self.name = name;
+        self.description = description;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis brand.

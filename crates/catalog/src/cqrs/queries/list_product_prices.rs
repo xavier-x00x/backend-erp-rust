@@ -4,8 +4,7 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::product_price::ProductPrice,
-    ports::product_price_repository::ProductPriceRepository,
+    domain::product_price::ProductPrice, ports::product_price_repository::ProductPriceRepository,
 };
 
 /// Batas default jumlah baris per halaman.
@@ -51,7 +50,13 @@ impl<'a> ListProductPricesHandler<'a> {
 
         let items = self
             .repo
-            .list(query.price_list_id, query.product_id, query.uom_id, limit, offset)
+            .list(
+                query.price_list_id,
+                query.product_id,
+                query.uom_id,
+                limit,
+                offset,
+            )
             .await?;
         let total = self
             .repo

@@ -28,10 +28,7 @@ impl<'a> DeleteProductPriceHandler<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        domain::product_price::ProductPrice,
-        ports::testing::FakeProductPriceRepository,
-    };
+    use crate::{domain::product_price::ProductPrice, ports::testing::FakeProductPriceRepository};
     use bigdecimal::BigDecimal;
 
     #[tokio::test]
@@ -52,7 +49,12 @@ mod tests {
             .await
             .expect("hapus harus sukses");
 
-        assert!(repo.find_by_id(price.id).await.expect("query harus sukses").is_none());
+        assert!(
+            repo.find_by_id(price.id)
+                .await
+                .expect("query harus sukses")
+                .is_none()
+        );
     }
 
     #[tokio::test]

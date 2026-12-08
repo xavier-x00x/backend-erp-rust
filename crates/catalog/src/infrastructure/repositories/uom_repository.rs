@@ -94,6 +94,36 @@ impl UomRepository for SqlxUomRepository {
         Ok(())
     }
 
+    async fn update(&self, uom: &Uom) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE uoms SET code = ?, name = ?, abbreviation = ?, is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&uom.code)
+        .bind(&uom.name)
+        .bind(&uom.abbreviation)
+        .bind(uom.is_active)
+        .bind(ts_to_sql(uom.updated_at))
+        .bind(uom.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            if err
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation())
+            {
+                AppError::conflict("kode satuan sudah dipakai")
+            } else {
+                AppError::from(err)
+            }
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("satuan tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE uoms SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
