@@ -6,10 +6,13 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::brand::Brand, domain::category::Category,     domain::tax::Tax,
+    domain::brand::Brand,     domain::category::Category,
+    domain::product::Product,
+    domain::tax::Tax,
     domain::uom::Uom,
     ports::brand_repository::BrandRepository,
     ports::category_repository::CategoryRepository,
+    ports::product_repository::{ProductFilter, ProductRepository},
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
 };
@@ -327,6 +330,125 @@ impl TaxRepository for FakeTaxRepository {
                 Ok(())
             }
             None => Err(AppError::not_found("pajak tidak ditemukan")),
+        }
+    }
+}
+
+
+/// Repository in-memory untuk produk. Cukup untuk menguji handler; bukan
+/// untuk produksi.
+#[derive(Default)]
+pub struct FakeProductRepository {
+    products: Mutex<Vec<Product>>,
+}
+
+impl FakeProductRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.products.lock().expect("mutex test tidak poison").len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn cocok(product: &Product, filter: &ProductFilter) -> bool {
+        if let Some(category_id) = filter.category_id
+            && product.category_id != Some(category_id)
+        {
+            return false;
+        }
+        if let Some(brand_id) = filter.brand_id
+            && product.brand_id != Some(brand_id)
+        {
+            return false;
+        }
+        if let Some(is_active) = filter.is_active
+            && product.is_active != is_active
+        {
+            return false;
+        }
+        if let Some(search) = &filter.search {
+            let kata = search.trim().to_lowercase();
+            if !kata.is_empty()
+                && !product.sku.to_lowercase().starts_with(&kata)
+                && !product.name.to_lowercase().starts_with(&kata)
+            {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+#[async_trait::async_trait]
+impl ProductRepository for FakeProductRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Product>, AppError> {
+        let products = self.products.lock().expect("mutex test tidak poison");
+
+        Ok(products.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn find_by_sku(&self, sku: &str) -> Result<Option<Product>, AppError> {
+        let products = self.products.lock().expect("mutex test tidak poison");
+        let dicari = sku.trim().to_lowercase();
+
+        Ok(products
+            .iter()
+            .find(|item| item.sku.to_lowercase() == dicari)
+            .cloned())
+    }
+
+    async fn list(
+        &self,
+        filter: &ProductFilter,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<Product>, AppError> {
+        let products = self.products.lock().expect("mutex test tidak poison");
+
+        Ok(products
+            .iter()
+            .filter(|item| Self::cocok(item, filter))
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self, filter: &ProductFilter) -> Result<u64, AppError> {
+        let products = self.products.lock().expect("mutex test tidak poison");
+
+        Ok(products
+            .iter()
+            .filter(|item| Self::cocok(item, filter))
+            .count() as u64)
+    }
+
+    async fn create(&self, product: &Product) -> Result<(), AppError> {
+        self.products
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(product.clone());
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut products = self.products.lock().expect("mutex test tidak poison");
+
+        match products.iter_mut().find(|item| item.id == id) {
+            Some(product) => {
+                product.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("produk tidak ditemukan")),
         }
     }
 }

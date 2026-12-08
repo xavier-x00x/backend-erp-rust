@@ -23,32 +23,38 @@ use crate::{
         commands::{
             create_brand::{CreateBrandCommand, CreateBrandHandler},
             create_category::{CreateCategoryCommand, CreateCategoryHandler},
+            create_product::{CreateProductCommand, CreateProductHandler},
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
             deactivate_category::{DeactivateCategoryCommand, DeactivateCategoryHandler},
+            deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
         },
         queries::{
             get_brand::{GetBrandHandler, GetBrandQuery},
             get_category::{GetCategoryHandler, GetCategoryQuery},
+            get_product::{GetProductHandler, GetProductQuery},
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
             list_categories::{self, ListCategoriesHandler, ListCategoriesQuery},
+            list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
         },
     },
     infrastructure::repositories::{
         brand_repository::SqlxBrandRepository, category_repository::SqlxCategoryRepository,
-        tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
+        product_repository::SqlxProductRepository, tax_repository::SqlxTaxRepository,
+        uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
                 BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
-        CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,
-        ListTaxesParams, ListUomsParams, TaxResponse, UomResponse,
+        CreateProductRequest, CreateTaxRequest, CreateUomRequest, ListBrandsParams,
+        ListCategoriesParams, ListProductsParams, ListTaxesParams, ListUomsParams,
+        ProductResponse, TaxResponse, UomResponse,
     },
 };
 
@@ -70,6 +76,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/catalog/categories/{id}",
             get(get_category).delete(deactivate_category),
+        )
+        .route("/api/v1/catalog/products", get(list_products).post(create_product))
+        .route(
+            "/api/v1/catalog/products/{id}",
+            get(get_product).delete(deactivate_product),
         )
         .route("/api/v1/catalog/taxes", get(list_taxes).post(create_tax))
         .route(
@@ -411,4 +422,108 @@ async fn deactivate_tax(
 /// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
 fn parse_tax_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id pajak bukan UUID yang valid"))
+}
+
+
+/// `POST /api/v1/catalog/products` → `201` berisi produk yang baru dibuat.
+async fn create_product(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProductRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ProductResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let price: BigDecimal = req
+        .price
+        .parse()
+        .map_err(|_| AppError::validation("harga bukan desimal yang valid"))?;
+
+    let cost_price = req
+        .cost_price
+        .as_deref()
+        .map(str::parse::<BigDecimal>)
+        .transpose()
+        .map_err(|_| AppError::validation("harga pokok bukan desimal yang valid"))?;
+
+    let repo = SqlxProductRepository::new(state.pool.clone());
+
+    let id = CreateProductHandler::new(&repo)
+        .handle(CreateProductCommand {
+            sku: req.sku,
+            name: req.name,
+            description: req.description,
+            category_id: req.category_id,
+            brand_id: req.brand_id,
+            price,
+            cost_price,
+            stock_quantity: req.stock_quantity.unwrap_or(0),
+            is_tracked: req.is_tracked,
+        })
+        .await?;
+
+    let product = GetProductHandler::new(&repo).handle(GetProductQuery { id }).await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ProductResponse::from(&product))),
+    ))
+}
+
+/// `GET /api/v1/catalog/products` dengan filter + paginasi.
+async fn list_products(
+    State(state): State<AppState>,
+    Query(params): Query<ListProductsParams>,
+) -> Result<Json<ApiResponse<Vec<ProductResponse>>>, AppError> {
+    let repo = SqlxProductRepository::new(state.pool.clone());
+
+    let hasil = ListProductsHandler::new(&repo)
+        .handle(ListProductsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_products::DEFAULT_LIMIT),
+            category_id: params.category_id,
+            brand_id: params.brand_id,
+            is_active: params.is_active,
+            search: params.search,
+        })
+        .await?;
+
+    let data: Vec<ProductResponse> = hasil.items.iter().map(ProductResponse::from).collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/products/{id}` → `404` bila tidak ada.
+async fn get_product(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ProductResponse>>, AppError> {
+    let id = parse_product_id(&id)?;
+    let repo = SqlxProductRepository::new(state.pool.clone());
+
+    let product = GetProductHandler::new(&repo)
+        .handle(GetProductQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductResponse::from(&product))))
+}
+
+/// `DELETE /api/v1/catalog/products/{id}` → `204` (produk dinonaktifkan).
+async fn deactivate_product(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_product_id(&id)?;
+    let repo = SqlxProductRepository::new(state.pool.clone());
+
+    DeactivateProductHandler::new(&repo)
+        .handle(DeactivateProductCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
+fn parse_product_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id produk bukan UUID yang valid"))
 }

@@ -52,3 +52,21 @@ pub struct TaxRow {
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
+
+/// Satu baris tabel `products`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductRow {
+    pub id: String,
+    pub sku: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub category_id: Option<String>,
+    pub brand_id: Option<String>,
+    pub price: bigdecimal::BigDecimal,
+    pub cost_price: Option<bigdecimal::BigDecimal>,
+    pub stock_quantity: i32,
+    pub is_active: bool,
+    pub is_tracked: bool,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}

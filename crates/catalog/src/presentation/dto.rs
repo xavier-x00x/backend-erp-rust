@@ -6,6 +6,7 @@ use validator::Validate;
 
 use crate::domain::brand::Brand;
 use crate::domain::category::Category;
+use crate::domain::product::Product;
 use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
 
@@ -197,6 +198,81 @@ impl From<&Tax> for TaxResponse {
             is_active: tax.is_active,
             created_at: tax.created_at.to_string(),
             updated_at: tax.updated_at.to_string(),
+        }
+    }
+}
+
+
+/// Body `POST /api/v1/catalog/products`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateProductRequest {
+    #[validate(length(min = 1, max = 100, message = "SKU wajib diisi, maksimal 100 karakter"))]
+    pub sku: String,
+    #[validate(length(min = 1, max = 255, message = "nama produk wajib diisi, maksimal 255 karakter"))]
+    pub name: String,
+    pub description: Option<String>,
+    pub category_id: Option<Uuid>,
+    pub brand_id: Option<Uuid>,
+    /// Harga dikirim sebagai string agar presisi tidak hilang, mis. "12500.50".
+    #[validate(length(min = 1, max = 40, message = "harga wajib diisi"))]
+    pub price: String,
+    /// Harga pokok (opsional) sebagai string.
+    pub cost_price: Option<String>,
+    #[serde(default)]
+    pub stock_quantity: Option<i32>,
+    #[serde(default = "default_true")]
+    pub is_tracked: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Query string `GET /api/v1/catalog/products`.
+#[derive(Debug, Deserialize)]
+pub struct ListProductsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub category_id: Option<Uuid>,
+    pub brand_id: Option<Uuid>,
+    pub is_active: Option<bool>,
+    pub search: Option<String>,
+}
+
+/// Bentuk produk di response.
+#[derive(Debug, Serialize)]
+pub struct ProductResponse {
+    pub id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub category_id: Option<Uuid>,
+    pub brand_id: Option<Uuid>,
+    pub price: String,
+    pub cost_price: Option<String>,
+    pub stock_quantity: i32,
+    pub is_active: bool,
+    pub is_tracked: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&Product> for ProductResponse {
+    fn from(product: &Product) -> Self {
+        Self {
+            id: product.id,
+            sku: product.sku.clone(),
+            name: product.name.clone(),
+            description: product.description.clone(),
+            category_id: product.category_id,
+            brand_id: product.brand_id,
+            price: product.price.to_string(),
+            cost_price: product.cost_price.as_ref().map(ToString::to_string),
+            stock_quantity: product.stock_quantity,
+            is_active: product.is_active,
+            is_tracked: product.is_tracked,
+            created_at: product.created_at.to_string(),
+            updated_at: product.updated_at.to_string(),
         }
     }
 }

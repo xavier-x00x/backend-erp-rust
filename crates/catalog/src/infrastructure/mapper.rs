@@ -6,9 +6,10 @@ use uuid::Uuid;
 use crate::{
     domain::brand::Brand,
     domain::category::Category,
+    domain::product::Product,
     domain::tax::Tax,
     domain::uom::Uom,
-    infrastructure::models::{BrandRow, CategoryRow, TaxRow, UomRow},
+    infrastructure::models::{BrandRow, CategoryRow, ProductRow, TaxRow, UomRow},
 };
 
 impl TryFrom<BrandRow> for Brand {
@@ -81,6 +82,43 @@ impl TryFrom<TaxRow> for Tax {
             name: row.name,
             rate: row.rate,
             is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+
+impl TryFrom<ProductRow> for Product {
+    type Error = AppError;
+
+    fn try_from(row: ProductRow) -> Result<Self, Self::Error> {
+        let category_id = row
+            .category_id
+            .as_deref()
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id kategori tidak valid")))?;
+        let brand_id = row
+            .brand_id
+            .as_deref()
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id brand tidak valid")))?;
+
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?,
+            sku: row.sku,
+            name: row.name,
+            description: row.description,
+            category_id,
+            brand_id,
+            price: row.price,
+            cost_price: row.cost_price,
+            stock_quantity: row.stock_quantity,
+            is_active: row.is_active,
+            is_tracked: row.is_tracked,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })
