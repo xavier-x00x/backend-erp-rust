@@ -6,12 +6,17 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::brand::Brand,     domain::category::Category,
+    domain::brand::Brand,
+    domain::category::Category,
+    domain::price_list::PriceList,
+    domain::price_list_item::PriceListItem,
     domain::product::Product,
     domain::tax::Tax,
     domain::uom::Uom,
     ports::brand_repository::BrandRepository,
     ports::category_repository::CategoryRepository,
+    ports::price_list_item_repository::PriceListItemRepository,
+    ports::price_list_repository::PriceListRepository,
     ports::product_repository::{ProductFilter, ProductRepository},
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
@@ -252,7 +257,6 @@ impl UomRepository for FakeUomRepository {
     }
 }
 
-
 /// Repository in-memory untuk pajak. Cukup untuk menguji handler; bukan
 /// untuk produksi.
 #[derive(Default)]
@@ -333,7 +337,6 @@ impl TaxRepository for FakeTaxRepository {
         }
     }
 }
-
 
 /// Repository in-memory untuk produk. Cukup untuk menguji handler; bukan
 /// untuk produksi.
@@ -450,5 +453,160 @@ impl ProductRepository for FakeProductRepository {
             }
             None => Err(AppError::not_found("produk tidak ditemukan")),
         }
+    }
+}
+
+/// Repository in-memory untuk daftar harga.
+#[derive(Default)]
+pub struct FakePriceListRepository {
+    price_lists: Mutex<Vec<PriceList>>,
+}
+
+impl FakePriceListRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.price_lists
+            .lock()
+            .expect("mutex test tidak poison")
+            .len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl PriceListRepository for FakePriceListRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PriceList>, AppError> {
+        let price_lists = self.price_lists.lock().expect("mutex test tidak poison");
+        Ok(price_lists.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        is_active: Option<bool>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PriceList>, AppError> {
+        let price_lists = self.price_lists.lock().expect("mutex test tidak poison");
+        Ok(price_lists
+            .iter()
+            .filter(|item| is_active.is_none_or(|active| item.is_active == active))
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self, is_active: Option<bool>) -> Result<u64, AppError> {
+        let price_lists = self.price_lists.lock().expect("mutex test tidak poison");
+        Ok(price_lists
+            .iter()
+            .filter(|item| is_active.is_none_or(|active| item.is_active == active))
+            .count() as u64)
+    }
+
+    async fn create(&self, price_list: &PriceList) -> Result<(), AppError> {
+        self.price_lists
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(price_list.clone());
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut price_lists = self.price_lists.lock().expect("mutex test tidak poison");
+        match price_lists.iter_mut().find(|item| item.id == id) {
+            Some(price_list) => {
+                price_list.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("daftar harga tidak ditemukan")),
+        }
+    }
+}
+
+/// Repository in-memory untuk item harga.
+#[derive(Default)]
+pub struct FakePriceListItemRepository {
+    items: Mutex<Vec<PriceListItem>>,
+}
+
+impl FakePriceListItemRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.lock().expect("mutex test tidak poison").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl PriceListItemRepository for FakePriceListItemRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PriceListItem>, AppError> {
+        let items = self.items.lock().expect("mutex test tidak poison");
+        Ok(items.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        price_list_id: Option<Uuid>,
+        product_id: Option<Uuid>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<PriceListItem>, AppError> {
+        let items = self.items.lock().expect("mutex test tidak poison");
+        Ok(items
+            .iter()
+            .filter(|item| {
+                price_list_id.is_none_or(|id| item.price_list_id == id)
+                    && product_id.is_none_or(|id| item.product_id == id)
+            })
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(
+        &self,
+        price_list_id: Option<Uuid>,
+        product_id: Option<Uuid>,
+    ) -> Result<u64, AppError> {
+        let items = self.items.lock().expect("mutex test tidak poison");
+        Ok(items
+            .iter()
+            .filter(|item| {
+                price_list_id.is_none_or(|id| item.price_list_id == id)
+                    && product_id.is_none_or(|id| item.product_id == id)
+            })
+            .count() as u64)
+    }
+
+    async fn create(&self, item: &PriceListItem) -> Result<(), AppError> {
+        self.items
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(item.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut items = self.items.lock().expect("mutex test tidak poison");
+        let before = items.len();
+        items.retain(|item| item.id != id);
+        if items.len() == before {
+            return Err(AppError::not_found("item harga tidak ditemukan"));
+        }
+        Ok(())
     }
 }

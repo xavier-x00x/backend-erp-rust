@@ -6,6 +6,8 @@ use validator::Validate;
 
 use crate::domain::brand::Brand;
 use crate::domain::category::Category;
+use crate::domain::price_list::PriceList;
+use crate::domain::price_list_item::PriceListItem;
 use crate::domain::product::Product;
 use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
@@ -156,13 +158,20 @@ impl From<&Uom> for UomResponse {
     }
 }
 
-
 /// Body `POST /api/v1/catalog/taxes`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateTaxRequest {
-    #[validate(length(min = 1, max = 50, message = "kode pajak wajib diisi, maksimal 50 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 50,
+        message = "kode pajak wajib diisi, maksimal 50 karakter"
+    ))]
     pub code: String,
-    #[validate(length(min = 1, max = 255, message = "nama pajak wajib diisi, maksimal 255 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama pajak wajib diisi, maksimal 255 karakter"
+    ))]
     pub name: String,
     /// Tarif dikirim sebagai string agar presisi tidak hilang, mis. "11.00".
     #[validate(length(min = 1, max = 20, message = "tarif pajak wajib diisi"))]
@@ -202,13 +211,16 @@ impl From<&Tax> for TaxResponse {
     }
 }
 
-
 /// Body `POST /api/v1/catalog/products`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateProductRequest {
     #[validate(length(min = 1, max = 100, message = "SKU wajib diisi, maksimal 100 karakter"))]
     pub sku: String,
-    #[validate(length(min = 1, max = 255, message = "nama produk wajib diisi, maksimal 255 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama produk wajib diisi, maksimal 255 karakter"
+    ))]
     pub name: String,
     pub description: Option<String>,
     pub category_id: Option<Uuid>,
@@ -273,6 +285,102 @@ impl From<&Product> for ProductResponse {
             is_tracked: product.is_tracked,
             created_at: product.created_at.to_string(),
             updated_at: product.updated_at.to_string(),
+        }
+    }
+}
+
+/// Body `POST /api/v1/catalog/price-lists`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreatePriceListRequest {
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama daftar harga wajib diisi, maksimal 255 karakter"
+    ))]
+    pub name: String,
+    pub description: Option<String>,
+    pub starts_at: Option<String>,
+    pub ends_at: Option<String>,
+}
+
+/// Query string `GET /api/v1/catalog/price-lists`.
+#[derive(Debug, Deserialize)]
+pub struct ListPriceListsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub is_active: Option<bool>,
+}
+
+/// Bentuk daftar harga di response.
+#[derive(Debug, Serialize)]
+pub struct PriceListResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+    pub starts_at: Option<String>,
+    pub ends_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&PriceList> for PriceListResponse {
+    fn from(price_list: &PriceList) -> Self {
+        Self {
+            id: price_list.id,
+            name: price_list.name.clone(),
+            description: price_list.description.clone(),
+            is_active: price_list.is_active,
+            starts_at: price_list.starts_at.map(|value| value.to_string()),
+            ends_at: price_list.ends_at.map(|value| value.to_string()),
+            created_at: price_list.created_at.to_string(),
+            updated_at: price_list.updated_at.to_string(),
+        }
+    }
+}
+
+/// Body `POST /api/v1/catalog/price-list-items`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreatePriceListItemRequest {
+    pub price_list_id: Uuid,
+    pub product_id: Uuid,
+    #[validate(length(min = 1, max = 40, message = "harga wajib diisi"))]
+    pub price: String,
+    pub valid_from: Option<String>,
+    pub valid_until: Option<String>,
+}
+
+/// Query string `GET /api/v1/catalog/price-list-items`.
+#[derive(Debug, Deserialize)]
+pub struct ListPriceListItemsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub price_list_id: Option<Uuid>,
+    pub product_id: Option<Uuid>,
+}
+
+/// Bentuk item harga di response.
+#[derive(Debug, Serialize)]
+pub struct PriceListItemResponse {
+    pub id: Uuid,
+    pub price_list_id: Uuid,
+    pub product_id: Uuid,
+    pub price: String,
+    pub valid_from: Option<String>,
+    pub valid_until: Option<String>,
+    pub created_at: String,
+}
+
+impl From<&PriceListItem> for PriceListItemResponse {
+    fn from(item: &PriceListItem) -> Self {
+        Self {
+            id: item.id,
+            price_list_id: item.price_list_id,
+            product_id: item.product_id,
+            price: item.price.to_string(),
+            valid_from: item.valid_from.map(|value| value.to_string()),
+            valid_until: item.valid_until.map(|value| value.to_string()),
+            created_at: item.created_at.to_string(),
         }
     }
 }

@@ -53,6 +53,31 @@ pub struct TaxRow {
     pub updated_at: PrimitiveDateTime,
 }
 
+/// Satu baris tabel `price_lists`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct PriceListRow {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+    pub starts_at: Option<PrimitiveDateTime>,
+    pub ends_at: Option<PrimitiveDateTime>,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
+/// Satu baris tabel `price_list_items`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct PriceListItemRow {
+    pub id: String,
+    pub price_list_id: String,
+    pub product_id: String,
+    pub price: bigdecimal::BigDecimal,
+    pub valid_from: Option<PrimitiveDateTime>,
+    pub valid_until: Option<PrimitiveDateTime>,
+    pub created_at: PrimitiveDateTime,
+}
+
 /// Satu baris tabel `products`.
 #[derive(Debug, sqlx::FromRow)]
 pub struct ProductRow {

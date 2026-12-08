@@ -3,13 +3,13 @@
 //! Handler hanya: ekstrak input → validasi bentuk → panggil command/query →
 //! bentuk response. Tidak ada SQL di sini (`rules.md` 11.1).
 
-use bigdecimal::BigDecimal;
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
     routing::get,
 };
+use bigdecimal::BigDecimal;
 use shared::{
     error::AppError,
     response::{ApiResponse, Meta},
@@ -23,23 +23,31 @@ use crate::{
         commands::{
             create_brand::{CreateBrandCommand, CreateBrandHandler},
             create_category::{CreateCategoryCommand, CreateCategoryHandler},
+            create_price_list::{CreatePriceListCommand, CreatePriceListHandler},
+            create_price_list_item::{CreatePriceListItemCommand, CreatePriceListItemHandler},
             create_product::{CreateProductCommand, CreateProductHandler},
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
             deactivate_category::{DeactivateCategoryCommand, DeactivateCategoryHandler},
+            deactivate_price_list::{DeactivatePriceListCommand, DeactivatePriceListHandler},
             deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
+            delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
         },
         queries::{
             get_brand::{GetBrandHandler, GetBrandQuery},
             get_category::{GetCategoryHandler, GetCategoryQuery},
+            get_price_list::{GetPriceListHandler, GetPriceListQuery},
+            get_price_list_item::{GetPriceListItemHandler, GetPriceListItemQuery},
             get_product::{GetProductHandler, GetProductQuery},
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
             list_categories::{self, ListCategoriesHandler, ListCategoriesQuery},
+            list_price_list_items::{self, ListPriceListItemsHandler, ListPriceListItemsQuery},
+            list_price_lists::{self, ListPriceListsHandler, ListPriceListsQuery},
             list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
@@ -47,14 +55,16 @@ use crate::{
     },
     infrastructure::repositories::{
         brand_repository::SqlxBrandRepository, category_repository::SqlxCategoryRepository,
-        product_repository::SqlxProductRepository, tax_repository::SqlxTaxRepository,
-        uom_repository::SqlxUomRepository,
+        price_list_item_repository::SqlxPriceListItemRepository,
+        price_list_repository::SqlxPriceListRepository, product_repository::SqlxProductRepository,
+        tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
-                BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
-        CreateProductRequest, CreateTaxRequest, CreateUomRequest, ListBrandsParams,
-        ListCategoriesParams, ListProductsParams, ListTaxesParams, ListUomsParams,
-        ProductResponse, TaxResponse, UomResponse,
+        BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
+        CreatePriceListItemRequest, CreatePriceListRequest, CreateProductRequest, CreateTaxRequest,
+        CreateUomRequest, ListBrandsParams, ListCategoriesParams, ListPriceListItemsParams,
+        ListPriceListsParams, ListProductsParams, ListTaxesParams, ListUomsParams,
+        PriceListItemResponse, PriceListResponse, ProductResponse, TaxResponse, UomResponse,
     },
 };
 
@@ -77,7 +87,26 @@ pub fn router() -> Router<AppState> {
             "/api/v1/catalog/categories/{id}",
             get(get_category).delete(deactivate_category),
         )
-        .route("/api/v1/catalog/products", get(list_products).post(create_product))
+        .route(
+            "/api/v1/catalog/price-lists",
+            get(list_price_lists).post(create_price_list),
+        )
+        .route(
+            "/api/v1/catalog/price-lists/{id}",
+            get(get_price_list).delete(deactivate_price_list),
+        )
+        .route(
+            "/api/v1/catalog/price-list-items",
+            get(list_price_list_items).post(create_price_list_item),
+        )
+        .route(
+            "/api/v1/catalog/price-list-items/{id}",
+            get(get_price_list_item).delete(delete_price_list_item),
+        )
+        .route(
+            "/api/v1/catalog/products",
+            get(list_products).post(create_product),
+        )
         .route(
             "/api/v1/catalog/products/{id}",
             get(get_product).delete(deactivate_product),
@@ -339,7 +368,6 @@ fn parse_uom_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id satuan bukan UUID yang valid"))
 }
 
-
 /// `POST /api/v1/catalog/taxes` → `201` berisi pajak yang baru dibuat.
 async fn create_tax(
     State(state): State<AppState>,
@@ -424,7 +452,6 @@ fn parse_tax_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id pajak bukan UUID yang valid"))
 }
 
-
 /// `POST /api/v1/catalog/products` → `201` berisi produk yang baru dibuat.
 async fn create_product(
     State(state): State<AppState>,
@@ -461,7 +488,9 @@ async fn create_product(
         })
         .await?;
 
-    let product = GetProductHandler::new(&repo).handle(GetProductQuery { id }).await?;
+    let product = GetProductHandler::new(&repo)
+        .handle(GetProductQuery { id })
+        .await?;
 
     Ok((
         StatusCode::CREATED,
@@ -526,4 +555,202 @@ async fn deactivate_product(
 /// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
 fn parse_product_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id produk bukan UUID yang valid"))
+}
+
+/// Mengubah string ISO-8601 menjadi timestamp, kosong menjadi `None`.
+fn parse_optional_timestamp(raw: Option<String>) -> Result<Option<jiff::Timestamp>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(value) if value.trim().is_empty() => Ok(None),
+        Some(value) => value
+            .trim()
+            .parse::<jiff::Timestamp>()
+            .map(Some)
+            .map_err(|_| AppError::validation("format waktu tidak valid")),
+    }
+}
+
+/// `POST /api/v1/catalog/price-lists` → `201`.
+async fn create_price_list(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePriceListRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PriceListResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let starts_at = parse_optional_timestamp(req.starts_at)?;
+    let ends_at = parse_optional_timestamp(req.ends_at)?;
+
+    let repo = SqlxPriceListRepository::new(state.pool.clone());
+
+    let id = CreatePriceListHandler::new(&repo)
+        .handle(CreatePriceListCommand {
+            name: req.name,
+            description: req.description,
+            starts_at,
+            ends_at,
+        })
+        .await?;
+
+    let price_list = GetPriceListHandler::new(&repo)
+        .handle(GetPriceListQuery { id })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PriceListResponse::from(&price_list))),
+    ))
+}
+
+/// `GET /api/v1/catalog/price-lists` dengan paginasi.
+async fn list_price_lists(
+    State(state): State<AppState>,
+    Query(params): Query<ListPriceListsParams>,
+) -> Result<Json<ApiResponse<Vec<PriceListResponse>>>, AppError> {
+    let repo = SqlxPriceListRepository::new(state.pool.clone());
+
+    let hasil = ListPriceListsHandler::new(&repo)
+        .handle(ListPriceListsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_price_lists::DEFAULT_LIMIT),
+            is_active: params.is_active,
+        })
+        .await?;
+
+    let data: Vec<PriceListResponse> = hasil.items.iter().map(PriceListResponse::from).collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/price-lists/{id}` → `404` bila tidak ada.
+async fn get_price_list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PriceListResponse>>, AppError> {
+    let id = parse_price_list_id(&id)?;
+    let repo = SqlxPriceListRepository::new(state.pool.clone());
+
+    let price_list = GetPriceListHandler::new(&repo)
+        .handle(GetPriceListQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PriceListResponse::from(&price_list))))
+}
+
+/// `DELETE /api/v1/catalog/price-lists/{id}` → `204` (dinonaktifkan).
+async fn deactivate_price_list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_price_list_id(&id)?;
+    let repo = SqlxPriceListRepository::new(state.pool.clone());
+
+    DeactivatePriceListHandler::new(&repo)
+        .handle(DeactivatePriceListCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/catalog/price-list-items` → `201`.
+async fn create_price_list_item(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePriceListItemRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PriceListItemResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let price: BigDecimal = req
+        .price
+        .parse()
+        .map_err(|_| AppError::validation("harga bukan desimal yang valid"))?;
+
+    let valid_from = parse_optional_timestamp(req.valid_from)?;
+    let valid_until = parse_optional_timestamp(req.valid_until)?;
+
+    let repo = SqlxPriceListItemRepository::new(state.pool.clone());
+
+    let id = CreatePriceListItemHandler::new(&repo)
+        .handle(CreatePriceListItemCommand {
+            price_list_id: req.price_list_id,
+            product_id: req.product_id,
+            price,
+            valid_from,
+            valid_until,
+        })
+        .await?;
+
+    let item = GetPriceListItemHandler::new(&repo)
+        .handle(GetPriceListItemQuery { id })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PriceListItemResponse::from(&item))),
+    ))
+}
+
+/// `GET /api/v1/catalog/price-list-items` dengan filter + paginasi.
+async fn list_price_list_items(
+    State(state): State<AppState>,
+    Query(params): Query<ListPriceListItemsParams>,
+) -> Result<Json<ApiResponse<Vec<PriceListItemResponse>>>, AppError> {
+    let repo = SqlxPriceListItemRepository::new(state.pool.clone());
+
+    let hasil = ListPriceListItemsHandler::new(&repo)
+        .handle(ListPriceListItemsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_price_list_items::DEFAULT_LIMIT),
+            price_list_id: params.price_list_id,
+            product_id: params.product_id,
+        })
+        .await?;
+
+    let data: Vec<PriceListItemResponse> = hasil
+        .items
+        .iter()
+        .map(PriceListItemResponse::from)
+        .collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/price-list-items/{id}` → `404` bila tidak ada.
+async fn get_price_list_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PriceListItemResponse>>, AppError> {
+    let id = parse_price_list_item_id(&id)?;
+    let repo = SqlxPriceListItemRepository::new(state.pool.clone());
+
+    let item = GetPriceListItemHandler::new(&repo)
+        .handle(GetPriceListItemQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PriceListItemResponse::from(&item))))
+}
+
+/// `DELETE /api/v1/catalog/price-list-items/{id}` → `204`.
+async fn delete_price_list_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_price_list_item_id(&id)?;
+    let repo = SqlxPriceListItemRepository::new(state.pool.clone());
+
+    DeletePriceListItemHandler::new(&repo)
+        .handle(DeletePriceListItemCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_price_list_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id daftar harga bukan UUID yang valid"))
+}
+
+fn parse_price_list_item_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id item harga bukan UUID yang valid"))
 }

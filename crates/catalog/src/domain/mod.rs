@@ -2,6 +2,8 @@
 
 pub mod brand;
 pub mod category;
+pub mod price_list;
+pub mod price_list_item;
 pub mod product;
 pub mod tax;
 pub mod uom;

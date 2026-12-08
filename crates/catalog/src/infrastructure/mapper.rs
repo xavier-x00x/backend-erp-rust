@@ -6,10 +6,14 @@ use uuid::Uuid;
 use crate::{
     domain::brand::Brand,
     domain::category::Category,
+    domain::price_list::PriceList,
+    domain::price_list_item::PriceListItem,
     domain::product::Product,
     domain::tax::Tax,
     domain::uom::Uom,
-    infrastructure::models::{BrandRow, CategoryRow, ProductRow, TaxRow, UomRow},
+    infrastructure::models::{
+        BrandRow, CategoryRow, PriceListItemRow, PriceListRow, ProductRow, TaxRow, UomRow,
+    },
 };
 
 impl TryFrom<BrandRow> for Brand {
@@ -70,7 +74,6 @@ impl TryFrom<UomRow> for Uom {
     }
 }
 
-
 impl TryFrom<TaxRow> for Tax {
     type Error = AppError;
 
@@ -87,7 +90,6 @@ impl TryFrom<TaxRow> for Tax {
         })
     }
 }
-
 
 impl TryFrom<ProductRow> for Product {
     type Error = AppError;
@@ -121,6 +123,43 @@ impl TryFrom<ProductRow> for Product {
             is_tracked: row.is_tracked,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<PriceListRow> for PriceList {
+    type Error = AppError;
+
+    fn try_from(row: PriceListRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id daftar harga tidak valid")))?,
+            name: row.name,
+            description: row.description,
+            is_active: row.is_active,
+            starts_at: row.starts_at.map(sql_to_ts).transpose()?,
+            ends_at: row.ends_at.map(sql_to_ts).transpose()?,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<PriceListItemRow> for PriceListItem {
+    type Error = AppError;
+
+    fn try_from(row: PriceListItemRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id item harga tidak valid")))?,
+            price_list_id: Uuid::parse_str(&row.price_list_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id daftar harga tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?,
+            price: row.price,
+            valid_from: row.valid_from.map(sql_to_ts).transpose()?,
+            valid_until: row.valid_until.map(sql_to_ts).transpose()?,
+            created_at: sql_to_ts(row.created_at)?,
         })
     }
 }
