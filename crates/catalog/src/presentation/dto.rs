@@ -5,6 +5,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::domain::brand::Brand;
+use crate::domain::category::Category;
 
 /// Body `POST /api/v1/catalog/brands`.
 #[derive(Debug, Deserialize, Validate)]
@@ -46,6 +47,56 @@ impl From<&Brand> for BrandResponse {
             is_active: brand.is_active,
             created_at: brand.created_at.to_string(),
             updated_at: brand.updated_at.to_string(),
+        }
+    }
+}
+
+/// Body `POST /api/v1/catalog/categories`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateCategoryRequest {
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama kategori wajib diisi, maksimal 255 karakter"
+    ))]
+    pub name: String,
+    #[validate(length(max = 5000, message = "deskripsi maksimal 5000 karakter"))]
+    pub description: Option<String>,
+    pub parent_id: Option<Uuid>,
+    pub sort_order: Option<i32>,
+}
+
+/// Query string `GET /api/v1/catalog/categories`.
+#[derive(Debug, Deserialize)]
+pub struct ListCategoriesParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+}
+
+/// Bentuk kategori di response.
+#[derive(Debug, Serialize)]
+pub struct CategoryResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub parent_id: Option<Uuid>,
+    pub is_active: bool,
+    pub sort_order: i32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&Category> for CategoryResponse {
+    fn from(category: &Category) -> Self {
+        Self {
+            id: category.id,
+            name: category.name.clone(),
+            description: category.description.clone(),
+            parent_id: category.parent_id,
+            is_active: category.is_active,
+            sort_order: category.sort_order,
+            created_at: category.created_at.to_string(),
+            updated_at: category.updated_at.to_string(),
         }
     }
 }

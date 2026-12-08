@@ -3,7 +3,11 @@
 use shared::{error::AppError, time_conv::sql_to_ts};
 use uuid::Uuid;
 
-use crate::{domain::brand::Brand, infrastructure::models::BrandRow};
+use crate::{
+    domain::brand::Brand,
+    domain::category::Category,
+    infrastructure::models::{BrandRow, CategoryRow},
+};
 
 impl TryFrom<BrandRow> for Brand {
     type Error = AppError;
@@ -15,6 +19,31 @@ impl TryFrom<BrandRow> for Brand {
             name: row.name,
             description: row.description,
             is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<CategoryRow> for Category {
+    type Error = AppError;
+
+    fn try_from(row: CategoryRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id kategori tidak valid")))?,
+            name: row.name,
+            description: row.description,
+            parent_id: row
+                .parent_id
+                .map(|value| {
+                    Uuid::parse_str(&value).map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!("parent_id kategori tidak valid"))
+                    })
+                })
+                .transpose()?,
+            is_active: row.is_active,
+            sort_order: row.sort_order,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })

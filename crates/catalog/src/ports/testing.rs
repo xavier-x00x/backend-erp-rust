@@ -5,7 +5,10 @@ use std::sync::Mutex;
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{domain::brand::Brand, ports::brand_repository::BrandRepository};
+use crate::{
+    domain::brand::Brand, domain::category::Category, ports::brand_repository::BrandRepository,
+    ports::category_repository::CategoryRepository,
+};
 
 /// Repository in-memory. Cukup untuk menguji handler; bukan untuk produksi.
 #[derive(Default)]
@@ -83,6 +86,80 @@ impl BrandRepository for FakeBrandRepository {
                 Ok(())
             }
             None => Err(AppError::not_found("brand tidak ditemukan")),
+        }
+    }
+}
+
+/// Repository in-memory untuk kategori. Cukup untuk menguji handler; bukan
+/// untuk produksi.
+#[derive(Default)]
+pub struct FakeCategoryRepository {
+    categories: Mutex<Vec<Category>>,
+}
+
+impl FakeCategoryRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.categories
+            .lock()
+            .expect("mutex test tidak poison")
+            .len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl CategoryRepository for FakeCategoryRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Category>, AppError> {
+        let categories = self.categories.lock().expect("mutex test tidak poison");
+
+        Ok(categories.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Category>, AppError> {
+        let categories = self.categories.lock().expect("mutex test tidak poison");
+
+        Ok(categories
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self) -> Result<u64, AppError> {
+        let categories = self.categories.lock().expect("mutex test tidak poison");
+
+        Ok(categories.len() as u64)
+    }
+
+    async fn create(&self, category: &Category) -> Result<(), AppError> {
+        self.categories
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(category.clone());
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut categories = self.categories.lock().expect("mutex test tidak poison");
+
+        match categories.iter_mut().find(|item| item.id == id) {
+            Some(category) => {
+                category.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("kategori tidak ditemukan")),
         }
     }
 }

@@ -15,3 +15,16 @@ pub struct BrandRow {
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
+
+/// Satu baris tabel `categories`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct CategoryRow {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub parent_id: Option<String>,
+    pub is_active: bool,
+    pub sort_order: i32,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
