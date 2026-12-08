@@ -5,6 +5,16 @@ rust-version.workspace = true
 
 [dependencies]
 shared = { path = "../shared" }
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+thiserror.workspace = true
+jiff.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+time.workspace = true
+uuid.workspace = true
+validator.workspace = true
 
 [lints]
 workspace = true

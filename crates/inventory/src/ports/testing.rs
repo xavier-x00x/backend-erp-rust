@@ -1,0 +1,147 @@
+use crate::domain::store::Store;
+use crate::domain::warehouse::Warehouse;
+use crate::ports::store_repository::StoreRepository;
+use crate::ports::warehouse_repository::WarehouseRepository;
+use shared::error::AppError;
+use std::sync::Mutex;
+use uuid::Uuid;
+
+#[derive(Default)]
+pub struct FakeStoreRepository {
+    stores: Mutex<Vec<Store>>,
+}
+impl FakeStoreRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl StoreRepository for FakeStoreRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Store>, AppError> {
+        Ok(self
+            .stores
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s.id == id)
+            .cloned())
+    }
+    async fn find_by_code(&self, code: &str) -> Result<Option<Store>, AppError> {
+        Ok(self
+            .stores
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s.code == code)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Store>, AppError> {
+        let v = self.stores.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn count(&self) -> Result<u64, AppError> {
+        Ok(self.stores.lock().unwrap().len() as u64)
+    }
+    async fn create(&self, store: &Store) -> Result<(), AppError> {
+        self.stores.lock().unwrap().push(store.clone());
+        Ok(())
+    }
+    async fn update(&self, store: &Store) -> Result<(), AppError> {
+        let mut v = self.stores.lock().unwrap();
+        if let Some(i) = v.iter().position(|s| s.id == store.id) {
+            v[i] = store.clone();
+            Ok(())
+        } else {
+            Err(AppError::not_found("toko tidak ditemukan"))
+        }
+    }
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut v = self.stores.lock().unwrap();
+        let before = v.len();
+        v.retain(|s| s.id != id);
+        if v.len() == before {
+            Err(AppError::not_found("toko tidak ditemukan"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FakeWarehouseRepository {
+    warehouses: Mutex<Vec<Warehouse>>,
+}
+impl FakeWarehouseRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl WarehouseRepository for FakeWarehouseRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Warehouse>, AppError> {
+        Ok(self
+            .warehouses
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|w| w.id == id)
+            .cloned())
+    }
+    async fn find_by_code(&self, code: &str) -> Result<Option<Warehouse>, AppError> {
+        Ok(self
+            .warehouses
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|w| w.code == code)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Warehouse>, AppError> {
+        let v = self.warehouses.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn list_by_store(&self, store_id: Uuid) -> Result<Vec<Warehouse>, AppError> {
+        Ok(self
+            .warehouses
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|w| w.store_id == Some(store_id))
+            .cloned()
+            .collect())
+    }
+    async fn count(&self) -> Result<u64, AppError> {
+        Ok(self.warehouses.lock().unwrap().len() as u64)
+    }
+    async fn create(&self, warehouse: &Warehouse) -> Result<(), AppError> {
+        self.warehouses.lock().unwrap().push(warehouse.clone());
+        Ok(())
+    }
+    async fn update(&self, warehouse: &Warehouse) -> Result<(), AppError> {
+        let mut v = self.warehouses.lock().unwrap();
+        if let Some(i) = v.iter().position(|w| w.id == warehouse.id) {
+            v[i] = warehouse.clone();
+            Ok(())
+        } else {
+            Err(AppError::not_found("gudang tidak ditemukan"))
+        }
+    }
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut v = self.warehouses.lock().unwrap();
+        let before = v.len();
+        v.retain(|w| w.id != id);
+        if v.len() == before {
+            Err(AppError::not_found("gudang tidak ditemukan"))
+        } else {
+            Ok(())
+        }
+    }
+}

@@ -1,0 +1,43 @@
+use crate::domain::store::Store;
+use crate::domain::warehouse::Warehouse;
+use crate::infrastructure::models::{StoreRow, WarehouseRow};
+use shared::{error::AppError, time_conv::sql_to_ts};
+use uuid::Uuid;
+
+impl TryFrom<StoreRow> for Store {
+    type Error = AppError;
+    fn try_from(row: StoreRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id store tidak valid")))?,
+            code: row.code,
+            name: row.name,
+            address: row.address,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<WarehouseRow> for Warehouse {
+    type Error = AppError;
+    fn try_from(row: WarehouseRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id warehouse tidak valid")))?,
+            store_id: row
+                .store_id
+                .map(|v| Uuid::parse_str(&v))
+                .transpose()
+                .map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("store_id warehouse tidak valid"))
+                })?,
+            code: row.code,
+            name: row.name,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}

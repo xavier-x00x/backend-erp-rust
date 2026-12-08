@@ -89,6 +89,7 @@ dependencies = [
  "clap",
  "dotenvy",
  "identity",
+ "inventory",
  "serde",
  "serde_json",
  "shared",
@@ -1165,7 +1166,17 @@ dependencies = [
 name = "inventory"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "jiff",
+ "serde",
  "shared",
+ "sqlx",
+ "thiserror",
+ "time",
+ "uuid",
+ "validator",
 ]
 
 [[package]]
