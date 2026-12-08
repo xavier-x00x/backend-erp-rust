@@ -1,0 +1,10 @@
+[package]
+name = "purchasing"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+shared = { path = "../shared" }
+
+[lints]
+workspace = true

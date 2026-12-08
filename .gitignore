@@ -1,0 +1,4 @@
+/target
+/go-go-modular-monolith
+.env
+*.log

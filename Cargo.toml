@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/api",
+    "crates/shared",
+    "crates/identity",
+    "crates/catalog",
+    "crates/inventory",
+    "crates/purchasing",
+    "crates/finance",
+    "crates/sales",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.94"
+license = "proprietary"
+
+# Modul dan dependensi diisi bertahap mengikuti `MIGRATION_PLAN.md`, sehingga
+# sebagian dependensi sengaja belum dipakai pada Fase 1. Lint Cargo 1.100
+# "dependensi tidak terpakai" dimatikan di level workspace agar `cargo build`
+# tetap bersih. Hapus blok ini pada fase terakhir bila semua dependensi terpakai.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
+unused_workspace_package_fields = "allow"
+
+[workspace.dependencies]
+# Web
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "compression-gzip", "timeout"] }
+tokio = { version = "1", features = ["full"] }
+
+# Serialisasi
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Database (MySQL)
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "mysql",
+    "time",
+    "bigdecimal",
+    "json",
+    "mysql-rsa",
+] }
+time = { version = "0.3", features = ["serde"] }
+
+# Tipe domain
+uuid = { version = "1", features = ["v7", "serde"] }
+jiff = { version = "1.0", features = ["serde"] }
+bigdecimal = { version = "0.4", features = ["serde"] }
+
+# Auth
+jsonwebtoken = "9"
+bcrypt = "0.19"
+
+# Infrastruktur
+dotenvy = "0.15"
+clap = { version = "4.5", features = ["derive", "wrap_help"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Error & trait async
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+validator = { version = "0.18", features = ["derive"] }
+
+# Test
+rstest = "0.26"
+fake = "5.1"
+serial_test = "3"

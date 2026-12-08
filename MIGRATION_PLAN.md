@@ -1,0 +1,1345 @@
+# Rencana Migrasi (MIGRATION_PLAN.md)
+
+Dokumen ini adalah **peta jalan pengerjaan**. Isinya urutan fase, apa yang harus
+selesai di setiap fase, dan bagaimana cara memastikan fase itu benar-benar
+selesai sebelum lanjut.
+
+Dokumen pendamping:
+
+- `PRD.md` — apa yang dibangun dan batasannya.
+- `schema.md` — bentuk tabel dan tipe data.
+- `rules.md` — aturan menulis kode.
+
+---
+
+## 0. Cara Memakai Rencana Ini
+
+1. Kerjakan fase **berurutan**. Jangan mulai fase berikutnya sebelum kotak
+   "Kriteria Selesai" pada fase sekarang tercentang.
+2. Satu fase = satu branch = satu pull request. Judul PR memakai nama fase,
+   contoh: `fase 2: shared infrastructure inti`.
+3. Jika di tengah fase ditemukan kebutuhan yang tidak ada di dokumen, tulis
+   dulu di bagian "Catatan Temuan" pada PR, lalu perbarui dokumen di commit
+   terpisah. Jangan menyimpang diam-diam.
+4. Setiap akhir fase, jalankan tiga perintah ini dan tempel hasilnya di PR:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+5. Tanda `[ ]` adalah pekerjaan yang belum selesai. Ubah menjadi `[x]` hanya
+   setelah kriteria terbukti, bukan setelah kode ditulis.
+
+### 0.1 Ringkasan fase
+
+| Fase | Nama | Hasil yang bisa dilihat | Perkiraan |
+|---|---|---|---|
+| 0 | Persiapan lingkungan | MySQL & Rust siap, database `noto` bisa diakses | 0,5 hari |
+| 1 | Skeleton workspace | `cargo run` menyala, `GET /health` balas 200 | 1–2 hari |
+| 2 | Shared inti | Config, pool MySQL, logger, skema terpasang | 2–3 hari |
+| 3 | Auth & HTTP dasar | Login mengeluarkan JWT, route privat menolak tanpa token | 3–4 hari |
+| 4 | Cetakan modul | Satu resource (`brands`) jalan end-to-end | 2–3 hari |
+| 5 | Modul identity | CRUD user, role, permission | 1 minggu |
+| 6 | Modul catalog | Produk, kategori, brand, UOM, pajak, harga, BOM | 2 minggu |
+| 7 | Modul finance | COA, jurnal, metode bayar, laporan | 2 minggu |
+| 8 | Modul inventory | Gudang, stok, opname, produksi | 2 minggu |
+| 9 | Modul sales | Customer, POS, retur, promo | 2 minggu |
+| 10 | Modul purchasing | Supplier, PO, invoice, penerimaan, pembayaran | 2,5 minggu |
+| 11 | Testing & parity | Perilaku sama dengan versi Go | 1 minggu |
+| 12 | Hardening & rilis | Binary release siap dipakai | 3–4 hari |
+
+---
+
+## Fase 0 — Persiapan Lingkungan
+
+**Tujuan:** memastikan semua alat dan data tersedia sebelum menulis kode.
+
+**Prasyarat:** tidak ada. Ini fase pertama.
+
+### Langkah
+
+- [ ] Pasang Rust melalui `rustup`, lalu pastikan versinya:
+
+```bash
+rustc --version    # harus 1.94.0 atau lebih baru (syarat sqlx 0.9)
+cargo --version
+```
+
+- [ ] Pasang MySQL Server 8 dan pastikan berjalan di port 3306:
+
+```bash
+mysql --version
+mysql -u root -prootpassword -e "SELECT VERSION();"
+```
+
+- [ ] Pastikan database kerja ada dan bisa dibaca:
+
+```bash
+mysql -u root -prootpassword -e "SHOW DATABASES LIKE 'noto';"
+mysql -u root -prootpassword -N -e \
+  "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='noto';"
+```
+
+- [ ] Buat database test terpisah:
+
+```bash
+mysql -u root -prootpassword -e \
+  "CREATE DATABASE IF NOT EXISTS noto_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+```
+
+- [ ] Siapkan kredensial MySQL. Jika user `root` memakai
+      `caching_sha2_password` (default MySQL 8), fitur `mysql-rsa` pada sqlx
+      wajib aktif. Catat di PR bila Anda memilih membuat user khusus:
+
+```sql
+CREATE USER 'noto'@'127.0.0.1' IDENTIFIED BY 'noto';
+GRANT ALL PRIVILEGES ON noto.* TO 'noto'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON noto_test.* TO 'noto'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+- [ ] Catat jumlah baris tabel utama dari database lama. Angka ini menjadi
+      pembanding saat fase 11:
+
+```bash
+mysql -u root -prootpassword -N -e \
+  "SELECT 'products', COUNT(*) FROM noto.products
+   UNION ALL SELECT 'users', COUNT(*) FROM noto.users
+   UNION ALL SELECT 'pos_invoices', COUNT(*) FROM noto.pos_invoices;"
+```
+
+### Output
+
+- Catatan versi Rust, MySQL, dan jumlah baris data lama (tempel di PR fase ini).
+- Database `noto` dan `noto_test` siap.
+
+### Kriteria Selesai
+
+- [ ] `rustc --version` ≥ 1.94
+- [ ] `mysql` bisa connect ke `noto` dan `noto_test`
+- [ ] Jumlah tabel & baris data lama tercatat
+
+---
+
+## Fase 1 — Skeleton Workspace
+
+**Tujuan:** membuat kerangka Cargo workspace yang bisa dijalankan dan punya
+endpoint kesehatan.
+
+**Prasyarat:** Fase 0 selesai.
+
+### Langkah
+
+- [ ] Buat workspace. Struktur mengikuti `rules.md` bagian 1.
+
+```bash
+mkdir -p apps/api/src crates/{shared,identity,catalog,inventory,purchasing,finance,sales}/src migrations
+```
+
+- [ ] `Cargo.toml` di root:
+
+```toml
+[workspace]
+resolver = "3"
+members = [
+    "apps/api",
+    "crates/shared",
+    "crates/identity",
+    "crates/catalog",
+    "crates/inventory",
+    "crates/purchasing",
+    "crates/finance",
+    "crates/sales",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.94"
+license = "proprietary"
+
+# Dependensi diisi bertahap, jadi sebagian sengaja belum dipakai pada Fase 1.
+# Tanpa blok ini `cargo build` memunculkan lint "dependensi tidak terpakai"
+# (Cargo 1.100). Hapus blok ini pada fase terakhir bila semua sudah terpakai.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
+unused_workspace_package_fields = "allow"
+
+[workspace.dependencies]
+# Web
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "compression-gzip", "timeout"] }
+tokio = { version = "1", features = ["full"] }
+
+# Serialisasi
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Database (MySQL)
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "mysql",
+    "time",
+    "bigdecimal",
+    "json",
+    "mysql-rsa",
+] }
+time = { version = "0.3", features = ["serde"] }
+
+# Tipe domain
+uuid = { version = "1", features = ["v7", "serde"] }
+jiff = { version = "1.0", features = ["serde"] }
+bigdecimal = { version = "0.4", features = ["serde"] }
+
+# Auth
+jsonwebtoken = "9"
+bcrypt = "0.19"
+
+# Infrastruktur
+dotenvy = "0.15"
+clap = { version = "4.5", features = ["derive", "wrap_help"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Error & trait async
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+validator = { version = "0.18", features = ["derive"] }
+
+# Test
+rstest = "0.26"
+fake = "5.1"
+serial_test = "3"
+```
+
+- [ ] `crates/shared/Cargo.toml`:
+
+```toml
+[package]
+name = "shared"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+bigdecimal.workspace = true
+jsonwebtoken.workspace = true
+bcrypt.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+validator.workspace = true
+
+[lints]
+workspace = true
+```
+
+- [ ] Setiap crate modul (`identity`, `catalog`, `inventory`, `purchasing`,
+      `finance`, `sales`) memakai manifest minimal yang sama; hanya `name` yang
+      berbeda. `src/lib.rs` cukup berisi dokumentasi batas modul:
+
+```toml
+[package]
+name = "identity"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+shared = { path = "../shared" }
+
+[lints]
+workspace = true
+```
+
+- [ ] `apps/api/Cargo.toml`:
+
+```toml
+[package]
+name = "api"
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "api"
+path = "src/main.rs"
+
+[dependencies]
+shared = { path = "../../crates/shared" }
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+dotenvy.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true
+```
+
+- [ ] `apps/api/src/main.rs` minimal:
+
+```rust
+use axum::{routing::get, Router};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    let app = Router::new().route("/health", get(health));
+
+    let addr = "127.0.0.1:8080";
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!("server berjalan di http://{addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn health() -> &'static str {
+    "ok"
+}
+```
+
+- [ ] Jalankan dan uji:
+
+```bash
+cargo run -p api
+# di terminal lain
+curl -i http://127.0.0.1:8080/health
+```
+
+> Catatan: aplikasi **hanya** listen di `127.0.0.1` saat development. Jangan
+> memakai `0.0.0.0`.
+
+- [ ] Tambahkan `.env.example`, lalu pastikan `.env` masuk `.gitignore`:
+
+```env
+APP_PORT=8080
+RUST_LOG=info,sqlx=warn
+DATABASE_URL=mysql://root:rootpassword@127.0.0.1:3306/noto
+JWT_SECRET=dev-secret-minimal-32-karakter-ya
+JWT_EXPIRY_SECONDS=3600
+```
+
+```gitignore
+/target
+.env
+*.log
+```
+
+### Output
+
+- Workspace kosong yang bisa di-build.
+- `GET /health` mengembalikan `200 ok`.
+- Dua file migrasi SQL siap dijalankan: `migrations/0001_create_tables.sql`
+  dan `migrations/0002_add_indexes.sql`.
+
+### Kriteria Selesai
+
+- [ ] `cargo build` sukses tanpa warning
+- [ ] `curl http://127.0.0.1:8080/health` membalas `ok`
+- [ ] Semua crate anggota workspace terdaftar (meski isinya masih kosong)
+- [ ] `migrations/0001_create_tables.sql` dan `0002_add_indexes.sql` sudah
+      teruji di database percobaan terpisah
+
+---
+
+## Fase 2 — Shared Infrastructure Inti
+
+**Tujuan:** menyediakan config, koneksi MySQL, error type, dan logging yang
+dipakai semua modul.
+
+**Prasyarat:** Fase 1 selesai.
+
+### 2.1 Config
+
+`crates/shared/src/config.rs`:
+
+```rust
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub app_port: u16,
+    pub database_url: String,
+    pub jwt_secret: String,
+    pub jwt_expiry_seconds: i64,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("environment variable {0} wajib diisi")]
+    Missing(&'static str),
+    #[error("environment variable {0} tidak valid")]
+    Invalid(&'static str),
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let app_port = std::env::var("APP_PORT")
+            .unwrap_or_else(|_| "8080".to_string())
+            .parse()
+            .map_err(|_| ConfigError::Invalid("APP_PORT"))?;
+
+        Ok(Self {
+            app_port,
+            database_url: required("DATABASE_URL")?,
+            jwt_secret: required("JWT_SECRET")?,
+            jwt_expiry_seconds: std::env::var("JWT_EXPIRY_SECONDS")
+                .unwrap_or_else(|_| "3600".to_string())
+                .parse()
+                .map_err(|_| ConfigError::Invalid("JWT_EXPIRY_SECONDS"))?,
+        })
+    }
+}
+
+fn required(key: &'static str) -> Result<String, ConfigError> {
+    std::env::var(key)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or(ConfigError::Missing(key))
+}
+```
+
+Aturan: `DATABASE_URL` dan `JWT_SECRET` **tidak** punya nilai default.
+
+### 2.2 Error type
+
+Salin `AppError` dari `rules.md` bagian 6 ke `crates/shared/src/error.rs`.
+Pastikan `AppError: IntoResponse`.
+
+### 2.3 Database pool
+
+`crates/shared/src/database.rs`:
+
+```rust
+use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+
+pub async fn connect(database_url: &str) -> Result<MySqlPool, sqlx::Error> {
+    MySqlPoolOptions::new()
+        .max_connections(10)
+        .min_connections(1)
+        .acquire_timeout(std::time::Duration::from_secs(5))
+        .connect(database_url)
+        .await
+}
+```
+
+Catatan:
+
+- Format URL: `mysql://root:rootpassword@127.0.0.1:3306/noto` (bukan DSN gaya Go).
+- `charset=utf8mb4` tidak perlu ditulis; sqlx mengirim `SET NAMES utf8mb4`.
+- Jika muncul `RSA public key is not available`, fitur `mysql-rsa` belum aktif.
+
+### 2.4 Terapkan skema
+
+- [ ] Jalankan migrasi dari `schema.md`:
+
+```bash
+mysql -u root -prootpassword noto < migrations/0001_create_tables.sql
+mysql -u root -prootpassword noto < migrations/0002_add_indexes.sql
+mysql -u root -prootpassword -N -e \
+  "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='noto';"
+```
+
+- [ ] Verifikasi foreign key benar-benar ada (bukan hanya ditulis):
+
+```bash
+mysql -u root -prootpassword -N -e \
+  "SELECT COUNT(*) FROM information_schema.table_constraints
+   WHERE table_schema='noto' AND constraint_type='FOREIGN KEY';"
+```
+
+### 2.5 Endpoint kesiapan
+
+`/health` = proses hidup. `/ready` = database bisa diakses.
+
+```rust
+async fn ready(State(state): State<AppState>) -> Result<&'static str, AppError> {
+    sqlx::query("SELECT 1").execute(&state.pool).await?;
+    Ok("ready")
+}
+```
+
+### Output
+
+- Config terbaca dari `.env`.
+- Pool MySQL terhubung.
+- Skema terpasang, foreign key terverifikasi.
+- `/health` dan `/ready` berfungsi.
+
+### Kriteria Selesai
+
+- [ ] Aplikasi gagal start dengan pesan jelas jika `DATABASE_URL` kosong
+- [ ] `/ready` mengembalikan 200 saat MySQL hidup, 500 saat MySQL dimatikan
+- [ ] Jumlah foreign key sesuai perkiraan (bukan 0)
+- [ ] `cargo clippy` bersih
+
+---
+
+## Fase 3 — Auth, Middleware, dan Format Response
+
+**Tujuan:** menyediakan JWT, hash password, middleware auth/permission, amplop
+response, dan validasi input.
+
+**Prasyarat:** Fase 2 selesai.
+
+### 3.1 JWT
+
+`crates/shared/src/jwt.rs`:
+
+```rust
+use jiff::Timestamp;
+use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::error::AppError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claims {
+    pub sub: String,   // user id
+    pub role: String,
+    pub exp: i64,
+    pub iat: i64,
+}
+
+pub fn issue(
+    user_id: Uuid,
+    role: &str,
+    secret: &str,
+    ttl_seconds: i64,
+) -> Result<String, AppError> {
+    let now = Timestamp::now().as_second();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        role: role.to_string(),
+        exp: now + ttl_seconds,
+        iat: now,
+    };
+
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .map_err(|e| AppError::Internal(anyhow::Error::new(e)))
+}
+
+pub fn verify(token: &str, secret: &str) -> Result<Claims, AppError> {
+    let mut validation = Validation::default();
+    validation.validate_exp = true;
+
+    decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &validation,
+    )
+    .map(|data| data.claims)
+    .map_err(|_| AppError::Unauthorized("token tidak valid atau kedaluwarsa".into()))
+}
+```
+
+Aturan: `exp` dan `iat` memakai **detik** (bukan milidetik). JWT standar
+membacanya sebagai detik.
+
+### 3.2 Password
+
+```rust
+pub fn hash_password(plain: &str) -> Result<String, AppError> {
+    bcrypt::hash(plain, bcrypt::DEFAULT_COST)
+        .map_err(|e| AppError::Internal(anyhow::Error::new(e)))
+}
+
+pub fn verify_password(plain: &str, hash: &str) -> Result<bool, AppError> {
+    bcrypt::verify(plain, hash)
+        .map_err(|e| AppError::Internal(anyhow::Error::new(e)))
+}
+```
+
+Catatan: `bcrypt` hanya memakai 72 byte pertama password. Tolak password lebih
+panjang dari 72 byte dengan pesan validasi.
+
+### 3.3 Middleware auth
+
+```rust
+use axum::{
+    extract::{Request, State},
+    middleware::Next,
+    response::Response,
+};
+
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub user_id: Uuid,
+    pub role: String,
+}
+
+pub async fn auth(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let token = req
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or_else(|| AppError::Unauthorized("header Authorization tidak ada".into()))?;
+
+    let claims = shared::jwt::verify(token, &state.config.jwt_secret)?;
+    let user_id = Uuid::parse_str(&claims.sub)
+        .map_err(|_| AppError::Unauthorized("sub pada token bukan UUID".into()))?;
+
+    req.extensions_mut().insert(AuthUser {
+        user_id,
+        role: claims.role,
+    });
+
+    Ok(next.run(req).await)
+}
+```
+
+### 3.4 Middleware permission
+
+```rust
+pub fn require_permission(needed: &'static str) -> impl Fn(AuthUser) -> Result<(), AppError> {
+    move |user| {
+        if user.role == "admin" || user_in_allowlist(&user, needed) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden(format!("butuh permission {needed}")))
+        }
+    }
+}
+```
+
+Untuk fase awal, cukup: `admin` boleh semua, role lain dicek dari tabel
+`role_permissions` (cache hasilnya di memori dengan TTL 60 detik).
+
+### 3.5 Amplop response
+
+`crates/shared/src/response.rs`:
+
+```rust
+#[derive(Serialize)]
+pub struct ApiResponse<T> {
+    pub success: bool,
+    pub data: Option<T>,
+    pub errors: Vec<ApiError>,
+    pub meta: Option<Meta>,
+}
+
+#[derive(Serialize)]
+pub struct ApiError {
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Serialize)]
+pub struct Meta {
+    pub page: u32,
+    pub limit: u32,
+    pub total: u64,
+    pub total_pages: u32,
+}
+
+impl<T: Serialize> ApiResponse<T> {
+    pub fn ok(data: T) -> Self {
+        Self { success: true, data: Some(data), errors: Vec::new(), meta: None }
+    }
+}
+```
+
+### Output
+
+- Modul `shared` mengekspor `config`, `error`, `database`, `jwt`, `password`,
+  `middleware`, `response`, `time_conv`.
+- Endpoint contoh `POST /api/v1/identity/login` mengeluarkan token.
+- Route privat mengembalikan 401 tanpa token.
+
+### Kriteria Selesai
+
+- [ ] Test unit: token valid diterima, token kedaluwarsa ditolak
+- [ ] Test unit: password hash & verify benar
+- [ ] `curl` tanpa header ke route privat → `401` dengan amplop error
+- [ ] `cargo clippy` bersih
+
+---
+
+## Fase 4 — Cetakan Modul (Vertical Slice)
+
+**Tujuan:** membuat **satu** modul contoh lengkap dari domain sampai HTTP, lalu
+memakainya sebagai cetakan untuk modul lain. Contoh yang dipakai: `brands`
+(tabel paling sederhana: `id`, `name`, `description`, `is_active`).
+
+**Prasyarat:** Fase 3 selesai.
+
+### 4.1 Urutan pembuatan satu resource
+
+Selalu ikuti urutan ini, jangan melompat:
+
+1. `domain/<entity>.rs` — struct + aturan bisnis + constructor.
+2. `ports/<entity>_repository.rs` — trait yang dibutuhkan domain.
+3. `cqrs/commands/create_<entity>.rs` — command + handler.
+4. `cqrs/queries/get_<entity>.rs` — query + handler.
+5. `infrastructure/models.rs` — struct `FromRow` untuk MySQL.
+6. `infrastructure/mapper.rs` — konversi model DB ↔ domain ↔ DTO.
+7. `infrastructure/repositories/<entity>_repository.rs` — implementasi trait.
+8. `presentation/dto.rs` — request/response.
+9. `presentation/routes.rs` — handler HTTP + router.
+10. `tests` — satu test sukses, satu test gagal.
+
+### 4.2 Domain
+
+`crates/catalog/src/domain/brand.rs`:
+
+```rust
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct Brand {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+}
+
+impl Brand {
+    /// Membuat brand baru. ID dibuat di sini agar konsisten dengan UUID v7.
+    pub fn new(name: impl Into<String>, description: Option<String>) -> Result<Self, BrandError> {
+        let name = name.into().trim().to_string();
+        if name.is_empty() {
+            return Err(BrandError::EmptyName);
+        }
+        Ok(Self {
+            id: Uuid::now_v7(),
+            name,
+            description,
+            is_active: true,
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BrandError {
+    #[error("nama brand wajib diisi")]
+    EmptyName,
+}
+```
+
+### 4.3 Port
+
+```rust
+#[async_trait::async_trait]
+pub trait BrandRepository: Send + Sync {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError>;
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError>;
+    async fn count(&self) -> Result<u64, AppError>;
+    async fn create(&self, brand: &Brand) -> Result<(), AppError>;
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
+}
+```
+
+### 4.4 Model DB dan mapper
+
+```rust
+// infrastructure/models.rs
+#[derive(sqlx::FromRow)]
+pub struct BrandRow {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+}
+
+// infrastructure/mapper.rs
+impl TryFrom<BrandRow> for Brand {
+    type Error = AppError;
+
+    fn try_from(row: BrandRow) -> Result<Self, Self::Error> {
+        Ok(Brand {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id brand tidak valid")))?,
+            name: row.name,
+            description: row.description,
+            is_active: row.is_active,
+        })
+    }
+}
+```
+
+### 4.5 Repository
+
+```rust
+pub struct SqlxBrandRepository {
+    pool: MySqlPool,
+}
+
+impl SqlxBrandRepository {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait::async_trait]
+impl BrandRepository for SqlxBrandRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Brand>, AppError> {
+        let row = sqlx::query_as::<_, BrandRow>(
+            "SELECT id, name, description, is_active FROM brands WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Brand>, AppError> {
+        let rows = sqlx::query_as::<_, BrandRow>(
+            "SELECT id, name, description, is_active FROM brands \
+             ORDER BY name LIMIT ? OFFSET ?",
+        )
+        .bind(limit as i64)
+        .bind(offset as i64)
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn count(&self) -> Result<u64, AppError> {
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM brands")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(total as u64)
+    }
+
+    async fn create(&self, brand: &Brand) -> Result<(), AppError> {
+        sqlx::query(
+            "INSERT INTO brands (id, name, description, is_active) VALUES (?, ?, ?, ?)",
+        )
+        .bind(brand.id.to_string())
+        .bind(&brand.name)
+        .bind(&brand.description)
+        .bind(brand.is_active)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE brands SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+        )
+        .bind(active)
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("brand tidak ditemukan"));
+        }
+        Ok(())
+    }
+}
+```
+
+Perhatikan: **tidak ada** `RETURNING` (MySQL tidak mendukungnya) dan **tidak
+ada** `LAST_INSERT_ID` untuk UUID. ID dibuat sebelum `INSERT` lalu dipakai
+langsung.
+
+### 4.6 Handler dan router
+
+```rust
+// presentation/routes.rs
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/catalog/brands", get(list_brands).post(create_brand))
+        .route("/api/v1/catalog/brands/{id}", get(get_brand).delete(delete_brand))
+}
+
+pub async fn create_brand(
+    State(state): State<AppState>,
+    Json(req): Json<CreateBrandRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<BrandResponse>>), AppError> {
+    req.validate().map_err(|e| AppError::validation(e.to_string()))?;
+
+    let brand = Brand::new(req.name, req.description)
+        .map_err(|e| AppError::validation(e.to_string()))?;
+
+    let repo = SqlxBrandRepository::new(state.pool.clone());
+    repo.create(&brand).await?;
+
+    Ok((StatusCode::CREATED, Json(ApiResponse::ok(BrandResponse::from(&brand)))))
+}
+```
+
+Perhatikan sintaks path axum 0.8: `/{id}`, **bukan** `/:id`.
+
+### 4.7 Daftarkan router
+
+`apps/api/src/app.rs` menggabungkan router semua modul:
+
+```rust
+pub fn build(state: AppState) -> Router {
+    let public = Router::new()
+        .route("/health", get(health))
+        .route("/ready", get(ready));
+
+    let private = Router::new()
+        .merge(catalog::presentation::router())
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), shared::middleware::auth));
+
+    Router::new()
+        .merge(public)
+        .merge(private)
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .with_state(state)
+}
+```
+
+### Output
+
+- Modul `catalog` memiliki satu resource lengkap: `brands`.
+- Pola ini menjadi contoh untuk semua resource berikutnya.
+
+### Kriteria Selesai
+
+- [ ] `POST /api/v1/catalog/brands` membuat baris di tabel `brands`
+- [ ] `GET /api/v1/catalog/brands` mengembalikan daftar + `meta` paginasi
+- [ ] `GET /api/v1/catalog/brands/{id}` untuk ID tidak ada → `404`
+- [ ] Nama brand kosong → `422`
+- [ ] Tanpa token → `401`
+- [ ] Test integrasi memakai `noto_test` hijau
+
+---
+
+## Fase 5 — Modul Identity
+
+**Tujuan:** memindahkan semua fungsi user, role, permission, dan sesi.
+
+**Prasyarat:** Fase 4 selesai (cetakan modul sudah ada).
+
+### Langkah
+
+- [ ] `users`: daftar (paginasi + filter `is_active`, `role`), detail, update
+      profil, ubah password, nonaktifkan.
+- [ ] Login: cari user by email → `verify_password` → catat `user_sessions`
+      (simpan `token_hash`, bukan token) → terbitkan JWT.
+- [ ] Logout: set `revoked_at` pada sesi.
+- [ ] Role & permission: CRUD `roles`, `permissions`, dan pemetaan
+      `role_permissions`.
+- [ ] Middleware permission memakai data `role_permissions` (cache 60 detik).
+- [ ] Endpoint `GET /api/v1/identity/me` mengembalikan user dari token.
+
+### Aturan khusus
+
+1. `password_hash` tidak pernah keluar di response.
+2. Login gagal selalu mengembalikan pesan yang sama ("email atau password
+   salah") agar tidak membocorkan email terdaftar.
+3. Rate limit login: maksimum 5 percobaan per menit per email+IP.
+4. Sesi disimpan dengan `token_hash` = hash dari token; token asli tidak
+   disimpan.
+
+### Kriteria Selesai
+
+- [ ] Login benar mengeluarkan JWT yang bisa dipakai ke route privat
+- [ ] Login salah → `401` tanpa membedakan email ada/tidak
+- [ ] Percobaan login berlebih → `429`
+- [ ] User nonaktif tidak bisa login
+- [ ] Test: user tanpa permission → `403`
+
+---
+
+## Fase 6 — Modul Catalog
+
+**Tujuan:** memindahkan seluruh master data produk.
+
+**Prasyarat:** Fase 5 selesai.
+
+### Langkah
+
+- [ ] `categories` (termasuk `parent_id`, cegah siklus parent).
+- [ ] `brands` (lengkapi dari cetakan fase 4: update, pencarian nama).
+- [ ] `uoms`, `taxes` (CRUD sederhana).
+- [ ] `products`: CRUD, filter `category_id`/`brand_id`/`is_active`,
+      pencarian `sku`/`name`, harga sebagai string di JSON.
+- [ ] `price_lists` + `price_list_items`.
+- [ ] `product_compositions` (BOM): validasi produk tidak boleh menjadi
+      komponen dirinya sendiri, `quantity > 0`.
+
+### Aturan khusus
+
+1. SKU unik: periksa di dalam transaksi, bukan hanya mengandalkan error
+   `UNIQUE` (pesan error harus jelas).
+2. `price` dan `cost_price` wajib `BigDecimal`; DTO memakai `String`.
+3. Hapus produk = `is_active = false`, bukan `DELETE`.
+4. Pencarian produk memakai `LIKE 'kata%'` (prefix), bukan `LIKE '%kata%'`,
+   agar indeks terpakai.
+
+### Kriteria Selesai
+
+- [ ] Semua endpoint pada `PRD.md` 7.2 tersedia
+- [ ] SKU duplikat → `409`
+- [ ] Kategori dengan parent yang membentuk siklus → `422`
+- [ ] Response harga tetap presisi (contoh `12500.50` tidak menjadi `12500.5`)
+
+---
+
+## Fase 7 — Modul Finance
+
+**Tujuan:** memindahkan COA, jurnal, metode pembayaran, dan laporan.
+
+**Prasyarat:** Fase 6 selesai (butuh produk untuk nilai persediaan).
+
+**Mengapa finance lebih dulu daripada sales/purchasing:** modul lain
+menghasilkan jurnal otomatis. Jika mesin jurnal sudah ada, modul sales dan
+purchasing cukup memanggilnya. Jika finance dikerjakan terakhir, modul lain
+harus menulis jurnal sementara yang nanti dibongkar.
+
+### Langkah
+
+- [ ] `chart_of_accounts`: CRUD, validasi `type` termasuk daftar tetap, cegah
+      siklus `parent_id`.
+- [ ] `payment_methods`: CRUD.
+- [ ] `account_mappings`: CRUD.
+- [ ] `journal_entries` + `journal_entry_lines`:
+      - total `debit` harus sama dengan total `credit` (validasi di command),
+      - minimal 2 baris,
+      - `posted = true` membuat jurnal tidak bisa diubah,
+      - nomor referensi unik.
+- [ ] Laporan: `trial balance`, `general ledger`, `balance sheet`, `P&L`
+      dihitung dari `journal_entry_lines` yang sudah `posted`.
+- [ ] `financial_report_snapshots`: simpan hasil laporan berat sebagai JSON.
+
+### Aturan khusus
+
+1. Uang selalu `BigDecimal`. Penjumlahan memakai `BigDecimal::sum`.
+2. Jurnal seimbang diperiksa **sebelum** insert, bukan setelah.
+3. Jurnal yang sudah `posted` tidak boleh dihapus; buat jurnal pembalik.
+4. Laporan mengembalikan angka sebagai string agar presisi tidak hilang.
+
+### Kriteria Selesai
+
+- [ ] Jurnal tidak seimbang → `422`
+- [ ] Jurnal `posted` tidak bisa diubah → `409`
+- [ ] Trial balance selalu seimbang (debit = credit)
+- [ ] Test laporan dengan data contoh menghasilkan angka yang sudah dihitung
+      manual
+
+---
+
+## Fase 8 — Modul Inventory
+
+**Tujuan:** memindahkan stok, gudang, opname, dan produksi.
+
+**Prasyarat:** Fase 7 selesai.
+
+**Sebelum mulai:** baca `schema.md` bagian 9. Tabel `stock_balances` dan
+`stock_movements` belum ada, padahal fitur multi-gudang membutuhkannya.
+Putuskan bersama tim: tambahkan `0004_stock_ledger.sql` lebih dulu, atau
+lanjutkan dengan `products.stock_quantity` saja untuk satu gudang.
+
+### Langkah
+
+- [ ] `stores`, `warehouses` (CRUD).
+- [ ] `work_centers` (CRUD).
+- [ ] `stock_adjustments`: tulis mutasi + update saldo dalam **satu transaksi**.
+- [ ] `stock_disposals`: sama seperti penyesuaian, dengan aturan stok tidak
+      boleh menjadi negatif.
+- [ ] `stock_opnames`: hitung `variance` (kolom generated), status
+      `pending` → `approved`.
+- [ ] `production_batches`: status `planned` → `in_progress` → `completed`,
+      konsumsi bahan dari `product_compositions` saat `completed`.
+- [ ] `monthly_ap_balances`: rekap bulanan per gudang.
+
+### Aturan khusus
+
+1. Setiap perubahan stok wajib meninggalkan jejak (baris mutasi atau
+   penyesuaian). Tidak boleh ada `UPDATE stock_quantity` tanpa catatan.
+2. Update saldo memakai `SELECT ... FOR UPDATE` di dalam transaksi untuk
+   mencegah dua request menimpa saldo yang sama.
+3. Stok negatif ditolak kecuali gudang dikonfigurasi mengizinkan.
+
+### Kriteria Selesai
+
+- [ ] Dua request penyesuaian bersamaan tidak membuat saldo salah (uji dengan
+      2 task `tokio::spawn`)
+- [ ] Stok negatif ditolak dengan pesan jelas
+- [ ] Opname menghasilkan `variance` yang benar
+- [ ] Batch produksi mengurangi komponen sesuai BOM
+
+---
+
+## Fase 9 — Modul Sales
+
+**Tujuan:** memindahkan customer, POS, retur, promo, laporan penjualan.
+
+**Prasyarat:** Fase 8 selesai (POS mengurangi stok) dan Fase 7 selesai
+(butuh jurnal & metode bayar).
+
+### Langkah
+
+- [ ] `customers`: CRUD + pencarian.
+- [ ] `pos_registers`: CRUD.
+- [ ] `pos_sessions`: buka sesi (kas awal), tutup sesi (hitung kas aktual,
+      selisih), cetak Z-report (data, bukan PDF).
+- [ ] `pos_invoices`: buat invoice, hitung subtotal/diskon/pajak/total,
+      kurangi stok, buat jurnal penjualan — **satu transaksi**.
+- [ ] `pos_returns`: retur sebagian/seluruh, kembalikan stok, jurnal pembalik.
+- [ ] `promotions` + `promotions_products`: validasi periode, kuota, tipe.
+- [ ] Laporan: ringkasan pembayaran, analisis produk, rekap harian.
+
+### Aturan khusus
+
+1. Perhitungan total wajib di server. Nilai dari klien hanya untuk
+   dibandingkan, bukan dipercaya.
+2. Diskon tidak boleh membuat total negatif.
+3. Invoice yang sudah masuk Z-report tidak bisa diubah.
+4. Retur tidak boleh melebihi kuantitas yang dibeli.
+
+### Kriteria Selesai
+
+- [ ] Satu transaksi POS mengurangi stok dan membuat jurnal
+- [ ] Retur mengembalikan stok dan membuat jurnal pembalik
+- [ ] Promo kedaluwarsa ditolak
+- [ ] Z-report menghitung kas sesuai rumus yang disepakati
+
+---
+
+## Fase 10 — Modul Purchasing
+
+**Tujuan:** memindahkan rantai pengadaan lengkap.
+
+**Prasyarat:** Fase 9 selesai. Ini modul terakhir karena bergantung pada
+produk (catalog), gudang & stok (inventory), jurnal (finance).
+
+### Langkah
+
+- [ ] `suppliers`, `product_suppliers`.
+- [ ] `purchase_orders` + item: status `draft` → `approved` → `closed`,
+      nomor referensi unik.
+- [ ] `goods_receipts` + item: penerimaan menambah stok dan membuat jurnal
+      persediaan.
+- [ ] `purchase_invoices` + item: cocokkan dengan PO dan penerimaan
+      (three-way matching sederhana: jumlah diterima ≥ jumlah ditagih).
+- [ ] Pembayaran: update `paid_amount`, `paid_at`, status, dan jurnal kas.
+- [ ] Aging AP: query dari `purchase_invoices` (`status`, `due_date`).
+
+### Aturan khusus
+
+1. PO yang sudah `approved` tidak boleh diubah itemnya; buat PO baru.
+2. Penerimaan tidak boleh melebihi sisa kuantitas PO.
+3. Pembayaran tidak boleh melebihi sisa tagihan.
+4. Semua nominal `BigDecimal`.
+
+### Kriteria Selesai
+
+- [ ] Alur penuh berjalan: PO → penerimaan → invoice → pembayaran
+- [ ] Stok bertambah tepat satu kali per penerimaan
+- [ ] Pembayaran berlebih ditolak
+- [ ] Aging AP mengelompokkan umur tagihan dengan benar
+
+---
+
+## Fase 11 — Testing dan Parity
+
+**Tujuan:** membuktikan perilaku Rust sama dengan Go.
+
+**Prasyarat:** Fase 5–10 selesai.
+
+### Langkah
+
+- [ ] Jalankan aplikasi Go dan Rust terhadap **salinan** database yang sama.
+- [ ] Bandingkan untuk setiap endpoint: status code, bentuk JSON, dan nilai
+      field penting.
+- [ ] Uji kasus tepi: data kosong, ID tidak ada, duplikat, angka nol, angka
+      negatif, tanggal jauh (2040).
+- [ ] Test beban ringan: 100 request berurutan pada endpoint daftar, catat
+      p95.
+- [ ] Perbarui `PRD.md` bagian 7 bila ada endpoint yang ternyata tidak dipakai
+      (jangan dihapus diam-diam tanpa catatan).
+
+### Tabel pembanding (isi di PR)
+
+| Endpoint | Status Go | Status Rust | Bentuk JSON sama? | Catatan |
+|---|---|---|---|---|
+| `GET /api/v1/catalog/products` | | | | |
+| `POST /api/v1/sales/pos-invoices` | | | | |
+| `GET /api/v1/finance/trial-balance` | | | | |
+
+### Kriteria Selesai
+
+- [ ] Tidak ada perbedaan status code yang tidak dijelaskan
+- [ ] Perbedaan bentuk JSON terdokumentasi dan disetujui
+- [ ] `cargo test` hijau di mesin bersih (mengikuti langkah Fase 0)
+
+---
+
+## Fase 12 — Hardening dan Rilis
+
+**Tujuan:** menyiapkan binary produksi.
+
+**Prasyarat:** Fase 11 selesai.
+
+### Langkah
+
+- [ ] `cargo build --release` dan catat ukuran binary.
+- [ ] Graceful shutdown: tangkap `Ctrl+C` dan `SIGTERM`.
+
+```rust
+let shutdown = async {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("sinyal berhenti diterima");
+};
+
+axum::serve(listener, app)
+    .with_graceful_shutdown(shutdown)
+    .await?;
+```
+
+- [ ] Log produksi berformat JSON:
+
+```rust
+tracing_subscriber::fmt()
+    .json()
+    .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+    .init();
+```
+
+- [ ] Jalankan dengan environment produksi (bukan file `.env` yang di-commit).
+- [ ] Pastikan `/health` dan `/ready` dipakai oleh alat monitoring.
+- [ ] Tulis prosedur rollback: simpan binary versi sebelumnya, hentikan proses,
+      ganti binary, jalankan lagi.
+- [ ] Tidak ada Dockerfile. Deployment = salin binary + set environment +
+      jalankan sebagai service OS.
+
+### Output
+
+- `target/release/api` siap dipasang.
+- Prosedur deploy & rollback tertulis di PR.
+
+### Kriteria Selesai
+
+- [ ] Binary jalan di mesin tanpa Rust toolchain
+- [ ] Proses berhenti rapi saat `Ctrl+C` (tidak ada request terpotong)
+- [ ] Log JSON bisa dibaca alat log
+- [ ] Tidak ada kredensial di dalam repository
+
+---
+
+## Lampiran A — Urutan Modul dan Alasannya
+
+| Urutan | Modul | Bergantung pada | Alasan urutan |
+|---|---|---|---|
+| 1 | identity | — | Semua endpoint butuh user & token |
+| 2 | catalog | identity | Master data yang dipakai modul lain |
+| 3 | finance | catalog | Menyediakan COA, metode bayar, mesin jurnal |
+| 4 | inventory | catalog, finance | Butuh produk & akun persediaan |
+| 5 | sales | catalog, finance, inventory | POS mengurangi stok & membuat jurnal |
+| 6 | purchasing | semua di atas | Rantai paling panjang, terakhir |
+
+Jika tim ingin menunda finance, minimal selesaikan **master data** COA dan
+`payment_methods` lebih dulu agar sales/purchasing tidak memakai akun
+sementara.
+
+---
+
+## Lampiran B — Daftar Dependensi Lengkap
+
+Lihat `Cargo.toml` pada Fase 1. Ringkasan versi:
+
+| Crate | Versi | Fitur penting |
+|---|---|---|
+| `axum` | 0.8 | path parameter `{id}` |
+| `tokio` | 1 | `full` |
+| `sqlx` | 0.9 | `runtime-tokio`, `mysql`, `time`, `bigdecimal`, `json`, `mysql-rsa` |
+| `jiff` | 1.0 | `serde` |
+| `time` | 0.3 | dipakai di batas SQL |
+| `bigdecimal` | 0.4 | `serde` |
+| `uuid` | 1 | `v7`, `serde` |
+| `jsonwebtoken` | 9 | HS256 |
+| `bcrypt` | 0.19 | hash password |
+| `validator` | 0.18 | derive |
+| `tracing` / `tracing-subscriber` | 0.1 / 0.3 | `env-filter`, `json` |
+| `clap` | 4.5 | `derive` |
+| `rstest`, `fake`, `serial_test` | 0.26 / 5.1 / 3 | test |
+
+Opsional (tambahkan hanya bila fitur benar-benar dipakai): `reqwest`,
+`opentelemetry` + `opentelemetry-otlp` + `tracing-opentelemetry`, `redis`,
+`cookie`, `aws-sdk-s3`, `tokio-tungstenite`.
+
+---
+
+## Lampiran C — Jebakan yang Sering Menghabiskan Waktu
+
+| # | Gejala | Penyebab | Solusi |
+|---|---|---|---|
+| 1 | `error: failed to select a version for sqlx` | Rust terlalu lama | Pasang Rust ≥ 1.94 |
+| 2 | `expected &'static str, found String` | sqlx 0.9 menolak SQL dinamis | Pakai literal; untuk kasus khusus `sqlx::AssertSqlSafe` |
+| 3 | `RSA public key is not available` | MySQL 8 `caching_sha2_password` tanpa TLS | Aktifkan fitur `mysql-rsa` |
+| 4 | Error saat bind `Uuid` | sqlx memetakan `Uuid` ke `BINARY(16)` | Bind `id.to_string()` |
+| 5 | `expected PrimitiveDateTime, found Timestamp` | `jiff-sqlx` tidak mendukung MySQL | Konversi manual (`rules.md` 7.4) |
+| 6 | Foreign key tidak terbentuk | `REFERENCES` inline diabaikan MySQL | Tulis `CONSTRAINT ... FOREIGN KEY` |
+| 7 | Error 3780 saat membuat FK | Charset kolom FK berbeda | Semua `CHAR(36)` pakai `ascii_bin` |
+| 8 | Tanggal 2040 gagal disimpan | Kolom `TIMESTAMP` | Pakai `DATETIME(6)` |
+| 9 | `404` pada `/products/:id` | axum 0.8 memakai `{id}` | Tulis `/products/{id}` |
+| 10 | Harga `12500.50` jadi `12500.5` | Dikirim sebagai angka JSON | Kirim sebagai string, parse ke `BigDecimal` |
+| 11 | `query_as!` butuh `DATABASE_URL` saat compile | Macro memeriksa DB saat build | Pakai `query_as` runtime (seperti contoh fase 4) |
+| 12 | `RETURNING` error | MySQL tidak mendukung | Generate `Uuid::now_v7()` sebelum `INSERT` |
+| 13 | `ON CONFLICT` error | Sintaks PostgreSQL | MySQL: `ON DUPLICATE KEY UPDATE` |
+| 14 | `Unknown collation: utf8mb4_0900_ai_ci` | Server MariaDB | Ganti ke `utf8mb4_unicode_ci` |
+| 15 | Tabel tidak ditemukan setelah migrate | Skrip dijalankan ke database lain | Selalu sebut nama database pada perintah `mysql` |
+
+---
+
+## Lampiran D — Checklist Kesiapan Per Fase
+
+Tempel bagian ini di deskripsi PR setiap fase.
+
+```markdown
+- [ ] Semua langkah fase dikerjakan
+- [ ] cargo fmt --check bersih
+- [ ] cargo clippy --all-targets -- -D warnings bersih
+- [ ] cargo test hijau
+- [ ] /health dan /ready diperiksa manual
+- [ ] Tidak ada unwrap/expect baru di jalur request
+- [ ] Tidak ada SQL di luar infrastructure/
+- [ ] Dokumen diperbarui bila ada keputusan baru
+- [ ] Catatan temuan ditulis di PR
+```
+
+---
+
+## Lampiran E — Definisi "Selesai" untuk Satu Resource
+
+Satu resource dianggap selesai hanya jika **semua** poin ini ada:
+
+1. Domain + validasi bisnis.
+2. Trait repository.
+3. Command create/update/delete (soft delete) + query get/list.
+4. Model DB + mapper.
+5. Implementasi repository dengan bind parameter.
+6. Handler + DTO + route terdaftar.
+7. Test: sukses, validasi gagal, tidak ditemukan, tanpa token.
+8. Entri di `PRD.md` (bila resource baru) dan indeks di `schema.md` (bila query
+   baru butuh indeks).
