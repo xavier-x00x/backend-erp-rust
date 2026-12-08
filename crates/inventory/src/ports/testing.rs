@@ -213,3 +213,53 @@ impl WorkCenterRepository for FakeWorkCenterRepository {
         }
     }
 }
+
+use crate::domain::stock_adjustment::StockAdjustment;
+use crate::ports::stock_adjustment_repository::StockAdjustmentRepository;
+
+#[derive(Default)]
+pub struct FakeStockAdjustmentRepository {
+    items: Mutex<Vec<StockAdjustment>>,
+}
+impl FakeStockAdjustmentRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl StockAdjustmentRepository for FakeStockAdjustmentRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<StockAdjustment>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|x| x.id == id)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<StockAdjustment>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn count(&self) -> Result<u64, AppError> {
+        Ok(self.items.lock().unwrap().len() as u64)
+    }
+    async fn create(&self, item: &StockAdjustment) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let before = v.len();
+        v.retain(|x| x.id != id);
+        if v.len() == before {
+            Err(AppError::not_found("stock adjustment tidak ditemukan"))
+        } else {
+            Ok(())
+        }
+    }
+}

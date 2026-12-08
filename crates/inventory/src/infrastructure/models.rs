@@ -33,3 +33,16 @@ pub struct WorkCenterRow {
     pub created_at: time::PrimitiveDateTime,
     pub updated_at: time::PrimitiveDateTime,
 }
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct StockAdjustmentRow {
+    pub id: String,
+    pub warehouse_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub adjusted_by: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: time::PrimitiveDateTime,
+}

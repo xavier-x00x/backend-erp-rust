@@ -107,3 +107,40 @@ impl From<&crate::domain::work_center::WorkCenter> for WorkCenterResponse {
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct CreateStockAdjustmentRequest {
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub adjusted_by: Option<uuid::Uuid>,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct StockAdjustmentResponse {
+    pub id: uuid::Uuid,
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub quantity: i32,
+    pub reason: String,
+    pub reference_number: Option<String>,
+    pub adjusted_by: Option<uuid::Uuid>,
+    pub notes: Option<String>,
+}
+impl From<&crate::domain::stock_adjustment::StockAdjustment> for StockAdjustmentResponse {
+    fn from(s: &crate::domain::stock_adjustment::StockAdjustment) -> Self {
+        Self {
+            id: s.id,
+            warehouse_id: s.warehouse_id,
+            product_id: s.product_id,
+            quantity: s.quantity,
+            reason: s.reason.clone(),
+            reference_number: s.reference_number.clone(),
+            adjusted_by: s.adjusted_by,
+            notes: s.notes.clone(),
+        }
+    }
+}
