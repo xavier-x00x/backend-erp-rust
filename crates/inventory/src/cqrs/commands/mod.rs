@@ -2,7 +2,6 @@ pub mod create_stock_adjustment;
 pub mod create_store;
 pub mod create_warehouse;
 pub mod create_work_center;
-pub mod delete_stock_adjustment;
 pub mod delete_store;
 pub mod delete_warehouse;
 pub mod delete_work_center;

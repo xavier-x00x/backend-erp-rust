@@ -105,12 +105,5 @@ async fn stock_adjustment_crud() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let id = json["data"]["id"].as_str().unwrap().to_string();
-    let req = Request::builder()
-        .method("DELETE")
-        .uri(format!("/api/v1/inventory/stock-adjustments/{}", id))
-        .body(Body::empty())
-        .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert!(json["data"]["id"].as_str().is_some());
 }

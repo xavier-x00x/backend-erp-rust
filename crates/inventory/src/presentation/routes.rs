@@ -15,7 +15,6 @@ use crate::{
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
             create_work_center::{CreateWorkCenterCommand, CreateWorkCenterHandler},
-            delete_stock_adjustment::{DeleteStockAdjustmentCommand, DeleteStockAdjustmentHandler},
             delete_store::{DeleteStoreCommand, DeleteStoreHandler},
             delete_warehouse::{DeleteWarehouseCommand, DeleteWarehouseHandler},
             delete_work_center::{DeleteWorkCenterCommand, DeleteWorkCenterHandler},
@@ -74,7 +73,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/inventory/stock-adjustments/{id}",
-            get(get_stock_adjustment).delete(delete_stock_adjustment),
+            get(get_stock_adjustment),
         )
         .route(
             "/api/v1/inventory/stores",
@@ -392,19 +391,6 @@ async fn list_stock_adjustments(
     let data: Vec<StockAdjustmentResponse> =
         items.iter().map(StockAdjustmentResponse::from).collect();
     Ok(Json(ApiResponse::ok(data)))
-}
-
-async fn delete_stock_adjustment(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
-    let id = Uuid::parse_str(&id)
-        .map_err(|_| AppError::validation("id stock adjustment tidak valid"))?;
-    let repo = SqlxStockAdjustmentRepository::new(state.pool.clone());
-    DeleteStockAdjustmentHandler::new(&repo)
-        .handle(DeleteStockAdjustmentCommand { id })
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(serde::Deserialize)]

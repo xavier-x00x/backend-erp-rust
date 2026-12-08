@@ -26,29 +26,12 @@ impl StockAdjustmentRepository for SqlxStockAdjustmentRepository {
             .bind(i64::from(limit)).bind(i64::from(offset)).fetch_all(&self.pool).await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
-    async fn count(&self) -> Result<u64, AppError> {
-        let total: i64 =
-            sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM stock_adjustments")
-                .fetch_one(&self.pool)
-                .await?;
-        Ok(total as u64)
-    }
     async fn create(&self, item: &StockAdjustment) -> Result<(), AppError> {
         sqlx::query("INSERT INTO stock_adjustments (id, warehouse_id, product_id, quantity, reason, reference_number, adjusted_by, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(item.id.to_string()).bind(item.warehouse_id.to_string()).bind(item.product_id.to_string())
             .bind(item.quantity).bind(&item.reason).bind(&item.reference_number)
             .bind(item.adjusted_by.map(|v| v.to_string())).bind(&item.notes)
             .bind(ts_to_sql(item.created_at)).execute(&self.pool).await?;
-        Ok(())
-    }
-    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
-        let result = sqlx::query("DELETE FROM stock_adjustments WHERE id = ?")
-            .bind(id.to_string())
-            .execute(&self.pool)
-            .await?;
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("stock adjustment tidak ditemukan"));
-        }
         Ok(())
     }
 }

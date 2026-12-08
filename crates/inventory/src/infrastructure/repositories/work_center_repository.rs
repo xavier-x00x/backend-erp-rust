@@ -21,21 +21,10 @@ impl WorkCenterRepository for SqlxWorkCenterRepository {
             .bind(id.to_string()).fetch_optional(&self.pool).await?;
         row.map(TryInto::try_into).transpose()
     }
-    async fn find_by_code(&self, code: &str) -> Result<Option<WorkCenter>, AppError> {
-        let row = sqlx::query_as::<_, WorkCenterRow>("SELECT id, code, name, description, is_active, created_at, updated_at FROM work_centers WHERE code = ? LIMIT 1")
-            .bind(code.trim()).fetch_optional(&self.pool).await?;
-        row.map(TryInto::try_into).transpose()
-    }
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<WorkCenter>, AppError> {
         let rows = sqlx::query_as::<_, WorkCenterRow>("SELECT id, code, name, description, is_active, created_at, updated_at FROM work_centers ORDER BY name ASC, id ASC LIMIT ? OFFSET ?")
             .bind(i64::from(limit)).bind(i64::from(offset)).fetch_all(&self.pool).await?;
         rows.into_iter().map(TryInto::try_into).collect()
-    }
-    async fn count(&self) -> Result<u64, AppError> {
-        let total: i64 = sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM work_centers")
-            .fetch_one(&self.pool)
-            .await?;
-        Ok(total as u64)
     }
     async fn create(&self, item: &WorkCenter) -> Result<(), AppError> {
         sqlx::query("INSERT INTO work_centers (id, code, name, description, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
