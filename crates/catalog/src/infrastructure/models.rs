@@ -40,3 +40,15 @@ pub struct UomRow {
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
+
+/// Satu baris tabel `taxes`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct TaxRow {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub rate: bigdecimal::BigDecimal,
+    pub is_active: bool,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}

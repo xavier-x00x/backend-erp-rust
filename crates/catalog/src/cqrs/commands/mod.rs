@@ -2,7 +2,9 @@
 
 pub mod create_brand;
 pub mod create_category;
+pub mod create_tax;
 pub mod create_uom;
 pub mod deactivate_brand;
 pub mod deactivate_category;
+pub mod deactivate_tax;
 pub mod deactivate_uom;

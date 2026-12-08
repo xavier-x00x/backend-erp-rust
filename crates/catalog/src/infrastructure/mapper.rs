@@ -6,8 +6,9 @@ use uuid::Uuid;
 use crate::{
     domain::brand::Brand,
     domain::category::Category,
+    domain::tax::Tax,
     domain::uom::Uom,
-    infrastructure::models::{BrandRow, CategoryRow, UomRow},
+    infrastructure::models::{BrandRow, CategoryRow, TaxRow, UomRow},
 };
 
 impl TryFrom<BrandRow> for Brand {
@@ -61,6 +62,24 @@ impl TryFrom<UomRow> for Uom {
             code: row.code,
             name: row.name,
             abbreviation: row.abbreviation,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+
+impl TryFrom<TaxRow> for Tax {
+    type Error = AppError;
+
+    fn try_from(row: TaxRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id pajak tidak valid")))?,
+            code: row.code,
+            name: row.name,
+            rate: row.rate,
             is_active: row.is_active,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,

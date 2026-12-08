@@ -6,8 +6,11 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::brand::Brand, domain::category::Category, domain::uom::Uom,
-    ports::brand_repository::BrandRepository, ports::category_repository::CategoryRepository,
+    domain::brand::Brand, domain::category::Category,     domain::tax::Tax,
+    domain::uom::Uom,
+    ports::brand_repository::BrandRepository,
+    ports::category_repository::CategoryRepository,
+    ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
 };
 
@@ -242,6 +245,88 @@ impl UomRepository for FakeUomRepository {
                 Ok(())
             }
             None => Err(AppError::not_found("satuan tidak ditemukan")),
+        }
+    }
+}
+
+
+/// Repository in-memory untuk pajak. Cukup untuk menguji handler; bukan
+/// untuk produksi.
+#[derive(Default)]
+pub struct FakeTaxRepository {
+    taxes: Mutex<Vec<Tax>>,
+}
+
+impl FakeTaxRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.taxes.lock().expect("mutex test tidak poison").len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl TaxRepository for FakeTaxRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<Tax>, AppError> {
+        let taxes = self.taxes.lock().expect("mutex test tidak poison");
+
+        Ok(taxes.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn find_by_code(&self, code: &str) -> Result<Option<Tax>, AppError> {
+        let taxes = self.taxes.lock().expect("mutex test tidak poison");
+        let dicari = code.trim().to_lowercase();
+
+        Ok(taxes
+            .iter()
+            .find(|item| item.code.to_lowercase() == dicari)
+            .cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<Tax>, AppError> {
+        let taxes = self.taxes.lock().expect("mutex test tidak poison");
+
+        Ok(taxes
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(&self) -> Result<u64, AppError> {
+        let taxes = self.taxes.lock().expect("mutex test tidak poison");
+
+        Ok(taxes.len() as u64)
+    }
+
+    async fn create(&self, tax: &Tax) -> Result<(), AppError> {
+        self.taxes
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(tax.clone());
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut taxes = self.taxes.lock().expect("mutex test tidak poison");
+
+        match taxes.iter_mut().find(|item| item.id == id) {
+            Some(tax) => {
+                tax.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("pajak tidak ditemukan")),
         }
     }
 }

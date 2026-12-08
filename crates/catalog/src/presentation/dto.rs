@@ -6,6 +6,7 @@ use validator::Validate;
 
 use crate::domain::brand::Brand;
 use crate::domain::category::Category;
+use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
 
 /// Body `POST /api/v1/catalog/brands`.
@@ -150,6 +151,52 @@ impl From<&Uom> for UomResponse {
             is_active: uom.is_active,
             created_at: uom.created_at.to_string(),
             updated_at: uom.updated_at.to_string(),
+        }
+    }
+}
+
+
+/// Body `POST /api/v1/catalog/taxes`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateTaxRequest {
+    #[validate(length(min = 1, max = 50, message = "kode pajak wajib diisi, maksimal 50 karakter"))]
+    pub code: String,
+    #[validate(length(min = 1, max = 255, message = "nama pajak wajib diisi, maksimal 255 karakter"))]
+    pub name: String,
+    /// Tarif dikirim sebagai string agar presisi tidak hilang, mis. "11.00".
+    #[validate(length(min = 1, max = 20, message = "tarif pajak wajib diisi"))]
+    pub rate: String,
+}
+
+/// Query string `GET /api/v1/catalog/taxes`.
+#[derive(Debug, Deserialize)]
+pub struct ListTaxesParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+}
+
+/// Bentuk pajak di response.
+#[derive(Debug, Serialize)]
+pub struct TaxResponse {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub rate: String,
+    pub is_active: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&Tax> for TaxResponse {
+    fn from(tax: &Tax) -> Self {
+        Self {
+            id: tax.id,
+            code: tax.code.clone(),
+            name: tax.name.clone(),
+            rate: tax.rate.to_string(),
+            is_active: tax.is_active,
+            created_at: tax.created_at.to_string(),
+            updated_at: tax.updated_at.to_string(),
         }
     }
 }
