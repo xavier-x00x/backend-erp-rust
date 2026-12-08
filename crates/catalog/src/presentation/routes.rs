@@ -27,6 +27,7 @@ use crate::{
             create_price_list_item::{CreatePriceListItemCommand, CreatePriceListItemHandler},
             create_product_composition::{CreateProductCompositionCommand, CreateProductCompositionHandler},
             create_product::{CreateProductCommand, CreateProductHandler},
+            create_product_price::{CreateProductPriceCommand, CreateProductPriceHandler},
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
@@ -34,6 +35,7 @@ use crate::{
             deactivate_price_list::{DeactivatePriceListCommand, DeactivatePriceListHandler},
             delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
             delete_product_composition::{DeleteProductCompositionCommand, DeleteProductCompositionHandler},
+            delete_product_price::{DeleteProductPriceCommand, DeleteProductPriceHandler},
             deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
@@ -45,6 +47,7 @@ use crate::{
             get_price_list_item::{GetPriceListItemHandler, GetPriceListItemQuery},
             get_product_composition::{GetProductCompositionHandler, GetProductCompositionQuery},
             get_product::{GetProductHandler, GetProductQuery},
+            get_product_price::{GetProductPriceHandler, GetProductPriceQuery},
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
@@ -52,6 +55,7 @@ use crate::{
             list_price_list_items::{self, ListPriceListItemsHandler, ListPriceListItemsQuery},
             list_price_lists::{self, ListPriceListsHandler, ListPriceListsQuery},
             list_product_compositions::{self, ListProductCompositionsHandler, ListProductCompositionsQuery},
+            list_product_prices::{self, ListProductPricesHandler, ListProductPricesQuery},
             list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
@@ -62,17 +66,19 @@ use crate::{
                 price_list_item_repository::SqlxPriceListItemRepository,
         price_list_repository::SqlxPriceListRepository,
         product_composition_repository::SqlxProductCompositionRepository,
+        product_price_repository::SqlxProductPriceRepository,
         product_repository::SqlxProductRepository, tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
         BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
                 CreatePriceListItemRequest,
-        CreatePriceListRequest, CreateProductCompositionRequest,
-        CreateProductRequest, CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
-        ListPriceListsParams, ListProductCompositionsParams, ListProductsParams,
-        ListTaxesParams, ListUomsParams,
-                PriceListItemResponse, PriceListResponse, ProductCompositionResponse,
-        ProductResponse, TaxResponse, UomResponse,
+        CreatePriceListRequest,         CreateProductCompositionRequest,
+        CreateProductPriceRequest, CreateProductRequest, CreateTaxRequest,
+        CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
+        ListPriceListsParams,         ListProductCompositionsParams, ListProductPricesParams,
+        ListProductsParams, ListTaxesParams, ListUomsParams,
+                PriceListItemResponse, PriceListResponse,         ProductCompositionResponse,
+        ProductPriceResponse, ProductResponse, TaxResponse, UomResponse,
     },
 };
 
@@ -118,6 +124,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/catalog/product-compositions/{id}",
             get(get_product_composition).delete(delete_product_composition),
+        )
+        .route(
+            "/api/v1/catalog/product-prices",
+            get(list_product_prices).post(create_product_price),
+        )
+        .route(
+            "/api/v1/catalog/product-prices/{id}",
+            get(get_product_price).delete(delete_product_price),
         )
         .route(
             "/api/v1/catalog/products",
@@ -857,4 +871,106 @@ async fn delete_product_composition(
 
 fn parse_product_composition_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id komposisi produk bukan UUID yang valid"))
+}
+
+/// `POST /api/v1/catalog/product-prices` → `201`.
+async fn create_product_price(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProductPriceRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ProductPriceResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let markup_pct: BigDecimal = if req.markup_pct.trim().is_empty() {
+        BigDecimal::from(0)
+    } else {
+        req.markup_pct
+            .trim()
+            .parse()
+            .map_err(|_| AppError::validation("persentase markup bukan desimal yang valid"))?
+    };
+    let sell_price: BigDecimal = req
+        .sell_price
+        .trim()
+        .parse()
+        .map_err(|_| AppError::validation("harga jual bukan desimal yang valid"))?;
+
+    let repo = SqlxProductPriceRepository::new(state.pool.clone());
+
+    let id = CreateProductPriceHandler::new(&repo)
+        .handle(CreateProductPriceCommand {
+            price_list_id: req.price_list_id,
+            product_id: req.product_id,
+            uom_id: req.uom_id,
+            markup_pct,
+            sell_price,
+        })
+        .await?;
+
+    let price = GetProductPriceHandler::new(&repo)
+        .handle(GetProductPriceQuery { id })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ProductPriceResponse::from(&price))),
+    ))
+}
+
+/// `GET /api/v1/catalog/product-prices` dengan filter + paginasi.
+async fn list_product_prices(
+    State(state): State<AppState>,
+    Query(params): Query<ListProductPricesParams>,
+) -> Result<Json<ApiResponse<Vec<ProductPriceResponse>>>, AppError> {
+    let repo = SqlxProductPriceRepository::new(state.pool.clone());
+
+    let hasil = ListProductPricesHandler::new(&repo)
+        .handle(ListProductPricesQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_product_prices::DEFAULT_LIMIT),
+            price_list_id: params.price_list_id,
+            product_id: params.product_id,
+            uom_id: params.uom_id,
+        })
+        .await?;
+
+    let data: Vec<ProductPriceResponse> =
+        hasil.items.iter().map(ProductPriceResponse::from).collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/product-prices/{id}` → `404` bila tidak ada.
+async fn get_product_price(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ProductPriceResponse>>, AppError> {
+    let id = parse_product_price_id(&id)?;
+    let repo = SqlxProductPriceRepository::new(state.pool.clone());
+
+    let price = GetProductPriceHandler::new(&repo)
+        .handle(GetProductPriceQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductPriceResponse::from(&price))))
+}
+
+/// `DELETE /api/v1/catalog/product-prices/{id}` → `204`.
+async fn delete_product_price(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_product_price_id(&id)?;
+    let repo = SqlxProductPriceRepository::new(state.pool.clone());
+
+    DeleteProductPriceHandler::new(&repo)
+        .handle(DeleteProductPriceCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_product_price_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id harga produk bukan UUID yang valid"))
 }

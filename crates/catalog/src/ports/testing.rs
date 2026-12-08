@@ -11,6 +11,7 @@ use crate::{
     domain::price_list::PriceList,
     domain::price_list_item::PriceListItem,
     domain::product::Product,
+    domain::product_price::ProductPrice,
     domain::product_composition::ProductComposition,
     domain::tax::Tax,
     domain::uom::Uom,
@@ -19,6 +20,7 @@ use crate::{
     ports::price_list_item_repository::PriceListItemRepository,
     ports::price_list_repository::PriceListRepository,
     ports::product_composition_repository::ProductCompositionRepository,
+    ports::product_price_repository::ProductPriceRepository,
     ports::product_repository::{ProductFilter, ProductRepository},
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
@@ -690,6 +692,92 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
         compositions.retain(|item| item.id != id);
         if compositions.len() == before {
             return Err(AppError::not_found("komposisi produk tidak ditemukan"));
+        }
+        Ok(())
+    }
+}
+
+
+/// Repository in-memory untuk harga produk.
+#[derive(Default)]
+pub struct FakeProductPriceRepository {
+    prices: Mutex<Vec<ProductPrice>>,
+}
+
+impl FakeProductPriceRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.prices.lock().expect("mutex test tidak poison").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl ProductPriceRepository for FakeProductPriceRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductPrice>, AppError> {
+        let prices = self.prices.lock().expect("mutex test tidak poison");
+        Ok(prices.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        price_list_id: Option<Uuid>,
+        product_id: Option<Uuid>,
+        uom_id: Option<Uuid>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<ProductPrice>, AppError> {
+        let prices = self.prices.lock().expect("mutex test tidak poison");
+        Ok(prices
+            .iter()
+            .filter(|item| {
+                price_list_id.is_none_or(|id| item.price_list_id == id)
+                    && product_id.is_none_or(|id| item.product_id == id)
+                    && uom_id.is_none_or(|id| item.uom_id == id)
+            })
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(
+        &self,
+        price_list_id: Option<Uuid>,
+        product_id: Option<Uuid>,
+        uom_id: Option<Uuid>,
+    ) -> Result<u64, AppError> {
+        let prices = self.prices.lock().expect("mutex test tidak poison");
+        Ok(prices
+            .iter()
+            .filter(|item| {
+                price_list_id.is_none_or(|id| item.price_list_id == id)
+                    && product_id.is_none_or(|id| item.product_id == id)
+                    && uom_id.is_none_or(|id| item.uom_id == id)
+            })
+            .count() as u64)
+    }
+
+    async fn create(&self, price: &ProductPrice) -> Result<(), AppError> {
+        self.prices
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(price.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut prices = self.prices.lock().expect("mutex test tidak poison");
+        let before = prices.len();
+        prices.retain(|item| item.id != id);
+        if prices.len() == before {
+            return Err(AppError::not_found("harga produk tidak ditemukan"));
         }
         Ok(())
     }

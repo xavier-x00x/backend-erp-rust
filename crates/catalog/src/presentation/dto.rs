@@ -10,6 +10,7 @@ use crate::domain::price_list::PriceList;
 use crate::domain::price_list_item::PriceListItem;
 use crate::domain::product::Product;
 use crate::domain::product_composition::ProductComposition;
+use crate::domain::product_price::ProductPrice;
 use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
 
@@ -431,6 +432,57 @@ impl From<&ProductComposition> for ProductCompositionResponse {
             quantity: composition.quantity,
             uom_id: composition.uom_id,
             created_at: composition.created_at.to_string(),
+        }
+    }
+}
+
+
+/// Body `POST /api/v1/catalog/product-prices`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateProductPriceRequest {
+    pub price_list_id: Uuid,
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    #[serde(default)]
+    pub markup_pct: String,
+    #[validate(length(min = 1, max = 40, message = "harga jual wajib diisi"))]
+    pub sell_price: String,
+}
+
+/// Query string `GET /api/v1/catalog/product-prices`.
+#[derive(Debug, Deserialize)]
+pub struct ListProductPricesParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub price_list_id: Option<Uuid>,
+    pub product_id: Option<Uuid>,
+    pub uom_id: Option<Uuid>,
+}
+
+/// Bentuk harga produk di response.
+#[derive(Debug, Serialize)]
+pub struct ProductPriceResponse {
+    pub id: Uuid,
+    pub price_list_id: Uuid,
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    pub markup_pct: String,
+    pub sell_price: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&ProductPrice> for ProductPriceResponse {
+    fn from(price: &ProductPrice) -> Self {
+        Self {
+            id: price.id,
+            price_list_id: price.price_list_id,
+            product_id: price.product_id,
+            uom_id: price.uom_id,
+            markup_pct: price.markup_pct.to_string(),
+            sell_price: price.sell_price.to_string(),
+            created_at: price.created_at.to_string(),
+            updated_at: price.updated_at.to_string(),
         }
     }
 }

@@ -3,6 +3,7 @@
 //! Tipe di sini bukan tipe domain: UUID tetap `String` (`CHAR(36)`) dan waktu
 //! tetap `time::PrimitiveDateTime`. Konversinya ada di `mapper.rs`.
 
+use bigdecimal::BigDecimal;
 use time::PrimitiveDateTime;
 
 /// Satu baris tabel `brands`.
@@ -87,6 +88,19 @@ pub struct ProductCompositionRow {
     pub quantity: i32,
     pub uom_id: Option<String>,
     pub created_at: PrimitiveDateTime,
+}
+
+/// Satu baris tabel `product_prices`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductPriceRow {
+    pub id: String,
+    pub price_list_id: String,
+    pub product_id: String,
+    pub uom_id: String,
+    pub markup_pct: BigDecimal,
+    pub sell_price: BigDecimal,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
 }
 
 /// Satu baris tabel `products`.

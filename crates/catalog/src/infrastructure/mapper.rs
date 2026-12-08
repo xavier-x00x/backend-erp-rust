@@ -10,11 +10,11 @@ use crate::{
     domain::price_list_item::PriceListItem,
     domain::product::Product,
     domain::product_composition::ProductComposition,
+    domain::product_price::ProductPrice,
     domain::tax::Tax,
     domain::uom::Uom,
     infrastructure::models::{
-        BrandRow, CategoryRow, PriceListItemRow, PriceListRow, ProductCompositionRow,
-        ProductRow, TaxRow, UomRow,
+        BrandRow, CategoryRow, PriceListItemRow, PriceListRow,         ProductCompositionRow, ProductPriceRow, ProductRow, TaxRow, UomRow,
     },
 };
 
@@ -188,6 +188,28 @@ impl TryFrom<ProductCompositionRow> for ProductComposition {
             quantity: row.quantity,
             uom_id,
             created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+
+impl TryFrom<ProductPriceRow> for ProductPrice {
+    type Error = AppError;
+
+    fn try_from(row: ProductPriceRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id harga produk tidak valid")))?,
+            price_list_id: Uuid::parse_str(&row.price_list_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id daftar harga tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?,
+            uom_id: Uuid::parse_str(&row.uom_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id satuan tidak valid")))?,
+            markup_pct: row.markup_pct,
+            sell_price: row.sell_price,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
         })
     }
 }
