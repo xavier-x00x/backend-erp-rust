@@ -1106,6 +1106,9 @@ Catatan yang berbeda dari rencana awal:
       `role_permissions`.
 - [x] Middleware permission memakai data `role_permissions` (cache 60 detik).
 - [x] Endpoint `GET /api/v1/identity/me` mengembalikan user dari token.
+- [x] Seed data awal (`0004_seed_core.sql`): role `admin`/`manager`/`cashier`,
+      permission `identity.*`, akun admin, uom, pajak, metode bayar, register
+      POS, dan chart of accounts dasar (schema.md bagian 6).
 
 ### Aturan khusus
 
@@ -1142,6 +1145,8 @@ File yang dibuat/diubah:
 
 ```
 migrations/0003_add_unique_indexes.sql        # uq_brands_name + uq_user_sessions_token_hash
+migrations/0004_seed_core.sql                 # role, permission, admin, uom, pajak, CoA
+crates/shared/examples/hash_password.rs       # generator hash bcrypt untuk seed
 crates/shared/src/rate_limit.rs               # RateLimiter (login 5/menit)
 crates/shared/src/token.rs                    # hash_token (SHA-256)
 crates/shared/src/middleware.rs               # PermissionGuard + bearer_token

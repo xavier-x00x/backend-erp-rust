@@ -970,6 +970,25 @@ dipakai oleh `0003_add_unique_indexes.sql`.
 | `pos_registers` | satu register default |
 | `chart_of_accounts` | akun dasar: kas, bank, piutang, utang, persediaan, pendapatan, HPP, beban |
 
+Isi `0004_seed_core.sql` (sudah dibuat):
+
+- ID seed **tetap** (bukan UUID acak) berakhiran `0000-0000000000XX`, supaya
+  mudah dirujuk ulang di dokumen dan test.
+- Akun admin bawaan: `admin@noto.local` / `Admin#12345`, `role = admin`
+  (role `admin` selalu lolos cek permission). **Ganti password sebelum dipakai
+  di server sungguhan** lewat `PUT /api/v1/identity/me/password`.
+- Permission yang di-seed hanya kode yang benar-benar dipakai middleware saat
+  ini: `identity.user.read`, `identity.user.manage`, `identity.role.manage`.
+  Tambah baris baru di file migrasi berikutnya setiap ada endpoint terlindungi
+  baru.
+- `role_permissions` mengisi role `admin` dengan semua permission yang ada
+  (`INSERT IGNORE ... SELECT`), jadi permission baru otomatis ikut hanya saat
+  file ini dijalankan pada database kosong.
+- File memakai `INSERT IGNORE`: aman dijalankan ulang dan tidak menimpa data
+  yang sudah ada.
+- Hash password dibuat dengan `cargo run -q -p shared --example hash_password --
+  'Admin#12345'`; pakai perintah itu untuk membuat hash password lain.
+
 ---
 
 ## 7. Cara Membuat dan Memverifikasi Database
@@ -986,6 +1005,7 @@ mysql -u root -prootpassword -e \
 mysql -u root -prootpassword noto < migrations/0001_create_tables.sql
 mysql -u root -prootpassword noto < migrations/0002_add_indexes.sql
 mysql -u root -prootpassword noto < migrations/0003_add_unique_indexes.sql
+mysql -u root -prootpassword noto < migrations/0004_seed_core.sql   # data awal
 
 # 3. Verifikasi jumlah tabel (harus 45)
 mysql -u root -prootpassword -N -e \
