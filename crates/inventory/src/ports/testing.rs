@@ -145,3 +145,71 @@ impl WarehouseRepository for FakeWarehouseRepository {
         }
     }
 }
+
+use crate::domain::work_center::WorkCenter;
+use crate::ports::work_center_repository::WorkCenterRepository;
+
+#[derive(Default)]
+pub struct FakeWorkCenterRepository {
+    items: Mutex<Vec<WorkCenter>>,
+}
+impl FakeWorkCenterRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl WorkCenterRepository for FakeWorkCenterRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<WorkCenter>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|w| w.id == id)
+            .cloned())
+    }
+    async fn find_by_code(&self, code: &str) -> Result<Option<WorkCenter>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|w| w.code == code)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<WorkCenter>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn count(&self) -> Result<u64, AppError> {
+        Ok(self.items.lock().unwrap().len() as u64)
+    }
+    async fn create(&self, item: &WorkCenter) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+    async fn update(&self, item: &WorkCenter) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        if let Some(i) = v.iter().position(|w| w.id == item.id) {
+            v[i] = item.clone();
+            Ok(())
+        } else {
+            Err(AppError::not_found("work center tidak ditemukan"))
+        }
+    }
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let before = v.len();
+        v.retain(|w| w.id != id);
+        if v.len() == before {
+            Err(AppError::not_found("work center tidak ditemukan"))
+        } else {
+            Ok(())
+        }
+    }
+}

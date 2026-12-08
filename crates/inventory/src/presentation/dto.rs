@@ -72,3 +72,38 @@ impl From<&Warehouse> for WarehouseResponse {
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct CreateWorkCenterRequest {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct UpdateWorkCenterRequest {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+}
+
+#[derive(serde::Serialize)]
+pub struct WorkCenterResponse {
+    pub id: uuid::Uuid,
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+}
+impl From<&crate::domain::work_center::WorkCenter> for WorkCenterResponse {
+    fn from(w: &crate::domain::work_center::WorkCenter) -> Self {
+        Self {
+            id: w.id,
+            code: w.code.clone(),
+            name: w.name.clone(),
+            description: w.description.clone(),
+            is_active: w.is_active,
+        }
+    }
+}

@@ -1,6 +1,7 @@
 use crate::domain::store::Store;
 use crate::domain::warehouse::Warehouse;
-use crate::infrastructure::models::{StoreRow, WarehouseRow};
+use crate::domain::work_center::WorkCenter;
+use crate::infrastructure::models::{StoreRow, WarehouseRow, WorkCenterRow};
 use shared::{error::AppError, time_conv::sql_to_ts};
 use uuid::Uuid;
 
@@ -35,6 +36,22 @@ impl TryFrom<WarehouseRow> for Warehouse {
                 })?,
             code: row.code,
             name: row.name,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<WorkCenterRow> for WorkCenter {
+    type Error = AppError;
+    fn try_from(row: WorkCenterRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id work center tidak valid")))?,
+            code: row.code,
+            name: row.name,
+            description: row.description,
             is_active: row.is_active,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,

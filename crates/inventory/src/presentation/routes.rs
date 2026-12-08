@@ -13,26 +13,36 @@ use crate::{
         commands::{
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
+            create_work_center::{CreateWorkCenterCommand, CreateWorkCenterHandler},
             delete_store::{DeleteStoreCommand, DeleteStoreHandler},
             delete_warehouse::{DeleteWarehouseCommand, DeleteWarehouseHandler},
+            delete_work_center::{DeleteWorkCenterCommand, DeleteWorkCenterHandler},
             update_store::{UpdateStoreCommand, UpdateStoreHandler},
             update_warehouse::{UpdateWarehouseCommand, UpdateWarehouseHandler},
+            update_work_center::{UpdateWorkCenterCommand, UpdateWorkCenterHandler},
         },
         queries::{
             get_store::{GetStoreHandler, GetStoreQuery},
             get_warehouse::{GetWarehouseHandler, GetWarehouseQuery},
+            get_work_center::{GetWorkCenterHandler, GetWorkCenterQuery},
             list_stores::{
                 DEFAULT_LIMIT as STORE_DEFAULT_LIMIT, ListStoresHandler, ListStoresQuery,
             },
             list_warehouses::{
                 DEFAULT_LIMIT as WH_DEFAULT_LIMIT, ListWarehousesHandler, ListWarehousesQuery,
             },
+            list_work_centers::{
+                DEFAULT_LIMIT as WC_DEFAULT_LIMIT, ListWorkCentersHandler, ListWorkCentersQuery,
+            },
         },
     },
-    infrastructure::repositories::{SqlxStoreRepository, SqlxWarehouseRepository},
+    infrastructure::repositories::{
+        SqlxStoreRepository, SqlxWarehouseRepository, SqlxWorkCenterRepository,
+    },
     presentation::dto::{
-        CreateStoreRequest, CreateWarehouseRequest, StoreResponse, UpdateStoreRequest,
-        UpdateWarehouseRequest, WarehouseResponse,
+        CreateStoreRequest, CreateWarehouseRequest, CreateWorkCenterRequest, StoreResponse,
+        UpdateStoreRequest, UpdateWarehouseRequest, UpdateWorkCenterRequest, WarehouseResponse,
+        WorkCenterResponse,
     },
 };
 
@@ -67,6 +77,16 @@ pub fn router() -> Router<AppState> {
             get(get_warehouse)
                 .put(update_warehouse)
                 .delete(delete_warehouse),
+        )
+        .route(
+            "/api/v1/inventory/work-centers",
+            get(list_work_centers).post(create_work_center),
+        )
+        .route(
+            "/api/v1/inventory/work-centers/{id}",
+            get(get_work_center)
+                .put(update_work_center)
+                .delete(delete_work_center),
         )
 }
 
@@ -222,4 +242,88 @@ async fn delete_warehouse(
         .handle(DeleteWarehouseCommand { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_work_center(
+    State(state): State<AppState>,
+    Json(req): Json<CreateWorkCenterRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<WorkCenterResponse>>), AppError> {
+    let repo = SqlxWorkCenterRepository::new(state.pool.clone());
+    let item = CreateWorkCenterHandler::new(&repo)
+        .handle(CreateWorkCenterCommand {
+            code: req.code,
+            name: req.name,
+            description: req.description,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(WorkCenterResponse::from(&item))),
+    ))
+}
+
+async fn get_work_center(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<WorkCenterResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id work center tidak valid"))?;
+    let repo = SqlxWorkCenterRepository::new(state.pool.clone());
+    let item = GetWorkCenterHandler::new(&repo)
+        .handle(GetWorkCenterQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(WorkCenterResponse::from(&item))))
+}
+
+async fn list_work_centers(
+    State(state): State<AppState>,
+    Query(params): Query<ListWorkCentersParams>,
+) -> Result<Json<ApiResponse<Vec<WorkCenterResponse>>>, AppError> {
+    let repo = SqlxWorkCenterRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(WC_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListWorkCentersHandler::new(&repo)
+        .handle(ListWorkCentersQuery { limit, offset })
+        .await?;
+    let data: Vec<WorkCenterResponse> = items.iter().map(WorkCenterResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn update_work_center(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateWorkCenterRequest>,
+) -> Result<Json<ApiResponse<WorkCenterResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id work center tidak valid"))?;
+    let repo = SqlxWorkCenterRepository::new(state.pool.clone());
+    let item = UpdateWorkCenterHandler::new(&repo)
+        .handle(UpdateWorkCenterCommand {
+            id,
+            code: req.code,
+            name: req.name,
+            description: req.description,
+            is_active: req.is_active,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(WorkCenterResponse::from(&item))))
+}
+
+async fn delete_work_center(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id work center tidak valid"))?;
+    let repo = SqlxWorkCenterRepository::new(state.pool.clone());
+    DeleteWorkCenterHandler::new(&repo)
+        .handle(DeleteWorkCenterCommand { id })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct ListWorkCentersParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
