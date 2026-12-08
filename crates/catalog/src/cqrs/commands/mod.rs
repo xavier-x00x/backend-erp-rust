@@ -24,5 +24,8 @@ pub mod update_brand;
 pub mod update_category;
 pub mod update_price_list;
 pub mod update_product;
+pub mod update_product_composition;
+pub mod update_product_price;
+pub mod update_product_uom_conversion;
 pub mod update_tax;
 pub mod update_uom;

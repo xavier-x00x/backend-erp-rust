@@ -108,6 +108,34 @@ impl ProductUomConversionRepository for SqlxProductUomConversionRepository {
         Ok(())
     }
 
+    async fn update(&self, conversion: &ProductUomConversion) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE product_uom_conversions SET product_id = ?, uom_id = ?, conversion_rate = ?, barcode = ?, length = ?, width = ?, height = ?, weight = ?, is_stackable = ?, max_stack_layer = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(conversion.product_id.to_string())
+        .bind(conversion.uom_id.to_string())
+        .bind(&conversion.conversion_rate)
+        .bind(conversion.barcode.as_deref())
+        .bind(&conversion.length)
+        .bind(&conversion.width)
+        .bind(&conversion.height)
+        .bind(&conversion.weight)
+        .bind(conversion.is_stackable)
+        .bind(conversion.max_stack_layer)
+        .bind(ts_to_sql(conversion.updated_at))
+        .bind(conversion.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found(
+                "konversi satuan produk tidak ditemukan",
+            ));
+        }
+
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
         let result = sqlx::query("DELETE FROM product_uom_conversions WHERE id = ?")
             .bind(id.to_string())

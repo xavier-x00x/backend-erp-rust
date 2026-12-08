@@ -30,6 +30,9 @@ pub trait ProductCompositionRepository: Send + Sync {
     /// Menyimpan komposisi baru. ID sudah dibuat domain.
     async fn create(&self, composition: &ProductComposition) -> Result<(), AppError>;
 
+    /// Memperbarui komposisi. Mengembalikan `NotFound` bila ID tidak ada.
+    async fn update(&self, composition: &ProductComposition) -> Result<(), AppError>;
+
     /// Menghapus komposisi. Mengembalikan `NotFound` bila ID tidak ada.
     async fn delete(&self, id: Uuid) -> Result<(), AppError>;
 }

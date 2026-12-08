@@ -46,6 +46,33 @@ impl ProductPrice {
             updated_at: now,
         })
     }
+
+    /// Memperbarui harga produk.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self,
+        price_list_id: Uuid,
+        product_id: Uuid,
+        uom_id: Uuid,
+        markup_pct: BigDecimal,
+        sell_price: BigDecimal,
+    ) -> Result<(), ProductPriceError> {
+        if markup_pct < 0 {
+            return Err(ProductPriceError::NegativeMarkup);
+        }
+        if sell_price < 0 {
+            return Err(ProductPriceError::NegativeSellPrice);
+        }
+
+        self.price_list_id = price_list_id;
+        self.product_id = product_id;
+        self.uom_id = uom_id;
+        self.markup_pct = markup_pct;
+        self.sell_price = sell_price;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis harga produk.

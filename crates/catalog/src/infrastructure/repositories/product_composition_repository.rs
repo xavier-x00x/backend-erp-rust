@@ -104,6 +104,25 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
         Ok(())
     }
 
+    async fn update(&self, composition: &ProductComposition) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE product_compositions SET product_id = ?, component_product_id = ?, quantity = ?, uom_id = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+        )
+        .bind(composition.product_id.to_string())
+        .bind(composition.component_product_id.to_string())
+        .bind(composition.quantity)
+        .bind(composition.uom_id.map(|id| id.to_string()))
+        .bind(composition.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("komposisi produk tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
         let result = sqlx::query("DELETE FROM product_compositions WHERE id = ?")
             .bind(id.to_string())

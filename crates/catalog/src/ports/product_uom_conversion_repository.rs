@@ -22,5 +22,7 @@ pub trait ProductUomConversionRepository: Send + Sync {
 
     async fn create(&self, conversion: &ProductUomConversion) -> Result<(), AppError>;
 
+    async fn update(&self, conversion: &ProductUomConversion) -> Result<(), AppError>;
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError>;
 }

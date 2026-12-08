@@ -3,10 +3,7 @@
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{
-    domain::uom::Uom,
-    ports::uom_repository::UomRepository,
-};
+use crate::{domain::uom::Uom, ports::uom_repository::UomRepository};
 
 /// Niat memperbarui satuan.
 pub struct UpdateUomCommand {

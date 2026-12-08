@@ -116,6 +116,27 @@ impl ProductPriceRepository for SqlxProductPriceRepository {
         Ok(())
     }
 
+    async fn update(&self, price: &ProductPrice) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE product_prices SET price_list_id = ?, product_id = ?, uom_id = ?, markup_pct = ?, sell_price = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(price.price_list_id.to_string())
+        .bind(price.product_id.to_string())
+        .bind(price.uom_id.to_string())
+        .bind(&price.markup_pct)
+        .bind(&price.sell_price)
+        .bind(ts_to_sql(price.updated_at))
+        .bind(price.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("harga produk tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
         let result = sqlx::query("DELETE FROM product_prices WHERE id = ?")
             .bind(id.to_string())

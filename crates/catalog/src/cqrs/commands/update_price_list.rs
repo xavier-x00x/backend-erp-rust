@@ -4,10 +4,7 @@ use jiff::Timestamp;
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{
-    domain::price_list::PriceList,
-    ports::price_list_repository::PriceListRepository,
-};
+use crate::{domain::price_list::PriceList, ports::price_list_repository::PriceListRepository};
 
 /// Niat memperbarui daftar harga.
 pub struct UpdatePriceListCommand {

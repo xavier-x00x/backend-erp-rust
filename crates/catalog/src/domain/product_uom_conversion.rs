@@ -68,6 +68,50 @@ impl ProductUomConversion {
             updated_at: now,
         })
     }
+
+    /// Memperbarui konversi satuan produk.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self,
+        product_id: Uuid,
+        uom_id: Uuid,
+        conversion_rate: BigDecimal,
+        barcode: Option<String>,
+        length: BigDecimal,
+        width: BigDecimal,
+        height: BigDecimal,
+        weight: BigDecimal,
+        is_stackable: bool,
+        max_stack_layer: i32,
+    ) -> Result<(), ProductUomConversionError> {
+        if conversion_rate <= 0 {
+            return Err(ProductUomConversionError::NonPositiveRate);
+        }
+        if length < 0 || width < 0 || height < 0 || weight < 0 {
+            return Err(ProductUomConversionError::NegativeDimension);
+        }
+        if max_stack_layer < 0 {
+            return Err(ProductUomConversionError::NegativeStackLayer);
+        }
+
+        let barcode = barcode
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+        self.product_id = product_id;
+        self.uom_id = uom_id;
+        self.conversion_rate = conversion_rate;
+        self.barcode = barcode;
+        self.length = length;
+        self.width = width;
+        self.height = height;
+        self.weight = weight;
+        self.is_stackable = is_stackable;
+        self.max_stack_layer = max_stack_layer;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis konversi satuan produk.

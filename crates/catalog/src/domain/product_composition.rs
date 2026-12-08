@@ -39,6 +39,29 @@ impl ProductComposition {
             created_at: Timestamp::now(),
         })
     }
+
+    /// Memperbarui komposisi produk.
+    pub fn update(
+        &mut self,
+        product_id: Uuid,
+        component_product_id: Uuid,
+        quantity: i32,
+        uom_id: Option<Uuid>,
+    ) -> Result<(), ProductCompositionError> {
+        if product_id == component_product_id {
+            return Err(ProductCompositionError::SelfReference);
+        }
+        if quantity <= 0 {
+            return Err(ProductCompositionError::NonPositiveQuantity);
+        }
+
+        self.product_id = product_id;
+        self.component_product_id = component_product_id;
+        self.quantity = quantity;
+        self.uom_id = uom_id;
+
+        Ok(())
+    }
 }
 
 /// Kesalahan aturan bisnis komposisi produk.

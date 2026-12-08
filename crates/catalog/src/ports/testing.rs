@@ -576,7 +576,7 @@ impl PriceListRepository for FakePriceListRepository {
             .count() as u64)
     }
 
-        async fn create(&self, price_list: &PriceList) -> Result<(), AppError> {
+    async fn create(&self, price_list: &PriceList) -> Result<(), AppError> {
         self.price_lists
             .lock()
             .expect("mutex test tidak poison")
@@ -763,6 +763,21 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
         Ok(())
     }
 
+    async fn update(&self, composition: &ProductComposition) -> Result<(), AppError> {
+        let mut compositions = self.compositions.lock().expect("mutex test tidak poison");
+
+        match compositions
+            .iter_mut()
+            .find(|item| item.id == composition.id)
+        {
+            Some(existing) => {
+                *existing = composition.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("komposisi produk tidak ditemukan")),
+        }
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
         let mut compositions = self.compositions.lock().expect("mutex test tidak poison");
         let before = compositions.len();
@@ -848,6 +863,18 @@ impl ProductPriceRepository for FakeProductPriceRepository {
         Ok(())
     }
 
+    async fn update(&self, price: &ProductPrice) -> Result<(), AppError> {
+        let mut prices = self.prices.lock().expect("mutex test tidak poison");
+
+        match prices.iter_mut().find(|item| item.id == price.id) {
+            Some(existing) => {
+                *existing = price.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("harga produk tidak ditemukan")),
+        }
+    }
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
         let mut prices = self.prices.lock().expect("mutex test tidak poison");
         let before = prices.len();
@@ -926,6 +953,20 @@ impl ProductUomConversionRepository for FakeProductUomConversionRepository {
             .expect("mutex test tidak poison")
             .push(conversion.clone());
         Ok(())
+    }
+
+    async fn update(&self, conversion: &ProductUomConversion) -> Result<(), AppError> {
+        let mut conversions = self.conversions.lock().expect("mutex test tidak poison");
+
+        match conversions.iter_mut().find(|item| item.id == conversion.id) {
+            Some(existing) => {
+                *existing = conversion.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found(
+                "konversi satuan produk tidak ditemukan",
+            )),
+        }
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {

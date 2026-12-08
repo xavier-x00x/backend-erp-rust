@@ -583,13 +583,20 @@ pub struct UpdateCategoryRequest {
     pub is_active: bool,
 }
 
-
 /// Body `PUT /api/v1/catalog/taxes/{id}`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct UpdateTaxRequest {
-    #[validate(length(min = 1, max = 50, message = "kode pajak wajib diisi, maksimal 50 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 50,
+        message = "kode pajak wajib diisi, maksimal 50 karakter"
+    ))]
     pub code: String,
-    #[validate(length(min = 1, max = 255, message = "nama pajak wajib diisi, maksimal 255 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama pajak wajib diisi, maksimal 255 karakter"
+    ))]
     pub name: String,
     pub rate: String,
     pub is_active: bool,
@@ -598,9 +605,17 @@ pub struct UpdateTaxRequest {
 /// Body `PUT /api/v1/catalog/uoms/{id}`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct UpdateUomRequest {
-    #[validate(length(min = 1, max = 50, message = "kode satuan wajib diisi, maksimal 50 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 50,
+        message = "kode satuan wajib diisi, maksimal 50 karakter"
+    ))]
     pub code: String,
-    #[validate(length(min = 1, max = 100, message = "nama satuan wajib diisi, maksimal 100 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 100,
+        message = "nama satuan wajib diisi, maksimal 100 karakter"
+    ))]
     pub name: String,
     pub abbreviation: Option<String>,
     pub is_active: bool,
@@ -611,7 +626,11 @@ pub struct UpdateUomRequest {
 pub struct UpdateProductRequest {
     #[validate(length(min = 1, max = 100, message = "SKU wajib diisi, maksimal 100 karakter"))]
     pub sku: String,
-    #[validate(length(min = 1, max = 255, message = "nama produk wajib diisi, maksimal 255 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama produk wajib diisi, maksimal 255 karakter"
+    ))]
     pub name: String,
     pub description: Option<String>,
     pub category_id: Option<Uuid>,
@@ -626,10 +645,49 @@ pub struct UpdateProductRequest {
 /// Body `PUT /api/v1/catalog/price-lists/{id}`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct UpdatePriceListRequest {
-    #[validate(length(min = 1, max = 255, message = "nama daftar harga wajib diisi, maksimal 255 karakter"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "nama daftar harga wajib diisi, maksimal 255 karakter"
+    ))]
     pub name: String,
     pub description: Option<String>,
     pub starts_at: Option<String>,
     pub ends_at: Option<String>,
     pub is_active: bool,
+}
+
+/// Body `PUT /api/v1/catalog/product-prices/{id}`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateProductPriceRequest {
+    pub price_list_id: Uuid,
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    pub markup_pct: String,
+    pub sell_price: String,
+}
+
+/// Body `PUT /api/v1/catalog/product-compositions/{id}`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateProductCompositionRequest {
+    pub product_id: Uuid,
+    pub component_product_id: Uuid,
+    #[validate(range(min = 1, message = "kuantitas harus lebih dari 0"))]
+    pub quantity: i32,
+    pub uom_id: Option<Uuid>,
+}
+
+/// Body `PUT /api/v1/catalog/product-uom-conversions/{id}`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateProductUomConversionRequest {
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    pub conversion_rate: String,
+    pub barcode: Option<String>,
+    pub length: String,
+    pub width: String,
+    pub height: String,
+    pub weight: String,
+    pub is_stackable: bool,
+    pub max_stack_layer: i32,
 }

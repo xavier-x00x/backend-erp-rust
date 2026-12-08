@@ -28,5 +28,7 @@ pub trait ProductPriceRepository: Send + Sync {
 
     async fn create(&self, price: &ProductPrice) -> Result<(), AppError>;
 
+    async fn update(&self, price: &ProductPrice) -> Result<(), AppError>;
+
     async fn delete(&self, id: Uuid) -> Result<(), AppError>;
 }

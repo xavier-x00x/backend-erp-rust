@@ -6,17 +6,29 @@ use axum::{
 };
 use catalog::presentation::routes::router;
 use catalog::{
-    domain::price_list::PriceList, domain::product::Product, domain::tax::Tax, domain::uom::Uom,
+    domain::price_list::PriceList,
+    domain::product::Product,
+    domain::product_composition::ProductComposition,
+    domain::product_price::ProductPrice,
+    domain::product_uom_conversion::ProductUomConversion,
+    domain::tax::Tax,
+    domain::uom::Uom,
     infrastructure::repositories::{
-        price_list_repository::SqlxPriceListRepository, product_repository::SqlxProductRepository,
+        price_list_repository::SqlxPriceListRepository,
+        product_composition_repository::SqlxProductCompositionRepository,
+        product_price_repository::SqlxProductPriceRepository,
+        product_repository::SqlxProductRepository,
+        product_uom_conversion_repository::SqlxProductUomConversionRepository,
         tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     ports::{
-        price_list_repository::PriceListRepository, product_repository::ProductRepository,
+        price_list_repository::PriceListRepository,
+        product_composition_repository::ProductCompositionRepository,
+        product_price_repository::ProductPriceRepository, product_repository::ProductRepository,
+        product_uom_conversion_repository::ProductUomConversionRepository,
         tax_repository::TaxRepository, uom_repository::UomRepository,
     },
 };
-use bigdecimal::BigDecimal;
 use serde_json::json;
 use serial_test::serial;
 use shared::{config::Config, state::AppState};
@@ -37,11 +49,34 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("matikan FK sementara");
-    sqlx::query("DELETE FROM product_prices").execute(&mut *conn).await.expect("reset product_prices");
-    sqlx::query("DELETE FROM products").execute(&mut *conn).await.expect("reset products");
-    sqlx::query("DELETE FROM price_lists").execute(&mut *conn).await.expect("reset price_lists");
-    sqlx::query("DELETE FROM taxes").execute(&mut *conn).await.expect("reset taxes");
-    sqlx::query("DELETE FROM uoms").execute(&mut *conn).await.expect("reset uoms");
+    sqlx::query("DELETE FROM product_prices")
+        .execute(&mut *conn)
+        .await
+        .expect("reset product_prices");
+    sqlx::query("DELETE FROM product_compositions")
+        .execute(&mut *conn)
+        .await
+        .expect("reset product_compositions");
+    sqlx::query("DELETE FROM product_uom_conversions")
+        .execute(&mut *conn)
+        .await
+        .expect("reset product_uom_conversions");
+    sqlx::query("DELETE FROM products")
+        .execute(&mut *conn)
+        .await
+        .expect("reset products");
+    sqlx::query("DELETE FROM price_lists")
+        .execute(&mut *conn)
+        .await
+        .expect("reset price_lists");
+    sqlx::query("DELETE FROM taxes")
+        .execute(&mut *conn)
+        .await
+        .expect("reset taxes");
+    sqlx::query("DELETE FROM uoms")
+        .execute(&mut *conn)
+        .await
+        .expect("reset uoms");
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
         .execute(&mut *conn)
         .await
@@ -63,8 +98,12 @@ async fn put_tax_mengembalikan_200_dan_memperbarui() {
     let pool = test_pool().await;
     reset_all(&pool).await;
 
-    let tax = Tax::new("PPN", "Pajak Pertambahan Nilai", "11.00".parse().expect("desimal valid"))
-        .expect("data valid");
+    let tax = Tax::new(
+        "PPN",
+        "Pajak Pertambahan Nilai",
+        "11.00".parse().expect("desimal valid"),
+    )
+    .expect("data valid");
     SqlxTaxRepository::new(pool.clone())
         .create(&tax)
         .await
@@ -271,6 +310,282 @@ async fn put_tax_id_tidak_valid_mengembalikan_422() {
                 "name": "PPN",
                 "rate": "0",
                 "is_active": true
+            })
+            .to_string(),
+        ))
+        .expect("request valid");
+
+    let response = app.oneshot(request).await.expect("handler berjalan");
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+#[serial]
+async fn put_product_price_mengembalikan_200_dan_memperbarui() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let price_list = PriceList::new("Harga", None, None, None).expect("data valid");
+    SqlxPriceListRepository::new(pool.clone())
+        .create(&price_list)
+        .await
+        .expect("seed price list harus sukses");
+    let product = Product::new(
+        "SKU",
+        "Produk",
+        None,
+        None,
+        None,
+        "10".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    SqlxProductRepository::new(pool.clone())
+        .create(&product)
+        .await
+        .expect("seed produk harus sukses");
+    let uom = Uom::new("PCS", "Pieces", None).expect("data valid");
+    SqlxUomRepository::new(pool.clone())
+        .create(&uom)
+        .await
+        .expect("seed uom harus sukses");
+
+    let price = ProductPrice::new(
+        price_list.id,
+        product.id,
+        uom.id,
+        "0".parse().expect("desimal valid"),
+        "100".parse().expect("desimal valid"),
+    )
+    .expect("data valid");
+    SqlxProductPriceRepository::new(pool.clone())
+        .create(&price)
+        .await
+        .expect("seed harga produk harus sukses");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let new_uom = Uom::new("KG", "Kilogram", None).expect("data valid");
+    SqlxUomRepository::new(pool.clone())
+        .create(&new_uom)
+        .await
+        .expect("seed uom baru harus sukses");
+
+    let request = Request::builder()
+        .method("PUT")
+        .uri(format!("/api/v1/catalog/product-prices/{}", price.id))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "price_list_id": price_list.id,
+                "product_id": product.id,
+                "uom_id": new_uom.id,
+                "markup_pct": "10",
+                "sell_price": "200"
+            })
+            .to_string(),
+        ))
+        .expect("request valid");
+
+    let response = app.oneshot(request).await.expect("handler berjalan");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let tersimpan = SqlxProductPriceRepository::new(pool.clone())
+        .find_by_id(price.id)
+        .await
+        .expect("select harus sukses")
+        .expect("harga produk harus ada");
+    assert_eq!(tersimpan.uom_id, new_uom.id);
+    assert_eq!(tersimpan.sell_price.to_string(), "200.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    // seed products via direct insert? Use Product domain + repo
+    let product = Product::new(
+        "P1",
+        "Produk",
+        None,
+        None,
+        None,
+        "0".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    let component = Product::new(
+        "P2",
+        "Komponen",
+        None,
+        None,
+        None,
+        "0".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    SqlxProductRepository::new(pool.clone())
+        .create(&product)
+        .await
+        .expect("seed produk harus sukses");
+    SqlxProductRepository::new(pool.clone())
+        .create(&component)
+        .await
+        .expect("seed komponen harus sukses");
+
+    let composition =
+        ProductComposition::new(product.id, component.id, 2, None).expect("data valid");
+    SqlxProductCompositionRepository::new(pool.clone())
+        .create(&composition)
+        .await
+        .expect("seed komposisi harus sukses");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let request = Request::builder()
+        .method("PUT")
+        .uri(format!(
+            "/api/v1/catalog/product-compositions/{}",
+            composition.id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "product_id": product.id,
+                "component_product_id": component.id,
+                "quantity": 5,
+                "uom_id": null
+            })
+            .to_string(),
+        ))
+        .expect("request valid");
+
+    let response = app.oneshot(request).await.expect("handler berjalan");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let tersimpan = SqlxProductCompositionRepository::new(pool.clone())
+        .find_by_id(composition.id)
+        .await
+        .expect("select harus sukses")
+        .expect("komposisi harus ada");
+    assert_eq!(tersimpan.quantity, 5);
+}
+
+#[tokio::test]
+#[serial]
+async fn put_product_uom_conversion_mengembalikan_200_dan_memperbarui() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let product = Product::new(
+        "SKU",
+        "Produk",
+        None,
+        None,
+        None,
+        "0".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    SqlxProductRepository::new(pool.clone())
+        .create(&product)
+        .await
+        .expect("seed produk harus sukses");
+    let uom = Uom::new("PCS", "Pieces", None).expect("data valid");
+    SqlxUomRepository::new(pool.clone())
+        .create(&uom)
+        .await
+        .expect("seed uom harus sukses");
+
+    let conversion = ProductUomConversion::new(
+        product.id,
+        uom.id,
+        "2.5".parse().expect("desimal valid"),
+        Some("BC".into()),
+        "10".parse().expect("desimal valid"),
+        "5".parse().expect("desimal valid"),
+        "2".parse().expect("desimal valid"),
+        "1.25".parse().expect("desimal valid"),
+        true,
+        3,
+    )
+    .expect("data valid");
+    SqlxProductUomConversionRepository::new(pool.clone())
+        .create(&conversion)
+        .await
+        .expect("seed konversi harus sukses");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let request = Request::builder()
+        .method("PUT")
+        .uri(format!(
+            "/api/v1/catalog/product-uom-conversions/{}",
+            conversion.id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "product_id": product.id,
+                "uom_id": uom.id,
+                "conversion_rate": "3.0",
+                "barcode": "BC-2",
+                "length": "1",
+                "width": "2",
+                "height": "3",
+                "weight": "0.5",
+                "is_stackable": false,
+                "max_stack_layer": 1
+            })
+            .to_string(),
+        ))
+        .expect("request valid");
+
+    let response = app.oneshot(request).await.expect("handler berjalan");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let tersimpan = SqlxProductUomConversionRepository::new(pool.clone())
+        .find_by_id(conversion.id)
+        .await
+        .expect("select harus sukses")
+        .expect("konversi harus ada");
+    assert_eq!(tersimpan.barcode.as_deref(), Some("BC-2"));
+    assert!(!tersimpan.is_stackable);
+    assert_eq!(tersimpan.max_stack_layer, 1);
+}
+
+#[tokio::test]
+#[serial]
+async fn put_product_composition_id_tidak_valid_mengembalikan_422() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let request = Request::builder()
+        .method("PUT")
+        .uri("/api/v1/catalog/product-compositions/bukan-uuid")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "product_id": uuid::Uuid::now_v7(),
+                "component_product_id": uuid::Uuid::now_v7(),
+                "quantity": 1,
+                "uom_id": null
             })
             .to_string(),
         ))

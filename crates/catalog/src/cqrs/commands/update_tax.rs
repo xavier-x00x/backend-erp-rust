@@ -4,10 +4,7 @@ use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{
-    domain::tax::Tax,
-    ports::tax_repository::TaxRepository,
-};
+use crate::{domain::tax::Tax, ports::tax_repository::TaxRepository};
 
 /// Niat memperbarui pajak.
 pub struct UpdateTaxCommand {
