@@ -1,7 +1,9 @@
 //! Middleware HTTP: autentikasi JWT dan pengecekan permission.
 //!
-//! Middleware auth hanya memvalidasi token (tanpa database). Middleware
-//! permission butuh lookup `role_permissions`, jadi hasilnya di-cache.
+//! Middleware auth memvalidasi token **dan** memastikan sesinya masih hidup
+//! (`user_sessions` belum dicabut/kedaluwarsa), sehingga logout langsung
+//! berlaku. Middleware permission butuh lookup `role_permissions`, jadi
+//! hasilnya di-cache.
 
 use axum::{
     extract::{FromRequestParts, Request, State},
@@ -13,7 +15,12 @@ use uuid::Uuid;
 
 use std::sync::Arc;
 
-use crate::{config::Config, error::AppError, jwt, permission::PermissionChecker};
+use sqlx::MySqlPool;
+
+use crate::{
+    config::Config, error::AppError, jwt, permission::PermissionChecker, session::SessionChecker,
+    token::hash_token,
+};
 
 /// Identitas pemanggil yang disisipkan middleware auth ke request extension.
 #[derive(Debug, Clone)]
@@ -48,20 +55,50 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
         .and_then(|value| value.strip_prefix("Bearer "))
 }
 
+/// State middleware `auth`: konfigurasi JWT + pemeriksa sesi.
+///
+/// Dibungkus satu struct karena `from_fn_with_state` hanya menyuntikkan satu
+/// nilai. `SessionChecker` dibuat sekali saat startup dan dibagikan lewat
+/// `Arc`, jadi tidak ada pool baru per request.
+#[derive(Clone)]
+pub struct AuthGuard {
+    config: Config,
+    sessions: Arc<SessionChecker>,
+}
+
+impl AuthGuard {
+    /// `pool` dipakai untuk memeriksa `user_sessions` pada setiap request.
+    pub fn new(config: Config, pool: MySqlPool) -> Self {
+        Self {
+            config,
+            sessions: Arc::new(SessionChecker::new(pool)),
+        }
+    }
+}
+
 /// Memvalidasi `Authorization: Bearer <token>` lalu menyimpan [`AuthUser`].
 ///
-/// Hanya membaca header; tidak menyentuh database agar setiap request murah.
+/// Dua lapis pemeriksaan: (1) tanda tangan dan `exp` pada JWT, (2) sesi di
+/// `user_sessions` belum dicabut dan belum kedaluwarsa. Lapis kedua yang
+/// membuat logout berlaku seketika; biayanya satu lookup unique index per
+/// request.
 pub async fn auth(
-    State(config): State<Config>,
+    State(guard): State<AuthGuard>,
     mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
     let token = bearer_token(req.headers())
         .ok_or_else(|| AppError::unauthorized("header Authorization tidak ada"))?;
 
-    let claims = jwt::verify(token, &config.jwt_secret)?;
+    let claims = jwt::verify(token, &guard.config.jwt_secret)?;
     let user_id = Uuid::parse_str(&claims.sub)
         .map_err(|_| AppError::unauthorized("sub pada token bukan UUID"))?;
+
+    if !guard.sessions.is_active(&hash_token(token)).await? {
+        return Err(AppError::unauthorized(
+            "sesi tidak valid atau sudah berakhir",
+        ));
+    }
 
     req.extensions_mut().insert(AuthUser {
         user_id,

@@ -532,13 +532,18 @@ match do_work(&mut uow).await {
 
 1. Urutan layer (luar → dalam): `TraceLayer` → `CorsLayer` →
    `CompressionLayer` → `auth` → `permission` → handler.
-2. `auth` memvalidasi JWT dari header `Authorization: Bearer <token>` atau
-   cookie `session_id`, lalu menyisipkan `AuthUser { user_id, role }` ke
-   request extension.
+2. `auth` memvalidasi JWT dari header `Authorization: Bearer <token>` **dan**
+   memastikan sesinya masih hidup di `user_sessions` (`revoked_at IS NULL`,
+   `expires_at` belum lewat), lalu menyisipkan `AuthUser { user_id, role }` ke
+   request extension. Cek sesi inilah yang membuat logout langsung berlaku.
+   State-nya dibungkus `shared::middleware::AuthGuard` (config JWT + pool).
 3. `permission` membaca `AuthUser` dan mencocokkan requirement route. Jika
    `AuthUser` tidak ada, kembalikan 401 (bukan 403).
 4. Middleware tidak boleh mengakses database kecuali benar-benar perlu; cache
-   hasil validasi jika sering dipakai.
+   hasil validasi jika sering dipakai. Pengecualian yang disengaja: `auth`
+   memeriksa `user_sessions` setiap request (satu lookup unique
+   `uq_user_sessions_token_hash`, tanpa cache) agar pencabutan sesi seketika;
+   `permission` memakai `PermissionChecker` yang di-cache 60 detik.
 5. Semua route publik didaftarkan eksplisit. Route privat didaftarkan pada
    router yang sudah diberi `route_layer`.
 
@@ -552,7 +557,7 @@ let private = Router::new()
     .merge(catalog::presentation::router())
     .merge(sales::presentation::router())
     .route_layer(axum::middleware::from_fn_with_state(
-        state.clone(),
+        shared::middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),
         shared::middleware::auth,
     ));
 

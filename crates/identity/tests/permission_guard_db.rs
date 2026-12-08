@@ -2,6 +2,9 @@
 //!
 //! Memakai `noto_test`; role `kernel` sengaja tidak ada di tabel `roles`
 //! sehingga `PermissionChecker` selalu menjawab `false`.
+//!
+//! Middleware auth sekarang juga memeriksa `user_sessions`, jadi setiap token di
+//! sini dibuat lewat helper `terbit_token` yang ikut menyimpan sesi aktif.
 
 use std::sync::Arc;
 
@@ -12,12 +15,25 @@ use axum::{
     middleware as axum_middleware,
     routing::get,
 };
+use identity::{
+    domain::user::User,
+    infrastructure::repositories::{
+        session_repository::SqlxSessionRepository, user_repository::SqlxUserRepository,
+    },
+    ports::{
+        session_repository::{Session, SessionRepository},
+        user_repository::UserRepository,
+    },
+};
+use jiff::Timestamp;
 use serial_test::serial;
 use shared::{
     config::Config,
     jwt,
-    middleware::{self, PermissionGuard},
+    middleware::{self, AuthGuard, PermissionGuard},
+    password::hash_password,
     state::AppState,
+    token::hash_token,
 };
 use sqlx::MySqlPool;
 use tower::ServiceExt;
@@ -40,7 +56,8 @@ async fn app_dengan_guard() -> (Router, AppState) {
         .await
         .expect("database noto_test harus bisa diakses");
     let state = AppState::new(pool, config());
-    let config = state.config.clone();
+
+    let auth = AuthGuard::new(state.config.clone(), state.pool.clone());
 
     let app = Router::new()
         .route("/cek", get(|| async { "ok" }))
@@ -48,13 +65,45 @@ async fn app_dengan_guard() -> (Router, AppState) {
             PermissionGuard::new(Arc::clone(&state.permissions), "identity.user.read"),
             middleware::permission,
         ))
-        .route_layer(axum_middleware::from_fn_with_state(
-            config,
-            middleware::auth,
-        ))
+        .route_layer(axum_middleware::from_fn_with_state(auth, middleware::auth))
         .with_state(state.clone());
 
     (app, state)
+}
+
+/// Membuat user + sesi aktif, lalu menerbitkan token untuknya.
+async fn terbit_token(state: &AppState, role: &str) -> String {
+    let hash = hash_password("rahasia123").expect("hash password sukses");
+    let user = User::new(
+        format!("guard-{}@contoh.com", Uuid::now_v7()),
+        hash,
+        None,
+        Some(role.to_string()),
+    )
+    .expect("data user valid");
+
+    SqlxUserRepository::new(state.pool.clone())
+        .create(&user)
+        .await
+        .expect("insert user sukses");
+
+    let token =
+        jwt::issue(user.id, role, &state.config.jwt_secret, 60).expect("penerbitan token sukses");
+
+    SqlxSessionRepository::new(state.pool.clone())
+        .create(&Session {
+            id: Uuid::now_v7(),
+            user_id: user.id,
+            token_hash: hash_token(&token),
+            expires_at: Timestamp::from_second(Timestamp::now().as_second() + 3600)
+                .expect("timestamp valid"),
+            revoked_at: None,
+            created_at: Timestamp::now(),
+        })
+        .await
+        .expect("insert sesi sukses");
+
+    token
 }
 
 async fn panggil(app: Router, token: Option<&str>) -> StatusCode {
@@ -74,8 +123,7 @@ async fn panggil(app: Router, token: Option<&str>) -> StatusCode {
 #[serial]
 async fn user_tanpa_permission_mendapat_403() {
     let (app, state) = app_dengan_guard().await;
-    let token =
-        jwt::issue(Uuid::now_v7(), "kasir", &state.config.jwt_secret, 60).expect("token terbit");
+    let token = terbit_token(&state, "kasir").await;
 
     assert_eq!(panggil(app, Some(&token)).await, StatusCode::FORBIDDEN);
 }
@@ -84,8 +132,7 @@ async fn user_tanpa_permission_mendapat_403() {
 #[serial]
 async fn admin_lolos_tanpa_menyentuh_role_permissions() {
     let (app, state) = app_dengan_guard().await;
-    let token =
-        jwt::issue(Uuid::now_v7(), "admin", &state.config.jwt_secret, 60).expect("token terbit");
+    let token = terbit_token(&state, "admin").await;
 
     assert_eq!(panggil(app, Some(&token)).await, StatusCode::OK);
 }

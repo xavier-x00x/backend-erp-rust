@@ -1149,6 +1149,7 @@ migrations/0004_seed_core.sql                 # role, permission, admin, uom, pa
 crates/shared/examples/hash_password.rs       # generator hash bcrypt untuk seed
 crates/shared/src/rate_limit.rs               # RateLimiter (login 5/menit)
 crates/shared/src/token.rs                    # hash_token (SHA-256)
+crates/shared/src/session.rs                  # SessionChecker (revoked_at/expires_at)
 crates/shared/src/middleware.rs               # PermissionGuard + bearer_token
 crates/shared/src/state.rs                    # AppState.login_limiter
 crates/shared/src/error.rs                    # AppError::RateLimited → 429
@@ -1161,6 +1162,7 @@ crates/identity/src/infrastructure/...        # models, mapper, 3 repository
 crates/identity/src/presentation/{dto.rs,routes/}
 crates/identity/tests/login_flow_db.rs        # 2 test integrasi
 crates/identity/tests/permission_guard_db.rs  # 3 test (401/403/200)
+crates/identity/tests/session_guard_db.rs     # 4 test sesi aktif/dicabut/kedaluwarsa/tidak ada
 apps/api/src/{app.rs,main.rs}                 # merge identity, connect info
 ```
 
@@ -1180,6 +1182,12 @@ diperbarui.
   `into_make_service_with_connect_info`.
 - `PUT /api/v1/identity/me/password` (password lama wajib) dipisah dari
   `PUT /api/v1/identity/users/{id}/password` (admin, tanpa password lama).
+- Middleware `auth` kini juga memeriksa `user_sessions`: token yang tanda
+  tangannya sah tetap ditolak `401` bila sesinya sudah dicabut, sudah lewat
+  `expires_at`, atau barisnya tidak ada. State middleware dibungkus
+  `AuthGuard { config, SessionChecker }` karena `from_fn_with_state` hanya
+  menyuntikkan satu nilai. Biayanya satu lookup unique index per request dan
+  sengaja tanpa cache agar logout langsung berlaku.
 - Logout idempoten: token yang tidak dikenal tetap `204`.
 - `set_role_permissions` berjalan dalam transaksi dan mengosongkan cache
   `PermissionChecker` setelah berhasil, jadi perubahan akses langsung terasa.
@@ -1190,6 +1198,7 @@ diperbarui.
 - [x] Login salah → `401` tanpa membedakan email ada/tidak
 - [x] Percobaan login berlebih → `429`
 - [x] User nonaktif tidak bisa login
+- [x] Token dengan sesi dicabut / kedaluwarsa / tanpa baris sesi → `401`
 - [x] Test: user tanpa permission → `403`
 
 ---

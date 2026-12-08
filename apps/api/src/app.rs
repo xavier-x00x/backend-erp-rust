@@ -22,7 +22,7 @@ pub fn router(state: AppState) -> Router {
         .merge(identity::router(&state))
         .merge(catalog::presentation::router())
         .route_layer(axum_middleware::from_fn_with_state(
-            state.config.clone(),
+            middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),
             middleware::auth,
         ));
 
