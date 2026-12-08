@@ -7,7 +7,6 @@ use axum::{
 use serde::Deserialize;
 use shared::{error::AppError, response::ApiResponse, state::AppState};
 use uuid::Uuid;
-use validator::Validate;
 
 use crate::{
     cqrs::{
@@ -75,8 +74,6 @@ async fn create_store(
     State(state): State<AppState>,
     Json(req): Json<CreateStoreRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<StoreResponse>>), AppError> {
-    req.validate()
-        .map_err(|e| AppError::validation(e.to_string()))?;
     let repo = SqlxStoreRepository::new(state.pool.clone());
     let store = CreateStoreHandler::new(&repo)
         .handle(CreateStoreCommand {
@@ -122,8 +119,6 @@ async fn update_store(
     Path(id): Path<String>,
     Json(req): Json<UpdateStoreRequest>,
 ) -> Result<Json<ApiResponse<StoreResponse>>, AppError> {
-    req.validate()
-        .map_err(|e| AppError::validation(e.to_string()))?;
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id store tidak valid"))?;
     let repo = SqlxStoreRepository::new(state.pool.clone());
     let store = UpdateStoreHandler::new(&repo)
@@ -154,8 +149,6 @@ async fn create_warehouse(
     State(state): State<AppState>,
     Json(req): Json<CreateWarehouseRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<WarehouseResponse>>), AppError> {
-    req.validate()
-        .map_err(|e| AppError::validation(e.to_string()))?;
     let repo = SqlxWarehouseRepository::new(state.pool.clone());
     let warehouse = CreateWarehouseHandler::new(&repo)
         .handle(CreateWarehouseCommand {
@@ -205,8 +198,6 @@ async fn update_warehouse(
     Path(id): Path<String>,
     Json(req): Json<UpdateWarehouseRequest>,
 ) -> Result<Json<ApiResponse<WarehouseResponse>>, AppError> {
-    req.validate()
-        .map_err(|e| AppError::validation(e.to_string()))?;
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id gudang tidak valid"))?;
     let repo = SqlxWarehouseRepository::new(state.pool.clone());
     let warehouse = UpdateWarehouseHandler::new(&repo)

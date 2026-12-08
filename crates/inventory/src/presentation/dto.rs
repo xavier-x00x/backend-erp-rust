@@ -2,16 +2,15 @@ use crate::domain::store::Store;
 use crate::domain::warehouse::Warehouse;
 use serde::Deserialize;
 use uuid::Uuid;
-use validator::Validate;
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize)]
 pub struct CreateStoreRequest {
     pub code: String,
     pub name: String,
     pub address: Option<String>,
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize)]
 pub struct UpdateStoreRequest {
     pub code: String,
     pub name: String,
@@ -39,14 +38,14 @@ impl From<&Store> for StoreResponse {
     }
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize)]
 pub struct CreateWarehouseRequest {
     pub store_id: Uuid,
     pub code: String,
     pub name: String,
 }
 
-#[derive(Deserialize, Validate)]
+#[derive(Deserialize)]
 pub struct UpdateWarehouseRequest {
     pub store_id: Uuid,
     pub code: String,
