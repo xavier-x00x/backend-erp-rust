@@ -13,6 +13,7 @@ use crate::{
     domain::product::Product,
     domain::product_price::ProductPrice,
     domain::product_composition::ProductComposition,
+    domain::product_uom_conversion::ProductUomConversion,
     domain::tax::Tax,
     domain::uom::Uom,
     ports::brand_repository::BrandRepository,
@@ -21,6 +22,7 @@ use crate::{
     ports::price_list_repository::PriceListRepository,
     ports::product_composition_repository::ProductCompositionRepository,
     ports::product_price_repository::ProductPriceRepository,
+    ports::product_uom_conversion_repository::ProductUomConversionRepository,
     ports::product_repository::{ProductFilter, ProductRepository},
     ports::tax_repository::TaxRepository,
     ports::uom_repository::UomRepository,
@@ -778,6 +780,88 @@ impl ProductPriceRepository for FakeProductPriceRepository {
         prices.retain(|item| item.id != id);
         if prices.len() == before {
             return Err(AppError::not_found("harga produk tidak ditemukan"));
+        }
+        Ok(())
+    }
+}
+
+
+/// Repository in-memory untuk konversi satuan produk.
+#[derive(Default)]
+pub struct FakeProductUomConversionRepository {
+    conversions: Mutex<Vec<ProductUomConversion>>,
+}
+
+impl FakeProductUomConversionRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.conversions.lock().expect("mutex test tidak poison").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl ProductUomConversionRepository for FakeProductUomConversionRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductUomConversion>, AppError> {
+        let conversions = self.conversions.lock().expect("mutex test tidak poison");
+        Ok(conversions.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        product_id: Option<Uuid>,
+        uom_id: Option<Uuid>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<ProductUomConversion>, AppError> {
+        let conversions = self.conversions.lock().expect("mutex test tidak poison");
+        Ok(conversions
+            .iter()
+            .filter(|item| {
+                product_id.is_none_or(|id| item.product_id == id)
+                    && uom_id.is_none_or(|id| item.uom_id == id)
+            })
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn count(
+        &self,
+        product_id: Option<Uuid>,
+        uom_id: Option<Uuid>,
+    ) -> Result<u64, AppError> {
+        let conversions = self.conversions.lock().expect("mutex test tidak poison");
+        Ok(conversions
+            .iter()
+            .filter(|item| {
+                product_id.is_none_or(|id| item.product_id == id)
+                    && uom_id.is_none_or(|id| item.uom_id == id)
+            })
+            .count() as u64)
+    }
+
+    async fn create(&self, conversion: &ProductUomConversion) -> Result<(), AppError> {
+        self.conversions
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(conversion.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, id: Uuid) -> Result<(), AppError> {
+        let mut conversions = self.conversions.lock().expect("mutex test tidak poison");
+        let before = conversions.len();
+        conversions.retain(|item| item.id != id);
+        if conversions.len() == before {
+            return Err(AppError::not_found("konversi satuan produk tidak ditemukan"));
         }
         Ok(())
     }

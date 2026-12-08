@@ -11,6 +11,7 @@ use crate::domain::price_list_item::PriceListItem;
 use crate::domain::product::Product;
 use crate::domain::product_composition::ProductComposition;
 use crate::domain::product_price::ProductPrice;
+use crate::domain::product_uom_conversion::ProductUomConversion;
 use crate::domain::tax::Tax;
 use crate::domain::uom::Uom;
 
@@ -483,6 +484,76 @@ impl From<&ProductPrice> for ProductPriceResponse {
             sell_price: price.sell_price.to_string(),
             created_at: price.created_at.to_string(),
             updated_at: price.updated_at.to_string(),
+        }
+    }
+}
+
+
+/// Body `POST /api/v1/catalog/product-uom-conversions`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct CreateProductUomConversionRequest {
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    #[validate(length(min = 1, max = 40, message = "tingkat konversi wajib diisi"))]
+    pub conversion_rate: String,
+    pub barcode: Option<String>,
+    #[serde(default)]
+    pub length: String,
+    #[serde(default)]
+    pub width: String,
+    #[serde(default)]
+    pub height: String,
+    #[serde(default)]
+    pub weight: String,
+    #[serde(default)]
+    pub is_stackable: bool,
+    #[serde(default)]
+    pub max_stack_layer: i32,
+}
+
+/// Query string `GET /api/v1/catalog/product-uom-conversions`.
+#[derive(Debug, Deserialize)]
+pub struct ListProductUomConversionsParams {
+    pub page: Option<u32>,
+    pub limit: Option<u32>,
+    pub product_id: Option<Uuid>,
+    pub uom_id: Option<Uuid>,
+}
+
+/// Bentuk konversi satuan produk di response.
+#[derive(Debug, Serialize)]
+pub struct ProductUomConversionResponse {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub uom_id: Uuid,
+    pub conversion_rate: String,
+    pub barcode: Option<String>,
+    pub length: String,
+    pub width: String,
+    pub height: String,
+    pub weight: String,
+    pub is_stackable: bool,
+    pub max_stack_layer: i32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&ProductUomConversion> for ProductUomConversionResponse {
+    fn from(conversion: &ProductUomConversion) -> Self {
+        Self {
+            id: conversion.id,
+            product_id: conversion.product_id,
+            uom_id: conversion.uom_id,
+            conversion_rate: conversion.conversion_rate.to_string(),
+            barcode: conversion.barcode.clone(),
+            length: conversion.length.to_string(),
+            width: conversion.width.to_string(),
+            height: conversion.height.to_string(),
+            weight: conversion.weight.to_string(),
+            is_stackable: conversion.is_stackable,
+            max_stack_layer: conversion.max_stack_layer,
+            created_at: conversion.created_at.to_string(),
+            updated_at: conversion.updated_at.to_string(),
         }
     }
 }

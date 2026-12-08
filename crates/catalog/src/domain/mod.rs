@@ -7,5 +7,6 @@ pub mod price_list_item;
 pub mod product;
 pub mod product_composition;
 pub mod product_price;
+pub mod product_uom_conversion;
 pub mod tax;
 pub mod uom;

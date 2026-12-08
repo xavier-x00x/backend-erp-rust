@@ -28,6 +28,7 @@ use crate::{
             create_product_composition::{CreateProductCompositionCommand, CreateProductCompositionHandler},
             create_product::{CreateProductCommand, CreateProductHandler},
             create_product_price::{CreateProductPriceCommand, CreateProductPriceHandler},
+            create_product_uom_conversion::{CreateProductUomConversionCommand, CreateProductUomConversionHandler},
             create_tax::{CreateTaxCommand, CreateTaxHandler},
             create_uom::{CreateUomCommand, CreateUomHandler},
             deactivate_brand::{DeactivateBrandCommand, DeactivateBrandHandler},
@@ -36,6 +37,7 @@ use crate::{
             delete_price_list_item::{DeletePriceListItemCommand, DeletePriceListItemHandler},
             delete_product_composition::{DeleteProductCompositionCommand, DeleteProductCompositionHandler},
             delete_product_price::{DeleteProductPriceCommand, DeleteProductPriceHandler},
+            delete_product_uom_conversion::{DeleteProductUomConversionCommand, DeleteProductUomConversionHandler},
             deactivate_product::{DeactivateProductCommand, DeactivateProductHandler},
             deactivate_tax::{DeactivateTaxCommand, DeactivateTaxHandler},
             deactivate_uom::{DeactivateUomCommand, DeactivateUomHandler},
@@ -48,6 +50,7 @@ use crate::{
             get_product_composition::{GetProductCompositionHandler, GetProductCompositionQuery},
             get_product::{GetProductHandler, GetProductQuery},
             get_product_price::{GetProductPriceHandler, GetProductPriceQuery},
+            get_product_uom_conversion::{GetProductUomConversionHandler, GetProductUomConversionQuery},
             get_tax::{GetTaxHandler, GetTaxQuery},
             get_uom::{GetUomHandler, GetUomQuery},
             list_brands::{self, ListBrandsHandler, ListBrandsQuery},
@@ -56,6 +59,7 @@ use crate::{
             list_price_lists::{self, ListPriceListsHandler, ListPriceListsQuery},
             list_product_compositions::{self, ListProductCompositionsHandler, ListProductCompositionsQuery},
             list_product_prices::{self, ListProductPricesHandler, ListProductPricesQuery},
+            list_product_uom_conversions::{self, ListProductUomConversionsHandler, ListProductUomConversionsQuery},
             list_products::{self, ListProductsHandler, ListProductsQuery},
             list_taxes::{self, ListTaxesHandler, ListTaxesQuery},
             list_uoms::{self, ListUomsHandler, ListUomsQuery},
@@ -67,18 +71,22 @@ use crate::{
         price_list_repository::SqlxPriceListRepository,
         product_composition_repository::SqlxProductCompositionRepository,
         product_price_repository::SqlxProductPriceRepository,
-        product_repository::SqlxProductRepository, tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
+        product_repository::SqlxProductRepository,
+        product_uom_conversion_repository::SqlxProductUomConversionRepository,
+        tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     presentation::dto::{
         BrandResponse, CategoryResponse, CreateBrandRequest, CreateCategoryRequest,
                 CreatePriceListItemRequest,
         CreatePriceListRequest,         CreateProductCompositionRequest,
-        CreateProductPriceRequest, CreateProductRequest, CreateTaxRequest,
-        CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
-        ListPriceListsParams,         ListProductCompositionsParams, ListProductPricesParams,
+        CreateProductPriceRequest,
+        CreateProductRequest, CreateProductUomConversionRequest,
+        CreateTaxRequest, CreateUomRequest, ListBrandsParams, ListCategoriesParams,         ListPriceListItemsParams,
+        ListPriceListsParams,         ListProductCompositionsParams,         ListProductPricesParams, ListProductUomConversionsParams,
         ListProductsParams, ListTaxesParams, ListUomsParams,
                 PriceListItemResponse, PriceListResponse,         ProductCompositionResponse,
-        ProductPriceResponse, ProductResponse, TaxResponse, UomResponse,
+        ProductPriceResponse, ProductResponse,
+        ProductUomConversionResponse, TaxResponse, UomResponse,
     },
 };
 
@@ -132,6 +140,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/catalog/product-prices/{id}",
             get(get_product_price).delete(delete_product_price),
+        )
+        .route(
+            "/api/v1/catalog/product-uom-conversions",
+            get(list_product_uom_conversions).post(create_product_uom_conversion),
+        )
+        .route(
+            "/api/v1/catalog/product-uom-conversions/{id}",
+            get(get_product_uom_conversion).delete(delete_product_uom_conversion),
         )
         .route(
             "/api/v1/catalog/products",
@@ -973,4 +989,141 @@ async fn delete_product_price(
 
 fn parse_product_price_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::validation("id harga produk bukan UUID yang valid"))
+}
+
+/// `POST /api/v1/catalog/product-uom-conversions` → `201`.
+async fn create_product_uom_conversion(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProductUomConversionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ProductUomConversionResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let conversion_rate: BigDecimal = req
+        .conversion_rate
+        .trim()
+        .parse()
+        .map_err(|_| AppError::validation("tingkat konversi bukan desimal yang valid"))?;
+    let length: BigDecimal = if req.length.trim().is_empty() {
+        BigDecimal::from(0)
+    } else {
+        req.length
+            .trim()
+            .parse()
+            .map_err(|_| AppError::validation("panjang bukan desimal yang valid"))?
+    };
+    let width: BigDecimal = if req.width.trim().is_empty() {
+        BigDecimal::from(0)
+    } else {
+        req.width
+            .trim()
+            .parse()
+            .map_err(|_| AppError::validation("lebar bukan desimal yang valid"))?
+    };
+    let height: BigDecimal = if req.height.trim().is_empty() {
+        BigDecimal::from(0)
+    } else {
+        req.height
+            .trim()
+            .parse()
+            .map_err(|_| AppError::validation("tinggi bukan desimal yang valid"))?
+    };
+    let weight: BigDecimal = if req.weight.trim().is_empty() {
+        BigDecimal::from(0)
+    } else {
+        req.weight
+            .trim()
+            .parse()
+            .map_err(|_| AppError::validation("berat bukan desimal yang valid"))?
+    };
+
+    let repo = SqlxProductUomConversionRepository::new(state.pool.clone());
+
+    let id = CreateProductUomConversionHandler::new(&repo)
+        .handle(CreateProductUomConversionCommand {
+            product_id: req.product_id,
+            uom_id: req.uom_id,
+            conversion_rate,
+            barcode: req.barcode,
+            length,
+            width,
+            height,
+            weight,
+            is_stackable: req.is_stackable,
+            max_stack_layer: req.max_stack_layer,
+        })
+        .await?;
+
+    let conversion = GetProductUomConversionHandler::new(&repo)
+        .handle(GetProductUomConversionQuery { id })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ProductUomConversionResponse::from(
+            &conversion,
+        ))),
+    ))
+}
+
+/// `GET /api/v1/catalog/product-uom-conversions` dengan filter + paginasi.
+async fn list_product_uom_conversions(
+    State(state): State<AppState>,
+    Query(params): Query<ListProductUomConversionsParams>,
+) -> Result<Json<ApiResponse<Vec<ProductUomConversionResponse>>>, AppError> {
+    let repo = SqlxProductUomConversionRepository::new(state.pool.clone());
+
+    let hasil = ListProductUomConversionsHandler::new(&repo)
+        .handle(ListProductUomConversionsQuery {
+            page: params.page.unwrap_or(1),
+            limit: params.limit.unwrap_or(list_product_uom_conversions::DEFAULT_LIMIT),
+            product_id: params.product_id,
+            uom_id: params.uom_id,
+        })
+        .await?;
+
+    let data: Vec<ProductUomConversionResponse> = hasil
+        .items
+        .iter()
+        .map(ProductUomConversionResponse::from)
+        .collect();
+    let meta = Meta::new(hasil.page, hasil.limit, hasil.total);
+
+    Ok(Json(ApiResponse::with_meta(data, meta)))
+}
+
+/// `GET /api/v1/catalog/product-uom-conversions/{id}` → `404` bila tidak ada.
+async fn get_product_uom_conversion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ProductUomConversionResponse>>, AppError> {
+    let id = parse_product_uom_conversion_id(&id)?;
+    let repo = SqlxProductUomConversionRepository::new(state.pool.clone());
+
+    let conversion = GetProductUomConversionHandler::new(&repo)
+        .handle(GetProductUomConversionQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductUomConversionResponse::from(
+        &conversion,
+    ))))
+}
+
+/// `DELETE /api/v1/catalog/product-uom-conversions/{id}` → `204`.
+async fn delete_product_uom_conversion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_product_uom_conversion_id(&id)?;
+    let repo = SqlxProductUomConversionRepository::new(state.pool.clone());
+
+    DeleteProductUomConversionHandler::new(&repo)
+        .handle(DeleteProductUomConversionCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn parse_product_uom_conversion_id(raw: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation("id konversi satuan produk bukan UUID yang valid"))
 }

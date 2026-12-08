@@ -7,5 +7,6 @@ pub mod price_list_repository;
 pub mod product_composition_repository;
 pub mod product_price_repository;
 pub mod product_repository;
+pub mod product_uom_conversion_repository;
 pub mod tax_repository;
 pub mod uom_repository;

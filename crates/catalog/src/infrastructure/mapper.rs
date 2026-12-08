@@ -11,10 +11,11 @@ use crate::{
     domain::product::Product,
     domain::product_composition::ProductComposition,
     domain::product_price::ProductPrice,
+    domain::product_uom_conversion::ProductUomConversion,
     domain::tax::Tax,
     domain::uom::Uom,
     infrastructure::models::{
-        BrandRow, CategoryRow, PriceListItemRow, PriceListRow,         ProductCompositionRow, ProductPriceRow, ProductRow, TaxRow, UomRow,
+        BrandRow, CategoryRow, PriceListItemRow, PriceListRow,         ProductCompositionRow,         ProductPriceRow, ProductRow, ProductUomConversionRow, TaxRow, UomRow,
     },
 };
 
@@ -208,6 +209,32 @@ impl TryFrom<ProductPriceRow> for ProductPrice {
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("id satuan tidak valid")))?,
             markup_pct: row.markup_pct,
             sell_price: row.sell_price,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+
+impl TryFrom<ProductUomConversionRow> for ProductUomConversion {
+    type Error = AppError;
+
+    fn try_from(row: ProductUomConversionRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id konversi tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?,
+            uom_id: Uuid::parse_str(&row.uom_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id satuan tidak valid")))?,
+            conversion_rate: row.conversion_rate,
+            barcode: row.barcode,
+            length: row.length,
+            width: row.width,
+            height: row.height,
+            weight: row.weight,
+            is_stackable: row.is_stackable,
+            max_stack_layer: row.max_stack_layer,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })

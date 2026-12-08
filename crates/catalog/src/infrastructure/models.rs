@@ -103,6 +103,24 @@ pub struct ProductPriceRow {
     pub updated_at: PrimitiveDateTime,
 }
 
+/// Satu baris tabel `product_uom_conversions`.
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductUomConversionRow {
+    pub id: String,
+    pub product_id: String,
+    pub uom_id: String,
+    pub conversion_rate: BigDecimal,
+    pub barcode: Option<String>,
+    pub length: BigDecimal,
+    pub width: BigDecimal,
+    pub height: BigDecimal,
+    pub weight: BigDecimal,
+    pub is_stackable: bool,
+    pub max_stack_layer: i32,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
 /// Satu baris tabel `products`.
 #[derive(Debug, sqlx::FromRow)]
 pub struct ProductRow {
