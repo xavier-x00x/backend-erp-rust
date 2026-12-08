@@ -421,6 +421,10 @@ fn required(key: &'static str) -> Result<String, ConfigError> {
 
 Aturan: `DATABASE_URL` dan `JWT_SECRET` **tidak** punya nilai default.
 
+Catatan `.env`: isinya harus sintaks dotenv murni (`KEY=nilai` atau komentar
+`#`). Baris seperti `[TEMPLATE]` membuat `dotenvy` menolak **seluruh** file,
+sehingga `DATABASE_URL` dianggap kosong dan aplikasi gagal start.
+
 ### 2.2 Error type
 
 Salin `AppError` dari `rules.md` bagian 6 ke `crates/shared/src/error.rs`.
@@ -454,16 +458,23 @@ Catatan:
 - [ ] Jalankan migrasi dari `schema.md`:
 
 ```bash
-mysql -u root -prootpassword noto < migrations/0001_create_tables.sql
-mysql -u root -prootpassword noto < migrations/0002_add_indexes.sql
-mysql -u root -prootpassword -N -e \
+# Buat database dulu (sekali saja).
+mysql -h 127.0.0.1 -P 3306 -u root --skip-password -e \
+  "CREATE DATABASE IF NOT EXISTS noto CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+
+mysql -h 127.0.0.1 -P 3306 -u root --skip-password noto < migrations/0001_create_tables.sql
+mysql -h 127.0.0.1 -P 3306 -u root --skip-password noto < migrations/0002_add_indexes.sql
+mysql -h 127.0.0.1 -P 3306 -u root --skip-password -N -e \
   "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='noto';"
 ```
+
+Jika MySQL memakai password, ganti `--skip-password` dengan `-p` (diminta
+interaktif) atau `-pSANDI`.
 
 - [ ] Verifikasi foreign key benar-benar ada (bukan hanya ditulis):
 
 ```bash
-mysql -u root -prootpassword -N -e \
+mysql -h 127.0.0.1 -P 3306 -u root --skip-password -N -e \
   "SELECT COUNT(*) FROM information_schema.table_constraints
    WHERE table_schema='noto' AND constraint_type='FOREIGN KEY';"
 ```
