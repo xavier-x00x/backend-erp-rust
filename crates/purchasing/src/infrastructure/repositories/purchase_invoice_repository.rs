@@ -143,6 +143,33 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
         uow.commit().await
     }
+
+    async fn aging(
+        &self,
+        as_of: jiff::civil::Date,
+    ) -> Result<Vec<(String, bigdecimal::BigDecimal)>, AppError> {
+        let as_of_sql = date_to_sql(as_of);
+
+        let rows = sqlx::query_as::<_, (String, bigdecimal::BigDecimal)>(
+            "SELECT CASE WHEN due_date IS NULL OR due_date >= ? THEN 'current' \
+             WHEN DATEDIFF(?, due_date) <= 30 THEN '1-30' \
+             WHEN DATEDIFF(?, due_date) <= 60 THEN '31-60' \
+             WHEN DATEDIFF(?, due_date) <= 90 THEN '61-90' \
+             ELSE '90+' END AS bucket, \
+             COALESCE(SUM(total_amount - paid_amount), 0) AS total \
+             FROM purchase_invoices \
+             WHERE status <> 'paid' \
+             GROUP BY bucket",
+        )
+        .bind(as_of_sql)
+        .bind(as_of_sql)
+        .bind(as_of_sql)
+        .bind(as_of_sql)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows)
+    }
 }
 
 /// Jurnal kas: debit Utang Usaha, kredit Kas.

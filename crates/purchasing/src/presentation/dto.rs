@@ -295,6 +295,20 @@ impl From<&PurchaseInvoiceItem> for PurchaseInvoiceItemResponse {
     }
 }
 
+/// Satu bucket umur hutang.
+#[derive(serde::Serialize)]
+pub struct ApAgingBucketResponse {
+    pub bucket: String,
+    pub total_amount: bigdecimal::BigDecimal,
+}
+
+/// Laporan aging hutang supplier.
+#[derive(serde::Serialize)]
+pub struct ApAgingResponse {
+    pub as_of: jiff::civil::Date,
+    pub buckets: Vec<ApAgingBucketResponse>,
+}
+
 impl From<&ProductSupplier> for ProductSupplierResponse {
     fn from(item: &ProductSupplier) -> Self {
         Self {

@@ -1,3 +1,4 @@
+pub mod ap_aging;
 pub mod get_goods_receipt;
 pub mod get_goods_receipt_item;
 pub mod get_product_supplier;

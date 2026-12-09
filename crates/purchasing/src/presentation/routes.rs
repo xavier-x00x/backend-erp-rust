@@ -29,6 +29,7 @@ use crate::{
             post_goods_receipt::{PostGoodsReceiptCommand, PostGoodsReceiptHandler},
         },
         queries::{
+            ap_aging::{ApAgingHandler, ApAgingQuery},
             get_goods_receipt::{GetGoodsReceiptHandler, GetGoodsReceiptQuery},
             get_goods_receipt_item::{GetGoodsReceiptItemHandler, GetGoodsReceiptItemQuery},
             get_product_supplier::{GetProductSupplierHandler, GetProductSupplierQuery},
@@ -80,12 +81,12 @@ use crate::{
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
-        CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest, CreateProductSupplierRequest,
-        CreatePurchaseInvoiceItemRequest, CreatePurchaseInvoiceRequest,
-        CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest, CreateSupplierRequest,
-        GoodsReceiptItemResponse, GoodsReceiptResponse, ProductSupplierResponse,
-        PurchaseInvoiceItemResponse, PurchaseInvoiceResponse, PurchaseOrderItemResponse,
-        PurchaseOrderResponse, SupplierResponse,
+        ApAgingBucketResponse, ApAgingResponse, CreateGoodsReceiptItemRequest,
+        CreateGoodsReceiptRequest, CreateProductSupplierRequest, CreatePurchaseInvoiceItemRequest,
+        CreatePurchaseInvoiceRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
+        CreateSupplierRequest, GoodsReceiptItemResponse, GoodsReceiptResponse,
+        ProductSupplierResponse, PurchaseInvoiceItemResponse, PurchaseInvoiceResponse,
+        PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierResponse,
     },
 };
 
@@ -148,6 +149,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/purchase-invoices/{id}",
             get(get_purchase_invoice),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoices/aging",
+            get(ap_aging_purchase_invoices),
         )
         .route(
             "/api/v1/purchasing/purchase-invoices/{id}/pay",
@@ -620,6 +625,45 @@ async fn pay_purchase_invoice(
     Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(
         &invoice,
     ))))
+}
+
+/// `GET /api/v1/purchasing/purchase-invoices/aging` → `200` berisi bucket umur hutang.
+async fn ap_aging_purchase_invoices(
+    State(state): State<AppState>,
+    Query(params): Query<ApAgingParams>,
+) -> Result<Json<ApiResponse<ApAgingResponse>>, AppError> {
+    let as_of = match params.as_of {
+        Some(value) => value
+            .parse::<jiff::civil::Date>()
+            .map_err(|_| AppError::validation("tanggal as_of tidak valid"))?,
+        None => jiff::Timestamp::now()
+            .in_tz("UTC")
+            .expect("UTC valid")
+            .date(),
+    };
+
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+    let buckets = ApAgingHandler::new(&repo)
+        .handle(ApAgingQuery { as_of })
+        .await?;
+
+    let data = ApAgingResponse {
+        as_of,
+        buckets: buckets
+            .into_iter()
+            .map(|bucket| ApAgingBucketResponse {
+                bucket: bucket.bucket,
+                total_amount: bucket.total_amount,
+            })
+            .collect(),
+    };
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ApAgingParams {
+    as_of: Option<String>,
 }
 
 /// `POST /api/v1/purchasing/purchase-invoice-items` → `201` berisi baris baru.

@@ -1,4 +1,5 @@
 use crate::domain::purchase_invoice::PurchaseInvoice;
+use jiff::civil::Date;
 use shared::error::AppError;
 use uuid::Uuid;
 
@@ -15,4 +16,7 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
 
     /// Tulis pembayaran penuh dan jurnal kas dalam satu transaksi.
     async fn pay(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
+
+    /// Total hutang belum dibayar per bucket umur, per tanggal as_of.
+    async fn aging(&self, as_of: Date) -> Result<Vec<(String, bigdecimal::BigDecimal)>, AppError>;
 }
