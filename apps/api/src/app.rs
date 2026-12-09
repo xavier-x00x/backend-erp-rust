@@ -23,6 +23,7 @@ pub fn router(state: AppState) -> Router {
         .merge(catalog::presentation::router())
         .merge(finance::router())
         .merge(inventory::router())
+        .merge(purchasing::router())
         .route_layer(axum_middleware::from_fn_with_state(
             middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),
             middleware::auth,

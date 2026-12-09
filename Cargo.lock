@@ -91,6 +91,7 @@ dependencies = [
  "finance",
  "identity",
  "inventory",
+ "purchasing",
  "serde",
  "serde_json",
  "shared",
@@ -1636,7 +1637,20 @@ dependencies = [
 name = "purchasing"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "jiff",
+ "serde",
+ "serde_json",
+ "serial_test",
  "shared",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "uuid",
 ]
 
 [[package]]
