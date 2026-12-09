@@ -11,6 +11,9 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            allocate_purchase_invoices::{
+                AllocatePurchaseInvoicesCommand, AllocatePurchaseInvoicesHandler,
+            },
             approve_purchase_order::{ApprovePurchaseOrderCommand, ApprovePurchaseOrderHandler},
             create_goods_receipt::{CreateGoodsReceiptCommand, CreateGoodsReceiptHandler},
             create_goods_receipt_item::{
@@ -82,10 +85,11 @@ use crate::{
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
-        ApAgingBucketResponse, ApAgingResponse, CreateGoodsReceiptItemRequest,
-        CreateGoodsReceiptRequest, CreateProductSupplierRequest, CreatePurchaseInvoiceItemRequest,
-        CreatePurchaseInvoiceRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
-        CreateSupplierRequest, GoodsReceiptItemResponse, GoodsReceiptResponse,
+        AllocatePurchaseInvoicesRequest, ApAgingBucketResponse, ApAgingResponse,
+        CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest, CreateProductSupplierRequest,
+        CreatePurchaseInvoiceItemRequest, CreatePurchaseInvoiceRequest,
+        CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest, CreateSupplierRequest,
+        GoodsReceiptItemResponse, GoodsReceiptResponse, PayPurchaseInvoiceRequest,
         ProductSupplierResponse, PurchaseInvoiceItemResponse, PurchaseInvoiceResponse,
         PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierResponse,
     },
@@ -158,6 +162,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/purchase-invoices/aging",
             get(ap_aging_purchase_invoices),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoices/allocate",
+            post(allocate_purchase_invoices),
         )
         .route(
             "/api/v1/purchasing/purchase-invoices/{id}/pay",
@@ -631,16 +639,46 @@ async fn get_purchase_invoice(
     ))))
 }
 
+/// `POST /api/v1/purchasing/purchase-invoices/allocate` → `200` bila alokasi pembayaran berhasil.
+async fn allocate_purchase_invoices(
+    State(state): State<AppState>,
+    Json(req): Json<AllocatePurchaseInvoicesRequest>,
+) -> Result<Json<ApiResponse<Vec<PurchaseInvoiceResponse>>>, AppError> {
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+
+    let allocations = req
+        .allocations
+        .into_iter()
+        .map(|allocation| {
+            crate::cqrs::commands::allocate_purchase_invoices::PurchaseInvoiceAllocation {
+                invoice_id: allocation.invoice_id,
+                amount: allocation.amount,
+            }
+        })
+        .collect();
+
+    let invoices = AllocatePurchaseInvoicesHandler::new(&repo)
+        .handle(AllocatePurchaseInvoicesCommand { allocations })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(
+        invoices.iter().map(PurchaseInvoiceResponse::from).collect(),
+    )))
+}
+
 /// `POST /api/v1/purchasing/purchase-invoices/{id}/pay` → `200` bila jurnal kas sudah ditulis.
 async fn pay_purchase_invoice(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    body: Option<Json<PayPurchaseInvoiceRequest>>,
 ) -> Result<Json<ApiResponse<PurchaseInvoiceResponse>>, AppError> {
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tagihan tidak valid"))?;
     let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
 
+    let amount = body.and_then(|json| json.amount.clone());
+
     let invoice = PayPurchaseInvoiceHandler::new(&repo)
-        .handle(PayPurchaseInvoiceCommand { id })
+        .handle(PayPurchaseInvoiceCommand { id, amount })
         .await?;
 
     Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(

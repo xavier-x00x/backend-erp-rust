@@ -1,13 +1,15 @@
 use crate::{
-    domain::purchase_invoice::PurchaseInvoice,
+    domain::purchase_invoice::{PurchaseInvoice, PurchaseInvoiceError},
     ports::purchase_invoice_repository::PurchaseInvoiceRepository,
 };
+use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use shared::error::AppError;
 use uuid::Uuid;
 
 pub struct PayPurchaseInvoiceCommand {
     pub id: Uuid,
+    pub amount: Option<BigDecimal>,
 }
 
 pub struct PayPurchaseInvoiceHandler<'a> {
@@ -31,11 +33,19 @@ impl<'a> PayPurchaseInvoiceHandler<'a> {
 
         self.repo.ensure_three_way_match(&invoice).await?;
 
-        invoice
-            .pay(Timestamp::now())
-            .map_err(|err| AppError::conflict(err.to_string()))?;
+        let amount = match cmd.amount {
+            Some(amount) => amount,
+            None => invoice.total_amount.clone() - invoice.paid_amount.clone(),
+        };
 
-        self.repo.pay(&invoice).await?;
+        invoice
+            .pay(amount.clone(), Timestamp::now())
+            .map_err(|err| match err {
+                PurchaseInvoiceError::SudahDibayar => AppError::conflict(err.to_string()),
+                _ => AppError::validation(err.to_string()),
+            })?;
+
+        self.repo.pay(&invoice, &amount).await?;
 
         Ok(invoice)
     }

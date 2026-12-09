@@ -14,8 +14,18 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
     ) -> Result<Vec<PurchaseInvoice>, AppError>;
     async fn create(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
 
-    /// Tulis pembayaran penuh dan jurnal kas dalam satu transaksi.
-    async fn pay(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
+    /// Tulis pembayaran (penuh atau sebagian) dan jurnal kas dalam satu transaksi.
+    async fn pay(
+        &self,
+        invoice: &PurchaseInvoice,
+        amount: &bigdecimal::BigDecimal,
+    ) -> Result<(), AppError>;
+
+    /// Alokasikan pembayaran ke beberapa tagihan dalam satu transaksi.
+    async fn allocate(
+        &self,
+        allocations: &[(PurchaseInvoice, bigdecimal::BigDecimal)],
+    ) -> Result<(), AppError>;
 
     /// Total hutang belum dibayar per bucket umur, per tanggal as_of.
     async fn aging(&self, as_of: Date) -> Result<Vec<(String, bigdecimal::BigDecimal)>, AppError>;

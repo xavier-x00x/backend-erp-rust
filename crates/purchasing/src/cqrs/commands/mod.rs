@@ -1,3 +1,4 @@
+pub mod allocate_purchase_invoices;
 pub mod approve_purchase_order;
 pub mod create_goods_receipt;
 pub mod create_goods_receipt_item;

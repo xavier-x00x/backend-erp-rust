@@ -243,6 +243,22 @@ pub struct PurchaseInvoiceResponse {
     pub paid_at: Option<jiff::Timestamp>,
 }
 
+#[derive(Deserialize)]
+pub struct PayPurchaseInvoiceRequest {
+    pub amount: Option<bigdecimal::BigDecimal>,
+}
+
+#[derive(Deserialize)]
+pub struct PurchaseInvoiceAllocationRequest {
+    pub invoice_id: Uuid,
+    pub amount: bigdecimal::BigDecimal,
+}
+
+#[derive(Deserialize)]
+pub struct AllocatePurchaseInvoicesRequest {
+    pub allocations: Vec<PurchaseInvoiceAllocationRequest>,
+}
+
 impl From<&PurchaseInvoice> for PurchaseInvoiceResponse {
     fn from(invoice: &PurchaseInvoice) -> Self {
         Self {

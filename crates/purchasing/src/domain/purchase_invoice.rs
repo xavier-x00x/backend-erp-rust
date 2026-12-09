@@ -77,13 +77,24 @@ impl PurchaseInvoice {
         })
     }
 
-    /// Bayar penuh tagihan yang masih pending.
-    pub fn pay(&mut self, at: Timestamp) -> Result<(), PurchaseInvoiceError> {
-        if self.status != STATUS_PENDING {
+    /// Bayar tagihan (penuh atau sebagian).
+    pub fn pay(&mut self, amount: BigDecimal, at: Timestamp) -> Result<(), PurchaseInvoiceError> {
+        if self.status == STATUS_PAID {
             return Err(PurchaseInvoiceError::SudahDibayar);
         }
-        self.status = STATUS_PAID.to_string();
-        self.paid_amount = self.total_amount.clone();
+        let zero = BigDecimal::from(0);
+        if amount <= zero {
+            return Err(PurchaseInvoiceError::JumlahTidakValid);
+        }
+        let remaining = self.total_amount.clone() - self.paid_amount.clone();
+        if amount > remaining {
+            return Err(PurchaseInvoiceError::MelebihiSisa);
+        }
+
+        self.paid_amount = self.paid_amount.clone() + amount;
+        if self.paid_amount == self.total_amount {
+            self.status = STATUS_PAID.to_string();
+        }
         self.paid_at = Some(at);
         self.updated_at = at;
         Ok(())
@@ -100,4 +111,8 @@ pub enum PurchaseInvoiceError {
     NominalNegatif,
     #[error("tagihan sudah dibayar")]
     SudahDibayar,
+    #[error("jumlah pembayaran tidak valid")]
+    JumlahTidakValid,
+    #[error("jumlah pembayaran melebihi sisa tagihan")]
+    MelebihiSisa,
 }
