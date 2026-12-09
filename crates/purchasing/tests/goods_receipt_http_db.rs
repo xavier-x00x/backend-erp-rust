@@ -304,4 +304,7 @@ async fn goods_receipt_dan_item_http() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Bersihkan data uji agar test modul lain tidak tertahan foreign key.
+    reset_all(&pool).await;
 }

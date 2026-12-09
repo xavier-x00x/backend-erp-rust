@@ -1,11 +1,12 @@
 use crate::domain::{
     goods_receipt::GoodsReceipt, goods_receipt_item::GoodsReceiptItem,
-    product_supplier::ProductSupplier, purchase_order::PurchaseOrder,
+    product_supplier::ProductSupplier, purchase_invoice::PurchaseInvoice,
+    purchase_invoice_item::PurchaseInvoiceItem, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
 };
 use crate::infrastructure::models::{
-    GoodsReceiptItemRow, GoodsReceiptRow, ProductSupplierRow, PurchaseOrderItemRow,
-    PurchaseOrderRow, SupplierRow,
+    GoodsReceiptItemRow, GoodsReceiptRow, ProductSupplierRow, PurchaseInvoiceItemRow,
+    PurchaseInvoiceRow, PurchaseOrderItemRow, PurchaseOrderRow, SupplierRow,
 };
 use shared::{
     error::AppError,
@@ -77,6 +78,47 @@ impl TryFrom<GoodsReceiptItemRow> for GoodsReceiptItem {
         Ok(Self {
             id: parse_uuid(&row.id, "id baris penerimaan barang")?,
             goods_receipt_id: parse_uuid(&row.goods_receipt_id, "penerimaan barang id")?,
+            product_id: parse_uuid(&row.product_id, "product id")?,
+            quantity: row.quantity,
+            unit_price: row.unit_price,
+            total_price: row.total_price,
+        })
+    }
+}
+
+impl TryFrom<PurchaseInvoiceRow> for PurchaseInvoice {
+    type Error = AppError;
+    fn try_from(row: PurchaseInvoiceRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: parse_uuid(&row.id, "id tagihan supplier")?,
+            purchase_order_id: row
+                .purchase_order_id
+                .map(|value| parse_uuid(&value, "purchase order id"))
+                .transpose()?,
+            supplier_id: parse_uuid(&row.supplier_id, "supplier id")?,
+            invoice_number: row.invoice_number,
+            issue_date: sql_to_date(row.issue_date)?,
+            due_date: row.due_date.map(sql_to_date).transpose()?,
+            status: row.status,
+            total_amount: row.total_amount,
+            tax_amount: row.tax_amount,
+            notes: row.notes,
+            created_by: row
+                .created_by
+                .map(|value| parse_uuid(&value, "created_by"))
+                .transpose()?,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<PurchaseInvoiceItemRow> for PurchaseInvoiceItem {
+    type Error = AppError;
+    fn try_from(row: PurchaseInvoiceItemRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: parse_uuid(&row.id, "id baris tagihan supplier")?,
+            purchase_invoice_id: parse_uuid(&row.purchase_invoice_id, "tagihan supplier id")?,
             product_id: parse_uuid(&row.product_id, "product id")?,
             quantity: row.quantity,
             unit_price: row.unit_price,

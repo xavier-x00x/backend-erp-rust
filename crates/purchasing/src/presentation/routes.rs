@@ -16,6 +16,10 @@ use crate::{
                 CreateGoodsReceiptItemCommand, CreateGoodsReceiptItemHandler,
             },
             create_product_supplier::{CreateProductSupplierCommand, CreateProductSupplierHandler},
+            create_purchase_invoice::{CreatePurchaseInvoiceCommand, CreatePurchaseInvoiceHandler},
+            create_purchase_invoice_item::{
+                CreatePurchaseInvoiceItemCommand, CreatePurchaseInvoiceItemHandler,
+            },
             create_purchase_order::{CreatePurchaseOrderCommand, CreatePurchaseOrderHandler},
             create_purchase_order_item::{
                 CreatePurchaseOrderItemCommand, CreatePurchaseOrderItemHandler,
@@ -26,6 +30,10 @@ use crate::{
             get_goods_receipt::{GetGoodsReceiptHandler, GetGoodsReceiptQuery},
             get_goods_receipt_item::{GetGoodsReceiptItemHandler, GetGoodsReceiptItemQuery},
             get_product_supplier::{GetProductSupplierHandler, GetProductSupplierQuery},
+            get_purchase_invoice::{GetPurchaseInvoiceHandler, GetPurchaseInvoiceQuery},
+            get_purchase_invoice_item::{
+                GetPurchaseInvoiceItemHandler, GetPurchaseInvoiceItemQuery,
+            },
             get_purchase_order::{GetPurchaseOrderHandler, GetPurchaseOrderQuery},
             get_purchase_order_item::{GetPurchaseOrderItemHandler, GetPurchaseOrderItemQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
@@ -39,6 +47,14 @@ use crate::{
             list_product_suppliers::{
                 DEFAULT_LIMIT as PS_DEFAULT_LIMIT, ListProductSuppliersHandler,
                 ListProductSuppliersQuery,
+            },
+            list_purchase_invoice_items::{
+                DEFAULT_LIMIT as PII_DEFAULT_LIMIT, ListPurchaseInvoiceItemsHandler,
+                ListPurchaseInvoiceItemsQuery,
+            },
+            list_purchase_invoices::{
+                DEFAULT_LIMIT as PI_DEFAULT_LIMIT, ListPurchaseInvoicesHandler,
+                ListPurchaseInvoicesQuery,
             },
             list_purchase_order_items::{
                 DEFAULT_LIMIT as POI_DEFAULT_LIMIT, ListPurchaseOrderItemsHandler,
@@ -55,15 +71,19 @@ use crate::{
         goods_receipt_item_repository::SqlxGoodsReceiptItemRepository,
         goods_receipt_repository::SqlxGoodsReceiptRepository,
         product_supplier_repository::SqlxProductSupplierRepository,
+        purchase_invoice_item_repository::SqlxPurchaseInvoiceItemRepository,
+        purchase_invoice_repository::SqlxPurchaseInvoiceRepository,
         purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
         purchase_order_repository::SqlxPurchaseOrderRepository,
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
         CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest, CreateProductSupplierRequest,
+        CreatePurchaseInvoiceItemRequest, CreatePurchaseInvoiceRequest,
         CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest, CreateSupplierRequest,
         GoodsReceiptItemResponse, GoodsReceiptResponse, ProductSupplierResponse,
-        PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierResponse,
+        PurchaseInvoiceItemResponse, PurchaseInvoiceResponse, PurchaseOrderItemResponse,
+        PurchaseOrderResponse, SupplierResponse,
     },
 };
 
@@ -114,6 +134,22 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/goods-receipt-items/{id}",
             get(get_goods_receipt_item),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoices",
+            get(list_purchase_invoices).post(create_purchase_invoice),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoices/{id}",
+            get(get_purchase_invoice),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoice-items",
+            get(list_purchase_invoice_items).post(create_purchase_invoice_item),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoice-items/{id}",
+            get(get_purchase_invoice_item),
         )
 }
 
@@ -476,6 +512,147 @@ async fn get_goods_receipt_item(
         .await?;
 
     Ok(Json(ApiResponse::ok(GoodsReceiptItemResponse::from(&item))))
+}
+
+/// `POST /api/v1/purchasing/purchase-invoices` → `201` berisi tagihan baru.
+async fn create_purchase_invoice(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePurchaseInvoiceRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PurchaseInvoiceResponse>>), AppError> {
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+
+    let invoice = CreatePurchaseInvoiceHandler::new(&repo)
+        .handle(CreatePurchaseInvoiceCommand {
+            purchase_order_id: req.purchase_order_id,
+            supplier_id: req.supplier_id,
+            invoice_number: req.invoice_number,
+            issue_date: req.issue_date,
+            due_date: req.due_date,
+            total_amount: req.total_amount,
+            tax_amount: req.tax_amount.unwrap_or_default(),
+            notes: req.notes,
+            created_by: req.created_by,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PurchaseInvoiceResponse::from(&invoice))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/purchase-invoices` dengan filter PO + paginasi.
+async fn list_purchase_invoices(
+    State(state): State<AppState>,
+    Query(params): Query<ListPurchaseInvoicesParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseInvoiceResponse>>>, AppError> {
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+
+    let invoices = ListPurchaseInvoicesHandler::new(&repo)
+        .handle(ListPurchaseInvoicesQuery {
+            purchase_order_id: params.purchase_order_id,
+            limit: params.limit.unwrap_or(PI_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<PurchaseInvoiceResponse> =
+        invoices.iter().map(PurchaseInvoiceResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/purchase-invoices/{id}` → `404` bila tidak ada.
+async fn get_purchase_invoice(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseInvoiceResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tagihan tidak valid"))?;
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+
+    let invoice = GetPurchaseInvoiceHandler::new(&repo)
+        .handle(GetPurchaseInvoiceQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(
+        &invoice,
+    ))))
+}
+
+/// `POST /api/v1/purchasing/purchase-invoice-items` → `201` berisi baris baru.
+async fn create_purchase_invoice_item(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePurchaseInvoiceItemRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PurchaseInvoiceItemResponse>>), AppError> {
+    let repo = SqlxPurchaseInvoiceItemRepository::new(state.pool.clone());
+
+    let item = CreatePurchaseInvoiceItemHandler::new(&repo)
+        .handle(CreatePurchaseInvoiceItemCommand {
+            purchase_invoice_id: req.purchase_invoice_id,
+            product_id: req.product_id,
+            quantity: req.quantity,
+            unit_price: req.unit_price,
+            total_price: req.total_price,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PurchaseInvoiceItemResponse::from(&item))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/purchase-invoice-items` dengan filter tagihan.
+async fn list_purchase_invoice_items(
+    State(state): State<AppState>,
+    Query(params): Query<ListPurchaseInvoiceItemsParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseInvoiceItemResponse>>>, AppError> {
+    let repo = SqlxPurchaseInvoiceItemRepository::new(state.pool.clone());
+
+    let items = ListPurchaseInvoiceItemsHandler::new(&repo)
+        .handle(ListPurchaseInvoiceItemsQuery {
+            purchase_invoice_id: params.purchase_invoice_id,
+            limit: params.limit.unwrap_or(PII_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<PurchaseInvoiceItemResponse> = items
+        .iter()
+        .map(PurchaseInvoiceItemResponse::from)
+        .collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/purchase-invoice-items/{id}` → `404` bila tidak ada.
+async fn get_purchase_invoice_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseInvoiceItemResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id baris tagihan tidak valid"))?;
+    let repo = SqlxPurchaseInvoiceItemRepository::new(state.pool.clone());
+
+    let item = GetPurchaseInvoiceItemHandler::new(&repo)
+        .handle(GetPurchaseInvoiceItemQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseInvoiceItemResponse::from(
+        &item,
+    ))))
+}
+
+#[derive(Deserialize)]
+struct ListPurchaseInvoicesParams {
+    purchase_order_id: Option<Uuid>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ListPurchaseInvoiceItemsParams {
+    purchase_invoice_id: Option<Uuid>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 #[derive(Deserialize)]

@@ -1,6 +1,7 @@
 use crate::domain::{
     goods_receipt::GoodsReceipt, goods_receipt_item::GoodsReceiptItem,
-    product_supplier::ProductSupplier, purchase_order::PurchaseOrder,
+    product_supplier::ProductSupplier, purchase_invoice::PurchaseInvoice,
+    purchase_invoice_item::PurchaseInvoiceItem, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
 };
 use serde::Deserialize;
@@ -202,6 +203,84 @@ impl From<&GoodsReceiptItem> for GoodsReceiptItemResponse {
         Self {
             id: item.id,
             goods_receipt_id: item.goods_receipt_id,
+            product_id: item.product_id,
+            quantity: item.quantity,
+            unit_price: item.unit_price.clone(),
+            total_price: item.total_price.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseInvoiceRequest {
+    pub purchase_order_id: Option<Uuid>,
+    pub supplier_id: Uuid,
+    pub invoice_number: String,
+    pub issue_date: jiff::civil::Date,
+    pub due_date: Option<jiff::civil::Date>,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub tax_amount: Option<bigdecimal::BigDecimal>,
+    pub notes: Option<String>,
+    pub created_by: Option<Uuid>,
+}
+
+#[derive(serde::Serialize)]
+pub struct PurchaseInvoiceResponse {
+    pub id: Uuid,
+    pub purchase_order_id: Option<Uuid>,
+    pub supplier_id: Uuid,
+    pub invoice_number: String,
+    pub issue_date: jiff::civil::Date,
+    pub due_date: Option<jiff::civil::Date>,
+    pub status: String,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub tax_amount: bigdecimal::BigDecimal,
+    pub notes: Option<String>,
+    pub created_by: Option<Uuid>,
+}
+
+impl From<&PurchaseInvoice> for PurchaseInvoiceResponse {
+    fn from(invoice: &PurchaseInvoice) -> Self {
+        Self {
+            id: invoice.id,
+            purchase_order_id: invoice.purchase_order_id,
+            supplier_id: invoice.supplier_id,
+            invoice_number: invoice.invoice_number.clone(),
+            issue_date: invoice.issue_date,
+            due_date: invoice.due_date,
+            status: invoice.status.clone(),
+            total_amount: invoice.total_amount.clone(),
+            tax_amount: invoice.tax_amount.clone(),
+            notes: invoice.notes.clone(),
+            created_by: invoice.created_by,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseInvoiceItemRequest {
+    pub purchase_invoice_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(serde::Serialize)]
+pub struct PurchaseInvoiceItemResponse {
+    pub id: Uuid,
+    pub purchase_invoice_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+impl From<&PurchaseInvoiceItem> for PurchaseInvoiceItemResponse {
+    fn from(item: &PurchaseInvoiceItem) -> Self {
+        Self {
+            id: item.id,
+            purchase_invoice_id: item.purchase_invoice_id,
             product_id: item.product_id,
             quantity: item.quantity,
             unit_price: item.unit_price.clone(),

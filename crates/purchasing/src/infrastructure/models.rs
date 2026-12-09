@@ -66,6 +66,33 @@ pub struct GoodsReceiptItemRow {
 }
 
 #[derive(Debug, FromRow)]
+pub struct PurchaseInvoiceRow {
+    pub id: String,
+    pub purchase_order_id: Option<String>,
+    pub supplier_id: String,
+    pub invoice_number: String,
+    pub issue_date: time::Date,
+    pub due_date: Option<time::Date>,
+    pub status: String,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub tax_amount: bigdecimal::BigDecimal,
+    pub notes: Option<String>,
+    pub created_by: Option<String>,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PurchaseInvoiceItemRow {
+    pub id: String,
+    pub purchase_invoice_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(Debug, FromRow)]
 pub struct ProductSupplierRow {
     pub id: String,
     pub product_id: String,
