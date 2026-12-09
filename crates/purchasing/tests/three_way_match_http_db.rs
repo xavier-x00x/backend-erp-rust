@@ -29,8 +29,10 @@ async fn reset_all(pool: &MySqlPool) {
         .expect("matikan FK sementara");
     for statement in [
         "DELETE FROM journal_entry_lines WHERE journal_entry_id IN \
-         (SELECT id FROM journal_entries WHERE reference_number LIKE 'TWM-%')",
-        "DELETE FROM journal_entries WHERE reference_number LIKE 'TWM-%'",
+         (SELECT id FROM journal_entries WHERE reference_number LIKE 'TWM-%' \
+          OR reference_number LIKE 'GR-TWM-%')",
+        "DELETE FROM journal_entries WHERE reference_number LIKE 'TWM-%' \
+         OR reference_number LIKE 'GR-TWM-%'",
         "DELETE FROM purchase_invoice_items WHERE purchase_invoice_id IN \
          (SELECT id FROM purchase_invoices WHERE invoice_number LIKE 'TWM-%')",
         "DELETE FROM purchase_invoices WHERE invoice_number LIKE 'TWM-%'",
@@ -250,7 +252,7 @@ async fn three_way_match_http() {
             "invoice_number": "TWM-2",
             "issue_date": "2026-01-05",
             "due_date": "2026-02-05",
-            "total_amount": "30.00"
+            "total_amount": "10.00"
         })),
     )
     .await;
@@ -264,9 +266,9 @@ async fn three_way_match_http() {
         Some(json!({
             "purchase_invoice_id": bad_invoice_id,
             "product_id": product_id,
-            "quantity": 3,
+            "quantity": 1,
             "unit_price": "10.00",
-            "total_price": "30.00"
+            "total_price": "10.00"
         })),
     )
     .await;

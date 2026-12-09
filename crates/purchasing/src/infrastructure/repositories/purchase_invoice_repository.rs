@@ -201,6 +201,16 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         .fetch_all(&self.pool)
         .await?;
 
+        let all_pi_rows = sqlx::query_as::<_, (String, i32)>(
+            "SELECT pii.product_id, pii.quantity \
+             FROM purchase_invoice_items pii \
+             JOIN purchase_invoices pi ON pi.id = pii.purchase_invoice_id \
+             WHERE pi.purchase_order_id = ?",
+        )
+        .bind(po_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
         use std::collections::BTreeMap;
         let mut ordered: BTreeMap<String, (i32, bigdecimal::BigDecimal)> = BTreeMap::new();
         for (product_id, quantity, unit_price) in po_rows {
@@ -213,24 +223,39 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
             *received.entry(product_id).or_insert(0) += quantity;
         }
 
-        for (product_id, billed_qty, billed_price) in pi_rows {
-            let (ordered_qty, ordered_price) = ordered
-                .get(&product_id)
+        for (product_id, received_qty) in &received {
+            let (ordered_qty, _) = ordered
+                .get(product_id)
+                .ok_or_else(|| AppError::validation("produk penerimaan tidak ada di pesanan"))?;
+            if *received_qty > *ordered_qty {
+                return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
+            }
+        }
+
+        let mut billed: BTreeMap<String, i32> = BTreeMap::new();
+        for (product_id, quantity) in all_pi_rows {
+            *billed.entry(product_id).or_insert(0) += quantity;
+        }
+        for (product_id, billed_qty) in &billed {
+            let (ordered_qty, _) = ordered
+                .get(product_id)
                 .ok_or_else(|| AppError::validation("produk tagihan tidak ada di pesanan"))?;
-            if billed_price != *ordered_price {
+            if *billed_qty > *ordered_qty {
+                return Err(AppError::validation("jumlah tagihan melebihi pesanan"));
+            }
+            let received_qty = received.get(product_id).copied().unwrap_or(0);
+            if *billed_qty > received_qty {
+                return Err(AppError::validation("jumlah tagihan melebihi penerimaan"));
+            }
+        }
+
+        for (product_id, _, billed_price) in &pi_rows {
+            if let Some((_, ordered_price)) = ordered.get(product_id)
+                && billed_price != ordered_price
+            {
                 return Err(AppError::validation(
                     "harga satuan tagihan tidak cocok dengan pesanan",
                 ));
-            }
-            if billed_qty > *ordered_qty {
-                return Err(AppError::validation("jumlah tagihan melebihi pesanan"));
-            }
-            let received_qty = received.get(&product_id).copied().unwrap_or(0);
-            if billed_qty > received_qty {
-                return Err(AppError::validation("jumlah tagihan melebihi penerimaan"));
-            }
-            if received_qty > *ordered_qty {
-                return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
             }
         }
 
