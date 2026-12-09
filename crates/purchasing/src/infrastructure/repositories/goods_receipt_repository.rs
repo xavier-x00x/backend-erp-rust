@@ -1,15 +1,39 @@
 //! Implementasi [`GoodsReceiptRepository`] dengan sqlx dan MySQL.
+//!
+//! Posting berjalan di satu transaksi: status penerimaan (tabel purchasing),
+//! stok lewat command inventory, dan jurnal lewat command finance.
 
 use crate::{
-    domain::goods_receipt::GoodsReceipt, infrastructure::models::GoodsReceiptRow,
+    domain::{
+        goods_receipt::{GoodsReceipt, STATUS_PENDING},
+        goods_receipt_item::GoodsReceiptItem,
+    },
+    infrastructure::models::GoodsReceiptRow,
     ports::goods_receipt_repository::GoodsReceiptRepository,
 };
+use bigdecimal::BigDecimal;
+use finance::{
+    cqrs::commands::post_journal_entry::{
+        JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
+    },
+    infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository,
+};
+use inventory::{
+    cqrs::commands::add_stock::{AddStockCommand, AddStockHandler},
+    infrastructure::repositories::stock_repository::SqlxStockRepository,
+};
+use jiff::Timestamp;
 use shared::{
     error::{AppError, map_write_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
+
+/// Kode akun persediaan dan utang usaha dari `0004_seed_core.sql`.
+const INVENTORY_ACCOUNT_CODE: &str = "1-1300";
+const PAYABLE_ACCOUNT_CODE: &str = "2-1000";
 
 /// Repository penerimaan barang berbasis pool MySQL bersama.
 pub struct SqlxGoodsReceiptRepository {
@@ -27,7 +51,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<GoodsReceipt>, AppError> {
         let row = sqlx::query_as::<_, GoodsReceiptRow>(
             "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             notes, created_at FROM goods_receipts WHERE id = ?",
+             notes, received_at, created_at FROM goods_receipts WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -46,7 +70,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         let rows = sqlx::query_as::<_, GoodsReceiptRow>(
             "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             notes, created_at FROM goods_receipts \
+             notes, received_at, created_at FROM goods_receipts \
              WHERE (? IS NULL OR purchase_order_id = ?) \
              ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
@@ -85,4 +109,97 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         Ok(())
     }
+
+    async fn post(
+        &self,
+        receipt: &GoodsReceipt,
+        items: &[GoodsReceiptItem],
+    ) -> Result<(), AppError> {
+        let received_at = receipt
+            .received_at
+            .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu terima belum diisi")))?;
+
+        let mut uow = UnitOfWork::begin(&self.pool).await?;
+
+        mark_received(&mut uow, receipt, received_at).await?;
+
+        let stock = SqlxStockRepository::new();
+        for item in items {
+            AddStockHandler::new(&stock)
+                .handle(
+                    &mut uow,
+                    AddStockCommand {
+                        product_id: item.product_id,
+                        quantity: item.quantity,
+                    },
+                )
+                .await?;
+        }
+
+        let journal = SqlxJournalPostingRepository::new();
+        PostJournalEntryHandler::new(&journal)
+            .handle(&mut uow, journal_command(receipt, items, received_at)?)
+            .await?;
+
+        uow.commit().await
+    }
+}
+
+/// Ubah status hanya bila masih `pending`, agar dua request tidak memposting dua kali.
+async fn mark_received(
+    uow: &mut UnitOfWork<'_>,
+    receipt: &GoodsReceipt,
+    received_at: Timestamp,
+) -> Result<(), AppError> {
+    let result = sqlx::query(
+        "UPDATE goods_receipts SET status = ?, received_at = ? WHERE id = ? AND status = ?",
+    )
+    .bind(&receipt.status)
+    .bind(ts_to_sql(received_at))
+    .bind(receipt.id.to_string())
+    .bind(STATUS_PENDING)
+    .execute(uow.conn())
+    .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(AppError::conflict("penerimaan sudah diposting"));
+    }
+
+    Ok(())
+}
+
+/// Jurnal persediaan: debit Persediaan, kredit Utang Usaha.
+fn journal_command(
+    receipt: &GoodsReceipt,
+    items: &[GoodsReceiptItem],
+    received_at: Timestamp,
+) -> Result<PostJournalEntryCommand, AppError> {
+    let total: BigDecimal = items.iter().map(|item| item.total_price.clone()).sum();
+    let description = format!("Penerimaan barang {}", receipt.reference_number);
+    let entry_date = received_at
+        .in_tz("UTC")
+        .map_err(|err| AppError::Internal(anyhow::Error::new(err)))?
+        .date();
+
+    Ok(PostJournalEntryCommand {
+        reference_number: receipt.reference_number.clone(),
+        description: Some(description.clone()),
+        entry_date,
+        notes: None,
+        created_by: receipt.received_by,
+        lines: vec![
+            JournalPostingLine {
+                account_code: INVENTORY_ACCOUNT_CODE.to_string(),
+                debit: total.clone(),
+                credit: BigDecimal::from(0),
+                description: Some(description.clone()),
+            },
+            JournalPostingLine {
+                account_code: PAYABLE_ACCOUNT_CODE.to_string(),
+                debit: BigDecimal::from(0),
+                credit: total,
+                description: Some(description),
+            },
+        ],
+    })
 }

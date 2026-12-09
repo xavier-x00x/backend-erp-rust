@@ -5,6 +5,8 @@ rust-version.workspace = true
 
 [dependencies]
 shared = { path = "../shared" }
+finance = { path = "../finance" }
+inventory = { path = "../inventory" }
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true

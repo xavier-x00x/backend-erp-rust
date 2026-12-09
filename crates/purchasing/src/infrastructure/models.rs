@@ -52,6 +52,7 @@ pub struct GoodsReceiptRow {
     pub received_by: Option<String>,
     pub status: String,
     pub notes: Option<String>,
+    pub received_at: Option<PrimitiveDateTime>,
     pub created_at: PrimitiveDateTime,
 }
 
@@ -76,8 +77,10 @@ pub struct PurchaseInvoiceRow {
     pub status: String,
     pub total_amount: bigdecimal::BigDecimal,
     pub tax_amount: bigdecimal::BigDecimal,
+    pub paid_amount: bigdecimal::BigDecimal,
     pub notes: Option<String>,
     pub created_by: Option<String>,
+    pub paid_at: Option<PrimitiveDateTime>,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }

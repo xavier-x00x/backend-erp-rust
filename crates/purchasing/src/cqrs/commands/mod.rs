@@ -6,3 +6,5 @@ pub mod create_purchase_invoice_item;
 pub mod create_purchase_order;
 pub mod create_purchase_order_item;
 pub mod create_supplier;
+pub mod pay_purchase_invoice;
+pub mod post_goods_receipt;

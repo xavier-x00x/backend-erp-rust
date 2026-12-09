@@ -1,15 +1,31 @@
 //! Implementasi [`PurchaseInvoiceRepository`] dengan sqlx dan MySQL.
+//!
+//! Pembayaran berjalan di satu transaksi: tagihan (tabel purchasing) dan jurnal
+//! kas lewat command finance.
 
 use crate::{
-    domain::purchase_invoice::PurchaseInvoice, infrastructure::models::PurchaseInvoiceRow,
+    domain::purchase_invoice::{PurchaseInvoice, STATUS_PENDING},
+    infrastructure::models::PurchaseInvoiceRow,
     ports::purchase_invoice_repository::PurchaseInvoiceRepository,
 };
+use finance::{
+    cqrs::commands::post_journal_entry::{
+        JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
+    },
+    infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository,
+};
+use jiff::Timestamp;
 use shared::{
     error::{AppError, map_write_violation},
     time_conv::{date_to_sql, ts_to_sql},
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
+
+/// Kode akun utang usaha dan kas dari `0004_seed_core.sql`.
+const PAYABLE_ACCOUNT_CODE: &str = "2-1000";
+const CASH_ACCOUNT_CODE: &str = "1-1000";
 
 /// Repository tagihan supplier berbasis pool MySQL bersama.
 pub struct SqlxPurchaseInvoiceRepository {
@@ -27,8 +43,8 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PurchaseInvoice>, AppError> {
         let row = sqlx::query_as::<_, PurchaseInvoiceRow>(
             "SELECT id, purchase_order_id, supplier_id, invoice_number, issue_date, due_date, \
-             status, total_amount, tax_amount, notes, created_by, created_at, updated_at \
-             FROM purchase_invoices WHERE id = ?",
+             status, total_amount, tax_amount, paid_amount, notes, created_by, paid_at, \
+             created_at, updated_at FROM purchase_invoices WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -47,7 +63,8 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
         let rows = sqlx::query_as::<_, PurchaseInvoiceRow>(
             "SELECT id, purchase_order_id, supplier_id, invoice_number, issue_date, due_date, \
-             status, total_amount, tax_amount, notes, created_by, created_at, updated_at \
+             status, total_amount, tax_amount, paid_amount, notes, created_by, paid_at, \
+             created_at, updated_at \
              FROM purchase_invoices \
              WHERE (? IS NULL OR purchase_order_id = ?) \
              ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
@@ -94,4 +111,71 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
         Ok(())
     }
+
+    async fn pay(&self, invoice: &PurchaseInvoice) -> Result<(), AppError> {
+        let paid_at = invoice
+            .paid_at
+            .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu bayar belum diisi")))?;
+
+        let mut uow = UnitOfWork::begin(&self.pool).await?;
+
+        let result = sqlx::query(
+            "UPDATE purchase_invoices SET status = ?, paid_amount = ?, paid_at = ?, updated_at = ? \
+             WHERE id = ? AND status = ?",
+        )
+        .bind(&invoice.status)
+        .bind(&invoice.paid_amount)
+        .bind(ts_to_sql(paid_at))
+        .bind(ts_to_sql(paid_at))
+        .bind(invoice.id.to_string())
+        .bind(STATUS_PENDING)
+        .execute(uow.conn())
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::conflict("tagihan sudah dibayar"));
+        }
+
+        let journal = SqlxJournalPostingRepository::new();
+        PostJournalEntryHandler::new(&journal)
+            .handle(&mut uow, journal_command(invoice, paid_at)?)
+            .await?;
+
+        uow.commit().await
+    }
+}
+
+/// Jurnal kas: debit Utang Usaha, kredit Kas.
+fn journal_command(
+    invoice: &PurchaseInvoice,
+    paid_at: Timestamp,
+) -> Result<PostJournalEntryCommand, AppError> {
+    let description = format!("Pembayaran tagihan {}", invoice.invoice_number);
+    let entry_date = paid_at
+        .in_tz("UTC")
+        .map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?
+        .date();
+    let zero = bigdecimal::BigDecimal::from(0);
+
+    Ok(PostJournalEntryCommand {
+        reference_number: invoice.invoice_number.clone(),
+        description: Some(description.clone()),
+        entry_date,
+        notes: None,
+        created_by: None,
+        lines: vec![
+            JournalPostingLine {
+                account_code: PAYABLE_ACCOUNT_CODE.to_string(),
+                debit: invoice.total_amount.clone(),
+                credit: zero.clone(),
+                description: Some(description.clone()),
+            },
+            JournalPostingLine {
+                account_code: CASH_ACCOUNT_CODE.to_string(),
+                debit: zero,
+                credit: invoice.total_amount.clone(),
+                description: Some(description),
+            },
+        ],
+    })
 }

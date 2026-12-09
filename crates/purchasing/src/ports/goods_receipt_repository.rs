@@ -1,4 +1,4 @@
-use crate::domain::goods_receipt::GoodsReceipt;
+use crate::domain::{goods_receipt::GoodsReceipt, goods_receipt_item::GoodsReceiptItem};
 use shared::error::AppError;
 use uuid::Uuid;
 
@@ -12,4 +12,11 @@ pub trait GoodsReceiptRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<GoodsReceipt>, AppError>;
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError>;
+
+    /// Tulis efek posting dalam satu transaksi: status penerimaan, stok, jurnal.
+    async fn post(
+        &self,
+        receipt: &GoodsReceipt,
+        items: &[GoodsReceiptItem],
+    ) -> Result<(), AppError>;
 }

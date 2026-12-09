@@ -3,11 +3,11 @@ use uuid::Uuid;
 
 pub const MAX_REFERENCE_LEN: usize = 100;
 pub const STATUS_PENDING: &str = "pending";
+pub const STATUS_RECEIVED: &str = "received";
 
 /// Penerimaan barang dari supplier untuk satu pesanan pembelian.
 ///
-/// Kolom `received_at` belum dipakai karena alur penerimaan (tambah stok dan
-/// jurnal) belum masuk slice ini.
+/// Stok dan jurnal hanya berubah lewat posting, bukan saat penerimaan dibuat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoodsReceipt {
     pub id: Uuid,
@@ -17,6 +17,7 @@ pub struct GoodsReceipt {
     pub received_by: Option<Uuid>,
     pub status: String,
     pub notes: Option<String>,
+    pub received_at: Option<Timestamp>,
     pub created_at: Timestamp,
 }
 
@@ -44,8 +45,19 @@ impl GoodsReceipt {
             received_by,
             status: STATUS_PENDING.to_string(),
             notes,
+            received_at: None,
             created_at: Timestamp::now(),
         })
+    }
+
+    /// Tandai penerimaan sudah diposting.
+    pub fn receive(&mut self, at: Timestamp) -> Result<(), GoodsReceiptError> {
+        if self.status != STATUS_PENDING {
+            return Err(GoodsReceiptError::SudahDiposting);
+        }
+        self.status = STATUS_RECEIVED.to_string();
+        self.received_at = Some(at);
+        Ok(())
     }
 }
 
@@ -55,4 +67,6 @@ pub enum GoodsReceiptError {
     ReferenceKosong,
     #[error("nomor referensi melebihi panjang maksimum")]
     ReferenceTerlaluPanjang,
+    #[error("penerimaan sudah diposting")]
+    SudahDiposting,
 }

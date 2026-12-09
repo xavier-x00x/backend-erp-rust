@@ -67,6 +67,7 @@ impl TryFrom<GoodsReceiptRow> for GoodsReceipt {
                 .transpose()?,
             status: row.status,
             notes: row.notes,
+            received_at: row.received_at.map(sql_to_ts).transpose()?,
             created_at: sql_to_ts(row.created_at)?,
         })
     }
@@ -102,11 +103,13 @@ impl TryFrom<PurchaseInvoiceRow> for PurchaseInvoice {
             status: row.status,
             total_amount: row.total_amount,
             tax_amount: row.tax_amount,
+            paid_amount: row.paid_amount,
             notes: row.notes,
             created_by: row
                 .created_by
                 .map(|value| parse_uuid(&value, "created_by"))
                 .transpose()?,
+            paid_at: row.paid_at.map(sql_to_ts).transpose()?,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })

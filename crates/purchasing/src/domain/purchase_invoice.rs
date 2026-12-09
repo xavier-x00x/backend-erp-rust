@@ -4,11 +4,12 @@ use uuid::Uuid;
 
 pub const MAX_NUMBER_LEN: usize = 100;
 pub const STATUS_PENDING: &str = "pending";
+pub const STATUS_PAID: &str = "paid";
 
 /// Tagihan dari supplier untuk satu pesanan pembelian.
 ///
-/// Kolom `paid_amount`, `payment_method`, dan `paid_at` belum dipakai karena
-/// alur pembayaran belum masuk slice ini. Database mengisi `paid_amount` nol.
+/// Pembayaran hanya penuh: `paid_amount` menjadi sama dengan `total_amount`.
+/// Kolom `payment_method` belum dipakai.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseInvoice {
     pub id: Uuid,
@@ -20,8 +21,10 @@ pub struct PurchaseInvoice {
     pub status: String,
     pub total_amount: BigDecimal,
     pub tax_amount: BigDecimal,
+    pub paid_amount: BigDecimal,
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
+    pub paid_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -65,11 +68,25 @@ impl PurchaseInvoice {
             status: STATUS_PENDING.to_string(),
             total_amount,
             tax_amount,
+            paid_amount: zero,
             notes,
             created_by,
+            paid_at: None,
             created_at: now,
             updated_at: now,
         })
+    }
+
+    /// Bayar penuh tagihan yang masih pending.
+    pub fn pay(&mut self, at: Timestamp) -> Result<(), PurchaseInvoiceError> {
+        if self.status != STATUS_PENDING {
+            return Err(PurchaseInvoiceError::SudahDibayar);
+        }
+        self.status = STATUS_PAID.to_string();
+        self.paid_amount = self.total_amount.clone();
+        self.paid_at = Some(at);
+        self.updated_at = at;
+        Ok(())
     }
 }
 
@@ -81,4 +98,6 @@ pub enum PurchaseInvoiceError {
     NomorTerlaluPanjang,
     #[error("nominal tidak boleh negatif")]
     NominalNegatif,
+    #[error("tagihan sudah dibayar")]
+    SudahDibayar,
 }

@@ -163,6 +163,7 @@ pub struct GoodsReceiptResponse {
     pub received_by: Option<Uuid>,
     pub status: String,
     pub notes: Option<String>,
+    pub received_at: Option<jiff::Timestamp>,
 }
 
 impl From<&GoodsReceipt> for GoodsReceiptResponse {
@@ -175,6 +176,7 @@ impl From<&GoodsReceipt> for GoodsReceiptResponse {
             received_by: receipt.received_by,
             status: receipt.status.clone(),
             notes: receipt.notes.clone(),
+            received_at: receipt.received_at,
         }
     }
 }
@@ -235,8 +237,10 @@ pub struct PurchaseInvoiceResponse {
     pub status: String,
     pub total_amount: bigdecimal::BigDecimal,
     pub tax_amount: bigdecimal::BigDecimal,
+    pub paid_amount: bigdecimal::BigDecimal,
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
+    pub paid_at: Option<jiff::Timestamp>,
 }
 
 impl From<&PurchaseInvoice> for PurchaseInvoiceResponse {
@@ -251,8 +255,10 @@ impl From<&PurchaseInvoice> for PurchaseInvoiceResponse {
             status: invoice.status.clone(),
             total_amount: invoice.total_amount.clone(),
             tax_amount: invoice.tax_amount.clone(),
+            paid_amount: invoice.paid_amount.clone(),
             notes: invoice.notes.clone(),
             created_by: invoice.created_by,
+            paid_at: invoice.paid_at,
         }
     }
 }

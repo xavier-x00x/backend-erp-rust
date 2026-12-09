@@ -1,3 +1,4 @@
+pub mod add_stock;
 pub mod create_monthly_ap_balance;
 pub mod create_production_batch;
 pub mod create_stock_adjustment;

@@ -12,4 +12,7 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<PurchaseInvoice>, AppError>;
     async fn create(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
+
+    /// Tulis pembayaran penuh dan jurnal kas dalam satu transaksi.
+    async fn pay(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
 }

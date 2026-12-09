@@ -2,7 +2,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use serde::Deserialize;
 use shared::{error::AppError, response::ApiResponse, state::AppState};
@@ -25,6 +25,8 @@ use crate::{
                 CreatePurchaseOrderItemCommand, CreatePurchaseOrderItemHandler,
             },
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
+            pay_purchase_invoice::{PayPurchaseInvoiceCommand, PayPurchaseInvoiceHandler},
+            post_goods_receipt::{PostGoodsReceiptCommand, PostGoodsReceiptHandler},
         },
         queries::{
             get_goods_receipt::{GetGoodsReceiptHandler, GetGoodsReceiptQuery},
@@ -128,6 +130,10 @@ pub fn router() -> Router<AppState> {
             get(get_goods_receipt),
         )
         .route(
+            "/api/v1/purchasing/goods-receipts/{id}/post",
+            post(post_goods_receipt),
+        )
+        .route(
             "/api/v1/purchasing/goods-receipt-items",
             get(list_goods_receipt_items).post(create_goods_receipt_item),
         )
@@ -142,6 +148,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/purchase-invoices/{id}",
             get(get_purchase_invoice),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-invoices/{id}/pay",
+            post(pay_purchase_invoice),
         )
         .route(
             "/api/v1/purchasing/purchase-invoice-items",
@@ -455,6 +465,23 @@ async fn get_goods_receipt(
     Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))
 }
 
+/// `POST /api/v1/purchasing/goods-receipts/{id}/post` → `200` bila stok dan jurnal sudah ditulis.
+async fn post_goods_receipt(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<GoodsReceiptResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id penerimaan barang tidak valid"))?;
+    let receipts = SqlxGoodsReceiptRepository::new(state.pool.clone());
+    let items = SqlxGoodsReceiptItemRepository::new(state.pool.clone());
+
+    let receipt = PostGoodsReceiptHandler::new(&receipts, &items)
+        .handle(PostGoodsReceiptCommand { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))
+}
+
 /// `POST /api/v1/purchasing/goods-receipt-items` → `201` berisi baris baru.
 async fn create_goods_receipt_item(
     State(state): State<AppState>,
@@ -571,6 +598,23 @@ async fn get_purchase_invoice(
 
     let invoice = GetPurchaseInvoiceHandler::new(&repo)
         .handle(GetPurchaseInvoiceQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(
+        &invoice,
+    ))))
+}
+
+/// `POST /api/v1/purchasing/purchase-invoices/{id}/pay` → `200` bila jurnal kas sudah ditulis.
+async fn pay_purchase_invoice(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseInvoiceResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tagihan tidak valid"))?;
+    let repo = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+
+    let invoice = PayPurchaseInvoiceHandler::new(&repo)
+        .handle(PayPurchaseInvoiceCommand { id })
         .await?;
 
     Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(
