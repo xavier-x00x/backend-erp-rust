@@ -134,7 +134,10 @@ impl ProductPriceRepository for SqlxProductPriceRepository {
         .bind(ts_to_sql(price.updated_at))
         .bind(price.id.to_string())
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "price list, produk, atau uom tidak ditemukan")
+        })?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("harga produk tidak ditemukan"));

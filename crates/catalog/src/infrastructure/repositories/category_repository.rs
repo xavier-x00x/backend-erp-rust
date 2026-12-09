@@ -90,7 +90,8 @@ impl CategoryRepository for SqlxCategoryRepository {
         .bind(ts_to_sql(category.updated_at))
         .bind(category.id.to_string())
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "kategori induk tidak ditemukan"))?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("kategori tidak ditemukan"));

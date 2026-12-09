@@ -120,7 +120,10 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
         .bind(composition.uom_id.map(|id| id.to_string()))
         .bind(composition.id.to_string())
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "produk, komponen, atau uom tidak ditemukan")
+        })?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("komposisi produk tidak ditemukan"));

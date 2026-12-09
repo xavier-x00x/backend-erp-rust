@@ -1,11 +1,13 @@
 //! Test HTTP route PUT update tax, uom, product, dan price_list terhadap MySQL lokal `noto_test`.
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
 };
 use catalog::presentation::routes::router;
 use catalog::{
+    domain::category::Category,
     domain::price_list::PriceList,
     domain::product::Product,
     domain::product_composition::ProductComposition,
@@ -14,6 +16,7 @@ use catalog::{
     domain::tax::Tax,
     domain::uom::Uom,
     infrastructure::repositories::{
+        category_repository::SqlxCategoryRepository,
         price_list_repository::SqlxPriceListRepository,
         product_composition_repository::SqlxProductCompositionRepository,
         product_price_repository::SqlxProductPriceRepository,
@@ -22,14 +25,14 @@ use catalog::{
         tax_repository::SqlxTaxRepository, uom_repository::SqlxUomRepository,
     },
     ports::{
-        price_list_repository::PriceListRepository,
+        category_repository::CategoryRepository, price_list_repository::PriceListRepository,
         product_composition_repository::ProductCompositionRepository,
         product_price_repository::ProductPriceRepository, product_repository::ProductRepository,
         product_uom_conversion_repository::ProductUomConversionRepository,
         tax_repository::TaxRepository, uom_repository::UomRepository,
     },
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use serial_test::serial;
 use shared::{config::Config, state::AppState};
 use sqlx::MySqlPool;
@@ -65,6 +68,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset products");
+    sqlx::query("DELETE FROM categories")
+        .execute(&mut *conn)
+        .await
+        .expect("reset categories");
     sqlx::query("DELETE FROM price_lists")
         .execute(&mut *conn)
         .await
@@ -90,6 +97,24 @@ fn config() -> Config {
         jwt_secret: "rahasia-uji-minimal-32-karakter-ya".to_string(),
         jwt_expiry_seconds: 3600,
     }
+}
+
+async fn put(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method("PUT")
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("request valid");
+    let res = app.clone().oneshot(req).await.expect("handler berjalan");
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body terbaca");
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 #[tokio::test]
@@ -593,4 +618,170 @@ async fn put_product_composition_id_tidak_valid_mengembalikan_422() {
 
     let response = app.oneshot(request).await.expect("handler berjalan");
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+#[serial]
+async fn put_dengan_id_relasi_tidak_ada_mengembalikan_422() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let category = Category::new("Kategori", None, None, 0).expect("data valid");
+    SqlxCategoryRepository::new(pool.clone())
+        .create(&category)
+        .await
+        .expect("seed kategori harus sukses");
+    let product = Product::new(
+        "SKU-FK",
+        "Produk",
+        None,
+        Some(category.id),
+        None,
+        "10".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    let component = Product::new(
+        "SKU-FK-2",
+        "Komponen",
+        None,
+        None,
+        None,
+        "10".parse().expect("desimal valid"),
+        None,
+        0,
+        true,
+    )
+    .expect("data valid");
+    let product_repo = SqlxProductRepository::new(pool.clone());
+    product_repo
+        .create(&product)
+        .await
+        .expect("seed produk harus sukses");
+    product_repo
+        .create(&component)
+        .await
+        .expect("seed komponen harus sukses");
+    let uom = Uom::new("PCS", "Pieces", None).expect("data valid");
+    SqlxUomRepository::new(pool.clone())
+        .create(&uom)
+        .await
+        .expect("seed uom harus sukses");
+    let price_list = PriceList::new("Daftar", None, None, None).expect("data valid");
+    SqlxPriceListRepository::new(pool.clone())
+        .create(&price_list)
+        .await
+        .expect("seed daftar harga harus sukses");
+    let price = ProductPrice::new(
+        price_list.id,
+        product.id,
+        uom.id,
+        "0".parse().expect("desimal valid"),
+        "10".parse().expect("desimal valid"),
+    )
+    .expect("data valid");
+    SqlxProductPriceRepository::new(pool.clone())
+        .create(&price)
+        .await
+        .expect("seed harga produk harus sukses");
+    let composition =
+        ProductComposition::new(product.id, component.id, 2, None).expect("data valid");
+    SqlxProductCompositionRepository::new(pool.clone())
+        .create(&composition)
+        .await
+        .expect("seed komposisi harus sukses");
+    let conversion = ProductUomConversion::new(
+        product.id,
+        uom.id,
+        "2.5".parse().expect("desimal valid"),
+        None,
+        "0".parse().expect("desimal valid"),
+        "0".parse().expect("desimal valid"),
+        "0".parse().expect("desimal valid"),
+        "0".parse().expect("desimal valid"),
+        false,
+        0,
+    )
+    .expect("data valid");
+    SqlxProductUomConversionRepository::new(pool.clone())
+        .create(&conversion)
+        .await
+        .expect("seed konversi harus sukses");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let unknown = uuid::Uuid::now_v7().to_string();
+    let cases = [
+        (
+            format!("/api/v1/catalog/categories/{}", category.id),
+            json!({
+                "name": "Kategori",
+                "description": null,
+                "parent_id": unknown,
+                "sort_order": 0,
+                "is_active": true
+            }),
+        ),
+        (
+            format!("/api/v1/catalog/products/{}", product.id),
+            json!({
+                "sku": "SKU-FK",
+                "name": "Produk",
+                "description": null,
+                "category_id": unknown,
+                "brand_id": null,
+                "price": "10",
+                "cost_price": null,
+                "stock_quantity": 0,
+                "is_tracked": true,
+                "is_active": true
+            }),
+        ),
+        (
+            format!("/api/v1/catalog/product-prices/{}", price.id),
+            json!({
+                "price_list_id": price_list.id,
+                "product_id": product.id,
+                "uom_id": unknown,
+                "markup_pct": "0",
+                "sell_price": "10"
+            }),
+        ),
+        (
+            format!("/api/v1/catalog/product-compositions/{}", composition.id),
+            json!({
+                "product_id": product.id,
+                "component_product_id": component.id,
+                "quantity": 2,
+                "uom_id": unknown
+            }),
+        ),
+        (
+            format!("/api/v1/catalog/product-uom-conversions/{}", conversion.id),
+            json!({
+                "product_id": product.id,
+                "uom_id": unknown,
+                "conversion_rate": "2.5",
+                "barcode": null,
+                "length": "0",
+                "width": "0",
+                "height": "0",
+                "weight": "0",
+                "is_stackable": false,
+                "max_stack_layer": 0
+            }),
+        ),
+    ];
+
+    for (uri, body) in cases {
+        let (status, response) = put(&app, &uri, body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "uri: {uri}");
+        assert_eq!(
+            response["errors"][0]["code"], "ERR_VALIDATION",
+            "uri: {uri}"
+        );
+    }
 }

@@ -59,7 +59,8 @@ impl WarehouseRepository for SqlxWarehouseRepository {
         let result = sqlx::query("UPDATE warehouses SET store_id = ?, code = ?, name = ?, is_active = ?, updated_at = ? WHERE id = ?")
             .bind(warehouse.store_id.map(|id| id.to_string()))
             .bind(&warehouse.code).bind(&warehouse.name).bind(warehouse.is_active).bind(ts_to_sql(warehouse.updated_at)).bind(warehouse.id.to_string())
-            .execute(&self.pool).await?;
+            .execute(&self.pool).await
+            .map_err(|err| map_foreign_key_violation(err, "toko tidak ditemukan"))?;
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("gudang tidak ditemukan"));
         }

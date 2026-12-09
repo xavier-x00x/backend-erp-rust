@@ -184,7 +184,7 @@ impl ProductRepository for SqlxProductRepository {
             {
                 AppError::conflict("SKU produk sudah dipakai")
             } else {
-                AppError::from(err)
+                map_foreign_key_violation(err, "kategori atau brand tidak ditemukan")
             }
         })?;
 

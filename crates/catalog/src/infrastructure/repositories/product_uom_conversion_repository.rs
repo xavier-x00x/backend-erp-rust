@@ -131,7 +131,10 @@ impl ProductUomConversionRepository for SqlxProductUomConversionRepository {
         .bind(ts_to_sql(conversion.updated_at))
         .bind(conversion.id.to_string())
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "produk atau uom tidak ditemukan")
+        })?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found(
