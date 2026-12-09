@@ -1,7 +1,8 @@
 //! Implementasi [`PurchaseOrderRepository`] dengan sqlx dan MySQL.
 
 use crate::{
-    domain::purchase_order::PurchaseOrder, infrastructure::models::PurchaseOrderRow,
+    domain::purchase_order::{PurchaseOrder, STATUS_DRAFT},
+    infrastructure::models::PurchaseOrderRow,
     ports::purchase_order_repository::PurchaseOrderRepository,
 };
 use shared::{
@@ -83,7 +84,6 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
     }
 
     async fn approve(&self, order: &PurchaseOrder) -> Result<(), AppError> {
-        use crate::domain::purchase_order::STATUS_DRAFT;
         let result = sqlx::query(
             "UPDATE purchase_orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
         )
