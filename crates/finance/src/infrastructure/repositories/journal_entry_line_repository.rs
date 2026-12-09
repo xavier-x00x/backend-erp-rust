@@ -1,7 +1,7 @@
 use crate::domain::journal_entry_line::JournalEntryLine;
 use crate::infrastructure::models::JournalEntryLineRow;
 use crate::ports::journal_entry_line_repository::JournalEntryLineRepository;
-use shared::error::AppError;
+use shared::error::{AppError, is_foreign_key_violation};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -47,7 +47,14 @@ impl JournalEntryLineRepository for SqlxJournalEntryLineRepository {
         .bind(&item.description)
         .bind(item.line_order)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            if is_foreign_key_violation(&err) {
+                AppError::validation("journal entry atau akun tidak ditemukan")
+            } else {
+                err.into()
+            }
+        })?;
         Ok(())
     }
 }

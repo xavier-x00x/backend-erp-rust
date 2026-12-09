@@ -98,4 +98,20 @@ async fn financial_report_snapshot_crud() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/finance/financial-report-snapshots",
+        Some(json!({
+            "report_type": "balance_sheet",
+            "period_start": "2026-01-01",
+            "period_end": "2026-01-31",
+            "generated_by": uuid::Uuid::now_v7().to_string(),
+            "data": {}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["errors"][0]["code"], "ERR_VALIDATION");
 }

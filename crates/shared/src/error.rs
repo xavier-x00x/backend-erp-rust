@@ -93,6 +93,15 @@ impl IntoResponse for AppError {
     }
 }
 
+/// `true` bila database menolak operasi karena aturan foreign key dilanggar.
+///
+/// Dipakai repository agar id relasi yang salah dipetakan ke error validasi
+/// (422), bukan error internal 500.
+pub fn is_foreign_key_violation(err: &sqlx::Error) -> bool {
+    err.as_database_error()
+        .is_some_and(|e| e.is_foreign_key_violation())
+}
+
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
         match err {

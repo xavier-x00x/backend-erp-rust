@@ -138,4 +138,19 @@ async fn journal_entry_line_crud() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/finance/journal-entry-lines",
+        Some(json!({
+            "journal_entry_id": uuid::Uuid::now_v7().to_string(),
+            "account_id": account_id,
+            "debit": "10.00",
+            "credit": "0.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["errors"][0]["code"], "ERR_VALIDATION");
 }
