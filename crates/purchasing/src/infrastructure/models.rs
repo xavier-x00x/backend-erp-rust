@@ -52,6 +52,8 @@ pub struct GoodsReceiptRow {
     pub warehouse_id: String,
     pub received_by: Option<String>,
     pub status: String,
+    pub is_over_received_override: bool,
+    pub override_approved_by_id: Option<String>,
     pub notes: Option<String>,
     pub received_at: Option<PrimitiveDateTime>,
     pub created_at: PrimitiveDateTime,
@@ -61,10 +63,13 @@ pub struct GoodsReceiptRow {
 pub struct GoodsReceiptItemRow {
     pub id: String,
     pub goods_receipt_id: String,
+    pub purchase_order_item_id: Option<String>,
     pub product_id: String,
     pub quantity: i32,
+    pub rejected_quantity: i32,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
+    pub reject_reason: Option<String>,
 }
 
 #[derive(Debug, FromRow)]

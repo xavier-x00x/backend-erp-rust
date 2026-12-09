@@ -526,10 +526,13 @@ async fn create_goods_receipt_item(
     let item = CreateGoodsReceiptItemHandler::new(&repo)
         .handle(CreateGoodsReceiptItemCommand {
             goods_receipt_id: req.goods_receipt_id,
+            purchase_order_item_id: req.purchase_order_item_id,
             product_id: req.product_id,
             quantity: req.quantity,
+            rejected_quantity: req.rejected_quantity,
             unit_price: req.unit_price,
             total_price: req.total_price,
+            reject_reason: req.reject_reason,
         })
         .await?;
 

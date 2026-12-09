@@ -17,7 +17,9 @@ pub trait GoodsReceiptItemRepository: Send + Sync {
     async fn ensure_within_order(
         &self,
         goods_receipt_id: Uuid,
+        purchase_order_item_id: Option<Uuid>,
         product_id: Uuid,
         quantity: i32,
+        rejected_quantity: i32,
     ) -> Result<(), AppError>;
 }

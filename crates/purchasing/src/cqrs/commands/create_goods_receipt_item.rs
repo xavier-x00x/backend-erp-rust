@@ -6,10 +6,13 @@ use uuid::Uuid;
 
 pub struct CreateGoodsReceiptItemCommand {
     pub goods_receipt_id: Uuid,
+    pub purchase_order_item_id: Option<Uuid>,
     pub product_id: Uuid,
     pub quantity: i32,
+    pub rejected_quantity: i32,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
+    pub reject_reason: Option<String>,
 }
 
 pub struct CreateGoodsReceiptItemHandler<'a> {
@@ -25,17 +28,26 @@ impl<'a> CreateGoodsReceiptItemHandler<'a> {
         &self,
         cmd: CreateGoodsReceiptItemCommand,
     ) -> Result<GoodsReceiptItem, AppError> {
-        let item = GoodsReceiptItem::new(
+        let item = GoodsReceiptItem::new_with_po_item(
             cmd.goods_receipt_id,
+            cmd.purchase_order_item_id,
             cmd.product_id,
             cmd.quantity,
+            cmd.rejected_quantity,
             cmd.unit_price,
             cmd.total_price,
+            cmd.reject_reason,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 
         self.repo
-            .ensure_within_order(cmd.goods_receipt_id, cmd.product_id, cmd.quantity)
+            .ensure_within_order(
+                cmd.goods_receipt_id,
+                cmd.purchase_order_item_id,
+                cmd.product_id,
+                cmd.quantity,
+                cmd.rejected_quantity,
+            )
             .await?;
 
         self.repo.create(&item).await?;

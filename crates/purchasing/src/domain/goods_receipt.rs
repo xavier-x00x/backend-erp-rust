@@ -19,6 +19,8 @@ pub struct GoodsReceipt {
     pub notes: Option<String>,
     pub received_at: Option<Timestamp>,
     pub created_at: Timestamp,
+    pub is_over_received_override: bool,
+    pub override_approved_by: Option<Uuid>,
 }
 
 impl GoodsReceipt {
@@ -47,6 +49,8 @@ impl GoodsReceipt {
             notes,
             received_at: None,
             created_at: Timestamp::now(),
+            is_over_received_override: false,
+            override_approved_by: None,
         })
     }
 

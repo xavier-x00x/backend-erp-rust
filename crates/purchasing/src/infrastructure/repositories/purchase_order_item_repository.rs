@@ -25,7 +25,7 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
         let row = sqlx::query_as::<_, PurchaseOrderItemRow>(
             "SELECT poi.id, poi.purchase_order_id, poi.product_id, poi.quantity, poi.unit_price, \
              poi.discount_percent, poi.tax_rate, poi.total_price, \
-             CAST(COALESCE((SELECT SUM(gri.quantity) FROM goods_receipt_items gri \
+                           CAST(COALESCE((SELECT SUM(gri.quantity - gri.rejected_quantity) FROM goods_receipt_items gri \
               JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
               WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
               AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \
@@ -49,7 +49,7 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
         let rows = sqlx::query_as::<_, PurchaseOrderItemRow>(
             "SELECT poi.id, poi.purchase_order_id, poi.product_id, poi.quantity, poi.unit_price, \
              poi.discount_percent, poi.tax_rate, poi.total_price, \
-             CAST(COALESCE((SELECT SUM(gri.quantity) FROM goods_receipt_items gri \
+                           CAST(COALESCE((SELECT SUM(gri.quantity - gri.rejected_quantity) FROM goods_receipt_items gri \
               JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
               WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
               AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \

@@ -51,7 +51,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<GoodsReceipt>, AppError> {
         let row = sqlx::query_as::<_, GoodsReceiptRow>(
             "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             notes, received_at, created_at FROM goods_receipts WHERE id = ?",
+             is_over_received_override, override_approved_by_id, notes, received_at, created_at \
+             FROM goods_receipts WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -70,7 +71,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         let rows = sqlx::query_as::<_, GoodsReceiptRow>(
             "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             notes, received_at, created_at FROM goods_receipts \
+             is_over_received_override, override_approved_by_id, notes, received_at, created_at \
+             FROM goods_receipts \
              WHERE (? IS NULL OR purchase_order_id = ?) \
              ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
@@ -97,7 +99,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         sqlx::query(
             "INSERT INTO goods_receipts (id, purchase_order_id, reference_number, warehouse_id, \
-             received_by, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             received_by, status, is_over_received_override, override_approved_by_id, notes, \
+             created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(receipt.id.to_string())
         .bind(receipt.purchase_order_id.to_string())
@@ -105,6 +108,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         .bind(receipt.warehouse_id.to_string())
         .bind(receipt.received_by.map(|value| value.to_string()))
         .bind(&receipt.status)
+        .bind(receipt.is_over_received_override)
+        .bind(receipt.override_approved_by.map(|value| value.to_string()))
         .bind(&receipt.notes)
         .bind(ts_to_sql(receipt.created_at))
         .execute(&self.pool)
@@ -147,15 +152,18 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         let stock = SqlxStockRepository::new();
         for item in items {
-            AddStockHandler::new(&stock)
-                .handle(
-                    &mut uow,
-                    AddStockCommand {
-                        product_id: item.product_id,
-                        quantity: item.quantity,
-                    },
-                )
-                .await?;
+            let received = item.quantity - item.rejected_quantity;
+            if received > 0 {
+                AddStockHandler::new(&stock)
+                    .handle(
+                        &mut uow,
+                        AddStockCommand {
+                            product_id: item.product_id,
+                            quantity: received,
+                        },
+                    )
+                    .await?;
+            }
         }
 
         let journal = SqlxJournalPostingRepository::new();
@@ -256,7 +264,12 @@ fn journal_command(
     items: &[GoodsReceiptItem],
     received_at: Timestamp,
 ) -> Result<PostJournalEntryCommand, AppError> {
-    let total: BigDecimal = items.iter().map(|item| item.total_price.clone()).sum();
+    let total: BigDecimal = items
+        .iter()
+        .map(|item| {
+            item.unit_price.clone() * BigDecimal::from(item.quantity - item.rejected_quantity)
+        })
+        .sum();
     let description = format!("Penerimaan barang {}", receipt.reference_number);
     let entry_date = received_at
         .in_tz("UTC")

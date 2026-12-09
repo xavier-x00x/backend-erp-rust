@@ -69,6 +69,11 @@ impl TryFrom<GoodsReceiptRow> for GoodsReceipt {
             notes: row.notes,
             received_at: row.received_at.map(sql_to_ts).transpose()?,
             created_at: sql_to_ts(row.created_at)?,
+            is_over_received_override: row.is_over_received_override,
+            override_approved_by: row
+                .override_approved_by_id
+                .map(|value| parse_uuid(&value, "override_approved_by"))
+                .transpose()?,
         })
     }
 }
@@ -79,10 +84,16 @@ impl TryFrom<GoodsReceiptItemRow> for GoodsReceiptItem {
         Ok(Self {
             id: parse_uuid(&row.id, "id baris penerimaan barang")?,
             goods_receipt_id: parse_uuid(&row.goods_receipt_id, "penerimaan barang id")?,
+            purchase_order_item_id: row
+                .purchase_order_item_id
+                .map(|value| parse_uuid(&value, "purchase order item id"))
+                .transpose()?,
             product_id: parse_uuid(&row.product_id, "product id")?,
             quantity: row.quantity,
+            rejected_quantity: row.rejected_quantity,
             unit_price: row.unit_price,
             total_price: row.total_price,
+            reject_reason: row.reject_reason,
         })
     }
 }
