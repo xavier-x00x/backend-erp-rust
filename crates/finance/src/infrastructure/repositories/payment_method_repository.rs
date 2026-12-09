@@ -1,7 +1,10 @@
 use crate::domain::payment_method::PaymentMethod;
 use crate::infrastructure::models::PaymentMethodRow;
 use crate::ports::payment_method_repository::PaymentMethodRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_unique_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -47,7 +50,8 @@ impl PaymentMethodRepository for SqlxPaymentMethodRepository {
         .bind(ts_to_sql(item.created_at))
         .bind(ts_to_sql(item.updated_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| map_unique_violation(err, "kode metode pembayaran sudah dipakai"))?;
         Ok(())
     }
 }

@@ -1,7 +1,10 @@
 use crate::domain::work_center::WorkCenter;
 use crate::infrastructure::models::WorkCenterRow;
 use crate::ports::work_center_repository::WorkCenterRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_unique_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -29,13 +32,15 @@ impl WorkCenterRepository for SqlxWorkCenterRepository {
     async fn create(&self, item: &WorkCenter) -> Result<(), AppError> {
         sqlx::query("INSERT INTO work_centers (id, code, name, description, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(item.id.to_string()).bind(&item.code).bind(&item.name).bind(&item.description).bind(item.is_active)
-            .bind(ts_to_sql(item.created_at)).bind(ts_to_sql(item.updated_at)).execute(&self.pool).await?;
+            .bind(ts_to_sql(item.created_at)).bind(ts_to_sql(item.updated_at)).execute(&self.pool).await
+            .map_err(|err| map_unique_violation(err, "kode work center sudah dipakai"))?;
         Ok(())
     }
     async fn update(&self, item: &WorkCenter) -> Result<(), AppError> {
         let result = sqlx::query("UPDATE work_centers SET code = ?, name = ?, description = ?, is_active = ?, updated_at = ? WHERE id = ?")
             .bind(&item.code).bind(&item.name).bind(&item.description).bind(item.is_active).bind(ts_to_sql(item.updated_at)).bind(item.id.to_string())
-            .execute(&self.pool).await?;
+            .execute(&self.pool).await
+            .map_err(|err| map_unique_violation(err, "kode work center sudah dipakai"))?;
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("work center tidak ditemukan"));
         }

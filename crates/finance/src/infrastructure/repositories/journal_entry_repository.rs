@@ -2,7 +2,7 @@ use crate::domain::journal_entry::JournalEntry;
 use crate::infrastructure::models::JournalEntryRow;
 use crate::ports::journal_entry_repository::JournalEntryRepository;
 use shared::{
-    error::{AppError, map_foreign_key_violation},
+    error::{AppError, map_write_violation},
     time_conv::{date_to_sql, ts_to_sql},
 };
 use sqlx::MySqlPool;
@@ -54,7 +54,13 @@ impl JournalEntryRepository for SqlxJournalEntryRepository {
         .bind(ts_to_sql(item.updated_at))
         .execute(&self.pool)
         .await
-        .map_err(|err| map_foreign_key_violation(err, "pengguna tidak ditemukan"))?;
+        .map_err(|err| {
+            map_write_violation(
+                err,
+                "nomor referensi jurnal sudah dipakai",
+                "pengguna tidak ditemukan",
+            )
+        })?;
         Ok(())
     }
 }

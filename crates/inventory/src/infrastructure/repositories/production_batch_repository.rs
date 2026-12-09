@@ -2,7 +2,7 @@ use crate::domain::production_batch::ProductionBatch;
 use crate::infrastructure::models::ProductionBatchRow;
 use crate::ports::production_batch_repository::ProductionBatchRepository;
 use shared::{
-    error::{AppError, map_foreign_key_violation},
+    error::{AppError, map_write_violation},
     time_conv::ts_to_sql,
 };
 use sqlx::MySqlPool;
@@ -55,7 +55,11 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         .execute(&self.pool)
         .await
         .map_err(|err| {
-            map_foreign_key_violation(err, "produk atau work center tidak ditemukan")
+            map_write_violation(
+                err,
+                "nomor batch sudah dipakai",
+                "produk atau work center tidak ditemukan",
+            )
         })?;
         Ok(())
     }

@@ -108,6 +108,38 @@ pub fn map_foreign_key_violation(err: sqlx::Error, message: &str) -> AppError {
     }
 }
 
+/// Petakan pelanggaran unique key menjadi error konflik (409).
+///
+/// Dipakai repository pada operasi create dan update agar kode duplikat
+/// memberi pesan jelas, bukan error internal 500.
+pub fn map_unique_violation(err: sqlx::Error, message: &str) -> AppError {
+    if err
+        .as_database_error()
+        .is_some_and(|error| error.is_unique_violation())
+    {
+        AppError::conflict(message)
+    } else {
+        err.into()
+    }
+}
+
+/// Petakan pelanggaran unique key menjadi 409 dan pelanggaran foreign key
+/// menjadi 422. Error lain diteruskan sebagai error internal.
+pub fn map_write_violation(
+    err: sqlx::Error,
+    conflict_message: &str,
+    foreign_key_message: &str,
+) -> AppError {
+    if err
+        .as_database_error()
+        .is_some_and(|error| error.is_unique_violation())
+    {
+        AppError::conflict(conflict_message)
+    } else {
+        map_foreign_key_violation(err, foreign_key_message)
+    }
+}
+
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
         match err {

@@ -1,7 +1,10 @@
 use crate::domain::store::Store;
 use crate::infrastructure::models::StoreRow;
 use crate::ports::store_repository::StoreRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_unique_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -40,13 +43,15 @@ impl StoreRepository for SqlxStoreRepository {
     async fn create(&self, store: &Store) -> Result<(), AppError> {
         sqlx::query("INSERT INTO stores (id, code, name, address, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(store.id.to_string()).bind(&store.code).bind(&store.name).bind(&store.address).bind(store.is_active)
-            .bind(ts_to_sql(store.created_at)).bind(ts_to_sql(store.updated_at)).execute(&self.pool).await?;
+            .bind(ts_to_sql(store.created_at)).bind(ts_to_sql(store.updated_at)).execute(&self.pool).await
+            .map_err(|err| map_unique_violation(err, "kode toko sudah dipakai"))?;
         Ok(())
     }
     async fn update(&self, store: &Store) -> Result<(), AppError> {
         let result = sqlx::query("UPDATE stores SET code = ?, name = ?, address = ?, is_active = ?, updated_at = ? WHERE id = ?")
             .bind(&store.code).bind(&store.name).bind(&store.address).bind(store.is_active).bind(ts_to_sql(store.updated_at)).bind(store.id.to_string())
-            .execute(&self.pool).await?;
+            .execute(&self.pool).await
+            .map_err(|err| map_unique_violation(err, "kode toko sudah dipakai"))?;
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("toko tidak ditemukan"));
         }
