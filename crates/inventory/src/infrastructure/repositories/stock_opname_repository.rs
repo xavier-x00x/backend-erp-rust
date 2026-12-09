@@ -1,7 +1,10 @@
 use crate::domain::stock_opname::StockOpname;
 use crate::infrastructure::models::StockOpnameRow;
 use crate::ports::stock_opname_repository::StockOpnameRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -49,7 +52,10 @@ impl StockOpnameRepository for SqlxStockOpnameRepository {
         .bind(&item.notes)
         .bind(ts_to_sql(item.created_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "gudang, produk, atau pengguna tidak ditemukan")
+        })?;
         Ok(())
     }
 }

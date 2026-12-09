@@ -113,4 +113,21 @@ async fn production_batch_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    // produk tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/production-batches")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "product_id": uuid::Uuid::now_v7().to_string(),
+                "batch_number": "BATCH-UNKNOWN",
+                "quantity_planned": 1
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

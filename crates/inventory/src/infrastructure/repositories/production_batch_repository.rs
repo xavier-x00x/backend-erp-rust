@@ -1,7 +1,10 @@
 use crate::domain::production_batch::ProductionBatch;
 use crate::infrastructure::models::ProductionBatchRow;
 use crate::ports::production_batch_repository::ProductionBatchRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -50,7 +53,10 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         .bind(item.work_center_id.map(|v| v.to_string()))
         .bind(ts_to_sql(item.created_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "produk atau work center tidak ditemukan")
+        })?;
         Ok(())
     }
 }

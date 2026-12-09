@@ -2,7 +2,7 @@ use crate::domain::monthly_ap_balance::MonthlyApBalance;
 use crate::infrastructure::models::MonthlyApBalanceRow;
 use crate::ports::monthly_ap_balance_repository::MonthlyApBalanceRepository;
 use shared::{
-    error::AppError,
+    error::{AppError, map_foreign_key_violation},
     time_conv::{date_to_sql, ts_to_sql},
 };
 use sqlx::MySqlPool;
@@ -51,7 +51,8 @@ impl MonthlyApBalanceRepository for SqlxMonthlyApBalanceRepository {
         .bind(ts_to_sql(item.created_at))
         .bind(ts_to_sql(item.updated_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "gudang tidak ditemukan"))?;
         Ok(())
     }
 }

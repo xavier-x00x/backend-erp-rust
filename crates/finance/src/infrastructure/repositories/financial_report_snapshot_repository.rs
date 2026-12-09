@@ -2,7 +2,7 @@ use crate::domain::financial_report_snapshot::FinancialReportSnapshot;
 use crate::infrastructure::models::FinancialReportSnapshotRow;
 use crate::ports::financial_report_snapshot_repository::FinancialReportSnapshotRepository;
 use shared::{
-    error::{AppError, is_foreign_key_violation},
+    error::{AppError, map_foreign_key_violation},
     time_conv::{date_to_sql, ts_to_sql},
 };
 use sqlx::MySqlPool;
@@ -55,13 +55,7 @@ impl FinancialReportSnapshotRepository for SqlxFinancialReportSnapshotRepository
         .bind(item.data.clone())
         .execute(&self.pool)
         .await
-        .map_err(|err| {
-            if is_foreign_key_violation(&err) {
-                AppError::validation("pengguna tidak ditemukan")
-            } else {
-                err.into()
-            }
-        })?;
+        .map_err(|err| map_foreign_key_violation(err, "pengguna tidak ditemukan"))?;
         Ok(())
     }
 }

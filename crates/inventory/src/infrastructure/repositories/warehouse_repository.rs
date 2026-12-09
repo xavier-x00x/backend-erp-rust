@@ -1,7 +1,10 @@
 use crate::domain::warehouse::Warehouse;
 use crate::infrastructure::models::WarehouseRow;
 use crate::ports::warehouse_repository::WarehouseRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -47,7 +50,9 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             .bind(warehouse.id.to_string())
             .bind(warehouse.store_id.map(|id| id.to_string()))
             .bind(&warehouse.code).bind(&warehouse.name).bind(warehouse.is_active)
-            .bind(ts_to_sql(warehouse.created_at)).bind(ts_to_sql(warehouse.updated_at)).execute(&self.pool).await?;
+            .bind(ts_to_sql(warehouse.created_at)).bind(ts_to_sql(warehouse.updated_at))
+            .execute(&self.pool).await
+            .map_err(|err| map_foreign_key_violation(err, "toko tidak ditemukan"))?;
         Ok(())
     }
     async fn update(&self, warehouse: &Warehouse) -> Result<(), AppError> {

@@ -1,7 +1,10 @@
 use crate::domain::stock_adjustment::StockAdjustment;
 use crate::infrastructure::models::StockAdjustmentRow;
 use crate::ports::stock_adjustment_repository::StockAdjustmentRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -31,7 +34,10 @@ impl StockAdjustmentRepository for SqlxStockAdjustmentRepository {
             .bind(item.id.to_string()).bind(item.warehouse_id.to_string()).bind(item.product_id.to_string())
             .bind(item.quantity).bind(&item.reason).bind(&item.reference_number)
             .bind(item.adjusted_by.map(|v| v.to_string())).bind(&item.notes)
-            .bind(ts_to_sql(item.created_at)).execute(&self.pool).await?;
+            .bind(ts_to_sql(item.created_at)).execute(&self.pool).await
+            .map_err(|err| {
+                map_foreign_key_violation(err, "gudang, produk, atau pengguna tidak ditemukan")
+            })?;
         Ok(())
     }
 }

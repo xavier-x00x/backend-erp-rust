@@ -202,4 +202,17 @@ async fn warehouse_create_list_get_update_delete() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
+
+    // toko tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/warehouses")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"store_id": uuid::Uuid::now_v7().to_string(), "code": "W2", "name": "Gudang 2"})
+                .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

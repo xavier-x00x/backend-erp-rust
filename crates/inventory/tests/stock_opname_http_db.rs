@@ -133,4 +133,22 @@ async fn stock_opname_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    // gudang tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-opnames")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "warehouse_id": uuid::Uuid::now_v7().to_string(),
+                "product_id": product_id,
+                "physical_count": 1,
+                "system_count": 0
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -132,4 +132,22 @@ async fn stock_disposal_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    // produk tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-disposals")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "warehouse_id": warehouse_id,
+                "product_id": uuid::Uuid::now_v7().to_string(),
+                "quantity": 1,
+                "reason": "DAMAGED"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

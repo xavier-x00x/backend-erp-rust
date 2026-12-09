@@ -73,4 +73,25 @@ async fn journal_entry_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/finance/journal-entries")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "reference_number": "JE/2026/01/0002",
+                "entry_date": "2026-01-16",
+                "created_by": uuid::Uuid::now_v7().to_string()
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["errors"][0]["code"], "ERR_VALIDATION");
 }

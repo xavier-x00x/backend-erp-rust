@@ -82,4 +82,26 @@ async fn chart_of_account_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/finance/chart-of-accounts")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "code": "1120",
+                "name": "Bank",
+                "account_type": "asset",
+                "parent_id": uuid::Uuid::now_v7().to_string()
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["errors"][0]["code"], "ERR_VALIDATION");
 }

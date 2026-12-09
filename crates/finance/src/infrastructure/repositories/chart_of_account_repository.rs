@@ -1,7 +1,10 @@
 use crate::domain::chart_of_account::ChartOfAccount;
 use crate::infrastructure::models::ChartOfAccountRow;
 use crate::ports::chart_of_account_repository::ChartOfAccountRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -48,7 +51,8 @@ impl ChartOfAccountRepository for SqlxChartOfAccountRepository {
         .bind(ts_to_sql(item.created_at))
         .bind(ts_to_sql(item.updated_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "akun induk tidak ditemukan"))?;
         Ok(())
     }
 }

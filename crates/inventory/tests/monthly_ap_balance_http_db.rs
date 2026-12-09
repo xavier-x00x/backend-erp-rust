@@ -112,4 +112,22 @@ async fn monthly_ap_balance_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    // gudang tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/monthly-ap-balances")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "warehouse_id": uuid::Uuid::now_v7().to_string(),
+                "month": "2025-02-01",
+                "total_amount": "10.00",
+                "paid_amount": "0.00"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

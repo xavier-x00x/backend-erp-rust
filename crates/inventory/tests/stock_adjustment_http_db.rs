@@ -122,4 +122,22 @@ async fn stock_adjustment_crud() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["data"]["id"].as_str().is_some());
+
+    // gudang tidak ada harus 422, bukan 500
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-adjustments")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "warehouse_id": uuid::Uuid::now_v7().to_string(),
+                "product_id": product_id,
+                "quantity": 1,
+                "reason": "FOUND_ITEM"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
