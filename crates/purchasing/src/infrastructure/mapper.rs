@@ -1,9 +1,11 @@
 use crate::domain::{
+    goods_receipt::GoodsReceipt, goods_receipt_item::GoodsReceiptItem,
     product_supplier::ProductSupplier, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
 };
 use crate::infrastructure::models::{
-    ProductSupplierRow, PurchaseOrderItemRow, PurchaseOrderRow, SupplierRow,
+    GoodsReceiptItemRow, GoodsReceiptRow, ProductSupplierRow, PurchaseOrderItemRow,
+    PurchaseOrderRow, SupplierRow,
 };
 use shared::{
     error::AppError,
@@ -46,6 +48,39 @@ impl TryFrom<ProductSupplierRow> for ProductSupplier {
             is_active: row.is_active,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<GoodsReceiptRow> for GoodsReceipt {
+    type Error = AppError;
+    fn try_from(row: GoodsReceiptRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: parse_uuid(&row.id, "id penerimaan barang")?,
+            purchase_order_id: parse_uuid(&row.purchase_order_id, "purchase order id")?,
+            reference_number: row.reference_number,
+            warehouse_id: parse_uuid(&row.warehouse_id, "warehouse id")?,
+            received_by: row
+                .received_by
+                .map(|value| parse_uuid(&value, "received_by"))
+                .transpose()?,
+            status: row.status,
+            notes: row.notes,
+            created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<GoodsReceiptItemRow> for GoodsReceiptItem {
+    type Error = AppError;
+    fn try_from(row: GoodsReceiptItemRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: parse_uuid(&row.id, "id baris penerimaan barang")?,
+            goods_receipt_id: parse_uuid(&row.goods_receipt_id, "penerimaan barang id")?,
+            product_id: parse_uuid(&row.product_id, "product id")?,
+            quantity: row.quantity,
+            unit_price: row.unit_price,
+            total_price: row.total_price,
         })
     }
 }

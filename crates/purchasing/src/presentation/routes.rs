@@ -11,6 +11,10 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            create_goods_receipt::{CreateGoodsReceiptCommand, CreateGoodsReceiptHandler},
+            create_goods_receipt_item::{
+                CreateGoodsReceiptItemCommand, CreateGoodsReceiptItemHandler,
+            },
             create_product_supplier::{CreateProductSupplierCommand, CreateProductSupplierHandler},
             create_purchase_order::{CreatePurchaseOrderCommand, CreatePurchaseOrderHandler},
             create_purchase_order_item::{
@@ -19,10 +23,19 @@ use crate::{
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
         },
         queries::{
+            get_goods_receipt::{GetGoodsReceiptHandler, GetGoodsReceiptQuery},
+            get_goods_receipt_item::{GetGoodsReceiptItemHandler, GetGoodsReceiptItemQuery},
             get_product_supplier::{GetProductSupplierHandler, GetProductSupplierQuery},
             get_purchase_order::{GetPurchaseOrderHandler, GetPurchaseOrderQuery},
             get_purchase_order_item::{GetPurchaseOrderItemHandler, GetPurchaseOrderItemQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
+            list_goods_receipt_items::{
+                DEFAULT_LIMIT as GRI_DEFAULT_LIMIT, ListGoodsReceiptItemsHandler,
+                ListGoodsReceiptItemsQuery,
+            },
+            list_goods_receipts::{
+                DEFAULT_LIMIT as GR_DEFAULT_LIMIT, ListGoodsReceiptsHandler, ListGoodsReceiptsQuery,
+            },
             list_product_suppliers::{
                 DEFAULT_LIMIT as PS_DEFAULT_LIMIT, ListProductSuppliersHandler,
                 ListProductSuppliersQuery,
@@ -39,15 +52,18 @@ use crate::{
         },
     },
     infrastructure::repositories::{
+        goods_receipt_item_repository::SqlxGoodsReceiptItemRepository,
+        goods_receipt_repository::SqlxGoodsReceiptRepository,
         product_supplier_repository::SqlxProductSupplierRepository,
         purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
         purchase_order_repository::SqlxPurchaseOrderRepository,
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
-        CreateProductSupplierRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
-        CreateSupplierRequest, ProductSupplierResponse, PurchaseOrderItemResponse,
-        PurchaseOrderResponse, SupplierResponse,
+        CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest, CreateProductSupplierRequest,
+        CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest, CreateSupplierRequest,
+        GoodsReceiptItemResponse, GoodsReceiptResponse, ProductSupplierResponse,
+        PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierResponse,
     },
 };
 
@@ -82,6 +98,22 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/purchase-order-items/{id}",
             get(get_purchase_order_item),
+        )
+        .route(
+            "/api/v1/purchasing/goods-receipts",
+            get(list_goods_receipts).post(create_goods_receipt),
+        )
+        .route(
+            "/api/v1/purchasing/goods-receipts/{id}",
+            get(get_goods_receipt),
+        )
+        .route(
+            "/api/v1/purchasing/goods-receipt-items",
+            get(list_goods_receipt_items).post(create_goods_receipt_item),
+        )
+        .route(
+            "/api/v1/purchasing/goods-receipt-items/{id}",
+            get(get_goods_receipt_item),
         )
 }
 
@@ -329,6 +361,123 @@ async fn get_purchase_order_item(
     ))))
 }
 
+/// `POST /api/v1/purchasing/goods-receipts` → `201` berisi penerimaan baru.
+async fn create_goods_receipt(
+    State(state): State<AppState>,
+    Json(req): Json<CreateGoodsReceiptRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<GoodsReceiptResponse>>), AppError> {
+    let repo = SqlxGoodsReceiptRepository::new(state.pool.clone());
+
+    let receipt = CreateGoodsReceiptHandler::new(&repo)
+        .handle(CreateGoodsReceiptCommand {
+            purchase_order_id: req.purchase_order_id,
+            reference_number: req.reference_number,
+            warehouse_id: req.warehouse_id,
+            received_by: req.received_by,
+            notes: req.notes,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/goods-receipts` dengan filter PO + paginasi.
+async fn list_goods_receipts(
+    State(state): State<AppState>,
+    Query(params): Query<ListGoodsReceiptsParams>,
+) -> Result<Json<ApiResponse<Vec<GoodsReceiptResponse>>>, AppError> {
+    let repo = SqlxGoodsReceiptRepository::new(state.pool.clone());
+
+    let receipts = ListGoodsReceiptsHandler::new(&repo)
+        .handle(ListGoodsReceiptsQuery {
+            purchase_order_id: params.purchase_order_id,
+            limit: params.limit.unwrap_or(GR_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<GoodsReceiptResponse> = receipts.iter().map(GoodsReceiptResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/goods-receipts/{id}` → `404` bila tidak ada.
+async fn get_goods_receipt(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<GoodsReceiptResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id penerimaan barang tidak valid"))?;
+    let repo = SqlxGoodsReceiptRepository::new(state.pool.clone());
+
+    let receipt = GetGoodsReceiptHandler::new(&repo)
+        .handle(GetGoodsReceiptQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))
+}
+
+/// `POST /api/v1/purchasing/goods-receipt-items` → `201` berisi baris baru.
+async fn create_goods_receipt_item(
+    State(state): State<AppState>,
+    Json(req): Json<CreateGoodsReceiptItemRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<GoodsReceiptItemResponse>>), AppError> {
+    let repo = SqlxGoodsReceiptItemRepository::new(state.pool.clone());
+
+    let item = CreateGoodsReceiptItemHandler::new(&repo)
+        .handle(CreateGoodsReceiptItemCommand {
+            goods_receipt_id: req.goods_receipt_id,
+            product_id: req.product_id,
+            quantity: req.quantity,
+            unit_price: req.unit_price,
+            total_price: req.total_price,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(GoodsReceiptItemResponse::from(&item))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/goods-receipt-items` dengan filter penerimaan.
+async fn list_goods_receipt_items(
+    State(state): State<AppState>,
+    Query(params): Query<ListGoodsReceiptItemsParams>,
+) -> Result<Json<ApiResponse<Vec<GoodsReceiptItemResponse>>>, AppError> {
+    let repo = SqlxGoodsReceiptItemRepository::new(state.pool.clone());
+
+    let items = ListGoodsReceiptItemsHandler::new(&repo)
+        .handle(ListGoodsReceiptItemsQuery {
+            goods_receipt_id: params.goods_receipt_id,
+            limit: params.limit.unwrap_or(GRI_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<GoodsReceiptItemResponse> =
+        items.iter().map(GoodsReceiptItemResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/goods-receipt-items/{id}` → `404` bila tidak ada.
+async fn get_goods_receipt_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<GoodsReceiptItemResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id baris penerimaan barang tidak valid"))?;
+    let repo = SqlxGoodsReceiptItemRepository::new(state.pool.clone());
+
+    let item = GetGoodsReceiptItemHandler::new(&repo)
+        .handle(GetGoodsReceiptItemQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(GoodsReceiptItemResponse::from(&item))))
+}
+
 #[derive(Deserialize)]
 struct ListPurchaseOrdersParams {
     limit: Option<u32>,
@@ -338,6 +487,20 @@ struct ListPurchaseOrdersParams {
 #[derive(Deserialize)]
 struct ListPurchaseOrderItemsParams {
     purchase_order_id: Option<Uuid>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ListGoodsReceiptsParams {
+    purchase_order_id: Option<Uuid>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ListGoodsReceiptItemsParams {
+    goods_receipt_id: Option<Uuid>,
     limit: Option<u32>,
     offset: Option<u32>,
 }

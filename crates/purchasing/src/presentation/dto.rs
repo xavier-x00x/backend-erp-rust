@@ -1,4 +1,5 @@
 use crate::domain::{
+    goods_receipt::GoodsReceipt, goods_receipt_item::GoodsReceiptItem,
     product_supplier::ProductSupplier, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
 };
@@ -138,6 +139,72 @@ impl From<&PurchaseOrderItem> for PurchaseOrderItemResponse {
             unit_price: item.unit_price.clone(),
             discount_percent: item.discount_percent.clone(),
             tax_rate: item.tax_rate.clone(),
+            total_price: item.total_price.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreateGoodsReceiptRequest {
+    pub purchase_order_id: Uuid,
+    pub reference_number: String,
+    pub warehouse_id: Uuid,
+    pub received_by: Option<Uuid>,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct GoodsReceiptResponse {
+    pub id: Uuid,
+    pub purchase_order_id: Uuid,
+    pub reference_number: String,
+    pub warehouse_id: Uuid,
+    pub received_by: Option<Uuid>,
+    pub status: String,
+    pub notes: Option<String>,
+}
+
+impl From<&GoodsReceipt> for GoodsReceiptResponse {
+    fn from(receipt: &GoodsReceipt) -> Self {
+        Self {
+            id: receipt.id,
+            purchase_order_id: receipt.purchase_order_id,
+            reference_number: receipt.reference_number.clone(),
+            warehouse_id: receipt.warehouse_id,
+            received_by: receipt.received_by,
+            status: receipt.status.clone(),
+            notes: receipt.notes.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreateGoodsReceiptItemRequest {
+    pub goods_receipt_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(serde::Serialize)]
+pub struct GoodsReceiptItemResponse {
+    pub id: Uuid,
+    pub goods_receipt_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+impl From<&GoodsReceiptItem> for GoodsReceiptItemResponse {
+    fn from(item: &GoodsReceiptItem) -> Self {
+        Self {
+            id: item.id,
+            goods_receipt_id: item.goods_receipt_id,
+            product_id: item.product_id,
+            quantity: item.quantity,
+            unit_price: item.unit_price.clone(),
             total_price: item.total_price.clone(),
         }
     }

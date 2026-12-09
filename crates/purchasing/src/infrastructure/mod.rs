@@ -2,6 +2,8 @@ pub mod mapper;
 pub mod models;
 pub mod repositories;
 
+pub use repositories::goods_receipt_item_repository::SqlxGoodsReceiptItemRepository;
+pub use repositories::goods_receipt_repository::SqlxGoodsReceiptRepository;
 pub use repositories::product_supplier_repository::SqlxProductSupplierRepository;
 pub use repositories::purchase_order_item_repository::SqlxPurchaseOrderItemRepository;
 pub use repositories::purchase_order_repository::SqlxPurchaseOrderRepository;
