@@ -1,0 +1,454 @@
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    routing::get,
+};
+use serde::Deserialize;
+use shared::{error::AppError, response::ApiResponse, state::AppState};
+use uuid::Uuid;
+
+use crate::{
+    cqrs::{
+        commands::{
+            create_account_mapping::{CreateAccountMappingCommand, CreateAccountMappingHandler},
+            create_chart_of_account::{CreateChartOfAccountCommand, CreateChartOfAccountHandler},
+            create_financial_report_snapshot::{
+                CreateFinancialReportSnapshotCommand, CreateFinancialReportSnapshotHandler,
+            },
+            create_journal_entry::{CreateJournalEntryCommand, CreateJournalEntryHandler},
+            create_journal_entry_line::{
+                CreateJournalEntryLineCommand, CreateJournalEntryLineHandler,
+            },
+            create_payment_method::{CreatePaymentMethodCommand, CreatePaymentMethodHandler},
+        },
+        queries::{
+            get_account_mapping::{GetAccountMappingHandler, GetAccountMappingQuery},
+            get_chart_of_account::{GetChartOfAccountHandler, GetChartOfAccountQuery},
+            get_financial_report_snapshot::{
+                GetFinancialReportSnapshotHandler, GetFinancialReportSnapshotQuery,
+            },
+            get_journal_entry::{GetJournalEntryHandler, GetJournalEntryQuery},
+            get_journal_entry_line::{GetJournalEntryLineHandler, GetJournalEntryLineQuery},
+            get_payment_method::{GetPaymentMethodHandler, GetPaymentMethodQuery},
+            list_account_mappings::{
+                DEFAULT_LIMIT as AM_DEFAULT_LIMIT, ListAccountMappingsHandler,
+                ListAccountMappingsQuery,
+            },
+            list_chart_of_accounts::{
+                DEFAULT_LIMIT as COA_DEFAULT_LIMIT, ListChartOfAccountsHandler,
+                ListChartOfAccountsQuery,
+            },
+            list_financial_report_snapshots::{
+                DEFAULT_LIMIT as FRS_DEFAULT_LIMIT, ListFinancialReportSnapshotsHandler,
+                ListFinancialReportSnapshotsQuery,
+            },
+            list_journal_entries::{
+                DEFAULT_LIMIT as JE_DEFAULT_LIMIT, ListJournalEntriesHandler,
+                ListJournalEntriesQuery,
+            },
+            list_journal_entry_lines::{
+                DEFAULT_LIMIT as JEL_DEFAULT_LIMIT, ListJournalEntryLinesHandler,
+                ListJournalEntryLinesQuery,
+            },
+            list_payment_methods::{
+                DEFAULT_LIMIT as PM_DEFAULT_LIMIT, ListPaymentMethodsHandler,
+                ListPaymentMethodsQuery,
+            },
+        },
+    },
+    infrastructure::repositories::{
+        SqlxAccountMappingRepository, SqlxChartOfAccountRepository,
+        SqlxFinancialReportSnapshotRepository, SqlxJournalEntryLineRepository,
+        SqlxJournalEntryRepository, SqlxPaymentMethodRepository,
+    },
+    presentation::dto::{
+        AccountMappingResponse, ChartOfAccountResponse, CreateAccountMappingRequest,
+        CreateChartOfAccountRequest, CreateFinancialReportSnapshotRequest,
+        CreateJournalEntryLineRequest, CreateJournalEntryRequest, CreatePaymentMethodRequest,
+        FinancialReportSnapshotResponse, JournalEntryLineResponse, JournalEntryResponse,
+        PaymentMethodResponse,
+    },
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/finance/chart-of-accounts",
+            get(list_chart_of_accounts).post(create_chart_of_account),
+        )
+        .route(
+            "/api/v1/finance/chart-of-accounts/{id}",
+            get(get_chart_of_account),
+        )
+        .route(
+            "/api/v1/finance/payment-methods",
+            get(list_payment_methods).post(create_payment_method),
+        )
+        .route(
+            "/api/v1/finance/payment-methods/{id}",
+            get(get_payment_method),
+        )
+        .route(
+            "/api/v1/finance/account-mappings",
+            get(list_account_mappings).post(create_account_mapping),
+        )
+        .route(
+            "/api/v1/finance/account-mappings/{id}",
+            get(get_account_mapping),
+        )
+        .route(
+            "/api/v1/finance/journal-entries",
+            get(list_journal_entries).post(create_journal_entry),
+        )
+        .route(
+            "/api/v1/finance/journal-entries/{id}",
+            get(get_journal_entry),
+        )
+        .route(
+            "/api/v1/finance/journal-entry-lines",
+            get(list_journal_entry_lines).post(create_journal_entry_line),
+        )
+        .route(
+            "/api/v1/finance/journal-entry-lines/{id}",
+            get(get_journal_entry_line),
+        )
+        .route(
+            "/api/v1/finance/financial-report-snapshots",
+            get(list_financial_report_snapshots).post(create_financial_report_snapshot),
+        )
+        .route(
+            "/api/v1/finance/financial-report-snapshots/{id}",
+            get(get_financial_report_snapshot),
+        )
+}
+
+async fn create_chart_of_account(
+    State(state): State<AppState>,
+    Json(req): Json<CreateChartOfAccountRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ChartOfAccountResponse>>), AppError> {
+    let repo = SqlxChartOfAccountRepository::new(state.pool.clone());
+    let item = CreateChartOfAccountHandler::new(&repo)
+        .handle(CreateChartOfAccountCommand {
+            code: req.code,
+            name: req.name,
+            account_type: req.account_type,
+            parent_id: req.parent_id,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ChartOfAccountResponse::from(&item))),
+    ))
+}
+
+async fn get_chart_of_account(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ChartOfAccountResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id chart of account tidak valid"))?;
+    let repo = SqlxChartOfAccountRepository::new(state.pool.clone());
+    let item = GetChartOfAccountHandler::new(&repo)
+        .handle(GetChartOfAccountQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(ChartOfAccountResponse::from(&item))))
+}
+
+async fn list_chart_of_accounts(
+    State(state): State<AppState>,
+    Query(params): Query<ListChartOfAccountsParams>,
+) -> Result<Json<ApiResponse<Vec<ChartOfAccountResponse>>>, AppError> {
+    let repo = SqlxChartOfAccountRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(COA_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListChartOfAccountsHandler::new(&repo)
+        .handle(ListChartOfAccountsQuery { limit, offset })
+        .await?;
+    let data: Vec<ChartOfAccountResponse> =
+        items.iter().map(ChartOfAccountResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListChartOfAccountsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_payment_method(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePaymentMethodRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PaymentMethodResponse>>), AppError> {
+    let repo = SqlxPaymentMethodRepository::new(state.pool.clone());
+    let item = CreatePaymentMethodHandler::new(&repo)
+        .handle(CreatePaymentMethodCommand {
+            code: req.code,
+            name: req.name,
+            description: req.description,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PaymentMethodResponse::from(&item))),
+    ))
+}
+
+async fn get_payment_method(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PaymentMethodResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id payment method tidak valid"))?;
+    let repo = SqlxPaymentMethodRepository::new(state.pool.clone());
+    let item = GetPaymentMethodHandler::new(&repo)
+        .handle(GetPaymentMethodQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(PaymentMethodResponse::from(&item))))
+}
+
+async fn list_payment_methods(
+    State(state): State<AppState>,
+    Query(params): Query<ListPaymentMethodsParams>,
+) -> Result<Json<ApiResponse<Vec<PaymentMethodResponse>>>, AppError> {
+    let repo = SqlxPaymentMethodRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(PM_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListPaymentMethodsHandler::new(&repo)
+        .handle(ListPaymentMethodsQuery { limit, offset })
+        .await?;
+    let data: Vec<PaymentMethodResponse> = items.iter().map(PaymentMethodResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListPaymentMethodsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_account_mapping(
+    State(state): State<AppState>,
+    Json(req): Json<CreateAccountMappingRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<AccountMappingResponse>>), AppError> {
+    let repo = SqlxAccountMappingRepository::new(state.pool.clone());
+    let item = CreateAccountMappingHandler::new(&repo)
+        .handle(CreateAccountMappingCommand {
+            from_account_id: req.from_account_id,
+            to_account_id: req.to_account_id,
+            description: req.description,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(AccountMappingResponse::from(&item))),
+    ))
+}
+
+async fn get_account_mapping(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<AccountMappingResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id account mapping tidak valid"))?;
+    let repo = SqlxAccountMappingRepository::new(state.pool.clone());
+    let item = GetAccountMappingHandler::new(&repo)
+        .handle(GetAccountMappingQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(AccountMappingResponse::from(&item))))
+}
+
+async fn list_account_mappings(
+    State(state): State<AppState>,
+    Query(params): Query<ListAccountMappingsParams>,
+) -> Result<Json<ApiResponse<Vec<AccountMappingResponse>>>, AppError> {
+    let repo = SqlxAccountMappingRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(AM_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListAccountMappingsHandler::new(&repo)
+        .handle(ListAccountMappingsQuery { limit, offset })
+        .await?;
+    let data: Vec<AccountMappingResponse> =
+        items.iter().map(AccountMappingResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListAccountMappingsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_journal_entry(
+    State(state): State<AppState>,
+    Json(req): Json<CreateJournalEntryRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<JournalEntryResponse>>), AppError> {
+    let repo = SqlxJournalEntryRepository::new(state.pool.clone());
+    let item = CreateJournalEntryHandler::new(&repo)
+        .handle(CreateJournalEntryCommand {
+            reference_number: req.reference_number,
+            description: req.description,
+            entry_date: req.entry_date,
+            notes: req.notes,
+            created_by: req.created_by,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(JournalEntryResponse::from(&item))),
+    ))
+}
+
+async fn get_journal_entry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<JournalEntryResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id journal entry tidak valid"))?;
+    let repo = SqlxJournalEntryRepository::new(state.pool.clone());
+    let item = GetJournalEntryHandler::new(&repo)
+        .handle(GetJournalEntryQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(JournalEntryResponse::from(&item))))
+}
+
+async fn list_journal_entries(
+    State(state): State<AppState>,
+    Query(params): Query<ListJournalEntriesParams>,
+) -> Result<Json<ApiResponse<Vec<JournalEntryResponse>>>, AppError> {
+    let repo = SqlxJournalEntryRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(JE_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListJournalEntriesHandler::new(&repo)
+        .handle(ListJournalEntriesQuery { limit, offset })
+        .await?;
+    let data: Vec<JournalEntryResponse> = items.iter().map(JournalEntryResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListJournalEntriesParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_journal_entry_line(
+    State(state): State<AppState>,
+    Json(req): Json<CreateJournalEntryLineRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<JournalEntryLineResponse>>), AppError> {
+    let repo = SqlxJournalEntryLineRepository::new(state.pool.clone());
+    let item = CreateJournalEntryLineHandler::new(&repo)
+        .handle(CreateJournalEntryLineCommand {
+            journal_entry_id: req.journal_entry_id,
+            account_id: req.account_id,
+            debit: req.debit,
+            credit: req.credit,
+            description: req.description,
+            line_order: req.line_order.unwrap_or(0),
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(JournalEntryLineResponse::from(&item))),
+    ))
+}
+
+async fn get_journal_entry_line(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<JournalEntryLineResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id baris jurnal tidak valid"))?;
+    let repo = SqlxJournalEntryLineRepository::new(state.pool.clone());
+    let item = GetJournalEntryLineHandler::new(&repo)
+        .handle(GetJournalEntryLineQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(JournalEntryLineResponse::from(&item))))
+}
+
+async fn list_journal_entry_lines(
+    State(state): State<AppState>,
+    Query(params): Query<ListJournalEntryLinesParams>,
+) -> Result<Json<ApiResponse<Vec<JournalEntryLineResponse>>>, AppError> {
+    let repo = SqlxJournalEntryLineRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(JEL_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListJournalEntryLinesHandler::new(&repo)
+        .handle(ListJournalEntryLinesQuery { limit, offset })
+        .await?;
+    let data: Vec<JournalEntryLineResponse> =
+        items.iter().map(JournalEntryLineResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListJournalEntryLinesParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_financial_report_snapshot(
+    State(state): State<AppState>,
+    Json(req): Json<CreateFinancialReportSnapshotRequest>,
+) -> Result<
+    (
+        StatusCode,
+        Json<ApiResponse<FinancialReportSnapshotResponse>>,
+    ),
+    AppError,
+> {
+    let repo = SqlxFinancialReportSnapshotRepository::new(state.pool.clone());
+    let item = CreateFinancialReportSnapshotHandler::new(&repo)
+        .handle(CreateFinancialReportSnapshotCommand {
+            report_type: req.report_type,
+            period_start: req.period_start,
+            period_end: req.period_end,
+            generated_by: req.generated_by,
+            data: req.data,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(FinancialReportSnapshotResponse::from(
+            &item,
+        ))),
+    ))
+}
+
+async fn get_financial_report_snapshot(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<FinancialReportSnapshotResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id snapshot laporan tidak valid"))?;
+    let repo = SqlxFinancialReportSnapshotRepository::new(state.pool.clone());
+    let item = GetFinancialReportSnapshotHandler::new(&repo)
+        .handle(GetFinancialReportSnapshotQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(
+        FinancialReportSnapshotResponse::from(&item),
+    )))
+}
+
+async fn list_financial_report_snapshots(
+    State(state): State<AppState>,
+    Query(params): Query<ListFinancialReportSnapshotsParams>,
+) -> Result<Json<ApiResponse<Vec<FinancialReportSnapshotResponse>>>, AppError> {
+    let repo = SqlxFinancialReportSnapshotRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(FRS_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListFinancialReportSnapshotsHandler::new(&repo)
+        .handle(ListFinancialReportSnapshotsQuery { limit, offset })
+        .await?;
+    let data: Vec<FinancialReportSnapshotResponse> = items
+        .iter()
+        .map(FinancialReportSnapshotResponse::from)
+        .collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct ListFinancialReportSnapshotsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}

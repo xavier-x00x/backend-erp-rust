@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 shared = { path = "../../crates/shared" }
 catalog = { path = "../../crates/catalog" }
+finance = { path = "../../crates/finance" }
 identity = { path = "../../crates/identity" }
 inventory = { path = "../../crates/inventory" }
 axum.workspace = true

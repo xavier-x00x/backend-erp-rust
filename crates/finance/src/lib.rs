@@ -1,4 +1,7 @@
-//! Modul Finance: chart of accounts, jurnal, pajak, laporan.
-//!
-//! Batas modul dijaga sesuai `rules.md`: modul lain tidak boleh mengakses
-//! tabel finance secara langsung.
+pub mod cqrs;
+pub mod domain;
+pub mod infrastructure;
+pub mod ports;
+pub mod presentation;
+
+pub use presentation::router;

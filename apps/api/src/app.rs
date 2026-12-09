@@ -21,6 +21,7 @@ pub fn router(state: AppState) -> Router {
     let private = Router::new()
         .merge(identity::router(&state))
         .merge(catalog::presentation::router())
+        .merge(finance::router())
         .merge(inventory::router())
         .route_layer(axum_middleware::from_fn_with_state(
             middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),

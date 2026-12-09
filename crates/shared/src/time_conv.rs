@@ -27,6 +27,25 @@ pub fn ts_to_sql(ts: Timestamp) -> PrimitiveDateTime {
     PrimitiveDateTime::new(odt.date(), odt.time())
 }
 
+/// `DATE` dari MySQL menjadi [`jiff::civil::Date`] (tanggal tanpa zona waktu).
+pub fn sql_to_date(d: time::Date) -> Result<jiff::civil::Date, AppError> {
+    jiff::civil::Date::new(d.year() as i16, d.month() as i8, d.day() as i8)
+        .map_err(|err| AppError::Internal(anyhow::Error::new(err)))
+}
+
+/// [`jiff::civil::Date`] menjadi `DATE` MySQL.
+///
+/// Nilai [`jiff::civil::Date`] selalu tanggal yang valid, sehingga `expect`
+/// di sini tidak dapat gagal.
+pub fn date_to_sql(d: jiff::civil::Date) -> time::Date {
+    time::Date::from_calendar_date(
+        d.year() as i32,
+        time::Month::try_from(d.month() as u8).expect("bulan domain selalu valid"),
+        d.day() as u8,
+    )
+    .expect("tanggal domain selalu valid")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,5 +57,14 @@ mod tests {
         let kembali = sql_to_ts(ts_to_sql(ts)).expect("konversi balik harus berhasil");
 
         assert_eq!(kembali, ts);
+    }
+
+    #[test]
+    fn konversi_tanggal_bolak_balik_mempertahankan_nilai() {
+        let d = jiff::civil::Date::new(2026, 1, 15).expect("tanggal valid");
+
+        let kembali = sql_to_date(date_to_sql(d)).expect("konversi balik harus berhasil");
+
+        assert_eq!(kembali, d);
     }
 }
