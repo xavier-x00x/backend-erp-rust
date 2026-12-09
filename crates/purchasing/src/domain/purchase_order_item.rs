@@ -12,6 +12,7 @@ pub struct PurchaseOrderItem {
     pub discount_percent: BigDecimal,
     pub tax_rate: BigDecimal,
     pub total_price: BigDecimal,
+    pub received_quantity: i32,
 }
 
 impl PurchaseOrderItem {
@@ -53,6 +54,7 @@ impl PurchaseOrderItem {
             discount_percent,
             tax_rate,
             total_price,
+            received_quantity: 0,
         })
     }
 }

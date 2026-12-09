@@ -23,8 +23,13 @@ impl SqlxPurchaseOrderItemRepository {
 impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PurchaseOrderItem>, AppError> {
         let row = sqlx::query_as::<_, PurchaseOrderItemRow>(
-            "SELECT id, purchase_order_id, product_id, quantity, unit_price, discount_percent, \
-             tax_rate, total_price FROM purchase_order_items WHERE id = ?",
+            "SELECT poi.id, poi.purchase_order_id, poi.product_id, poi.quantity, poi.unit_price, \
+             poi.discount_percent, poi.tax_rate, poi.total_price, \
+             CAST(COALESCE((SELECT SUM(gri.quantity) FROM goods_receipt_items gri \
+              JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
+              WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
+              AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \
+             FROM purchase_order_items poi WHERE poi.id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -42,10 +47,15 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
         let purchase_order_id = purchase_order_id.map(|id| id.to_string());
 
         let rows = sqlx::query_as::<_, PurchaseOrderItemRow>(
-            "SELECT id, purchase_order_id, product_id, quantity, unit_price, discount_percent, \
-             tax_rate, total_price FROM purchase_order_items \
-             WHERE (? IS NULL OR purchase_order_id = ?) \
-             ORDER BY id ASC LIMIT ? OFFSET ?",
+            "SELECT poi.id, poi.purchase_order_id, poi.product_id, poi.quantity, poi.unit_price, \
+             poi.discount_percent, poi.tax_rate, poi.total_price, \
+             CAST(COALESCE((SELECT SUM(gri.quantity) FROM goods_receipt_items gri \
+              JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
+              WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
+              AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \
+             FROM purchase_order_items poi \
+             WHERE (? IS NULL OR poi.purchase_order_id = ?) \
+             ORDER BY poi.id ASC LIMIT ? OFFSET ?",
         )
         .bind(purchase_order_id.as_deref())
         .bind(purchase_order_id.as_deref())

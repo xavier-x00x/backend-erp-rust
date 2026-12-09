@@ -5,6 +5,8 @@ use uuid::Uuid;
 pub const MAX_REFERENCE_LEN: usize = 100;
 pub const STATUS_DRAFT: &str = "draft";
 pub const STATUS_APPROVED: &str = "approved";
+pub const STATUS_PARTIALLY_RECEIVED: &str = "partially_received";
+pub const STATUS_RECEIVED: &str = "received";
 
 /// Pesanan pembelian ke supplier.
 #[derive(Debug, Clone, PartialEq, Eq)]

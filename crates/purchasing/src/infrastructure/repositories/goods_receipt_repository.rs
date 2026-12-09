@@ -90,8 +90,9 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
                 .bind(receipt.purchase_order_id.to_string())
                 .fetch_optional(&self.pool)
                 .await?;
-        if po_status.as_deref() != Some("approved") {
-            return Err(AppError::validation("pesanan pembelian belum disetujui"));
+        match po_status.as_deref() {
+            Some("approved") | Some("partially_received") => {}
+            _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
         }
 
         sqlx::query(
@@ -129,8 +130,9 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
                 .bind(receipt.purchase_order_id.to_string())
                 .fetch_optional(&self.pool)
                 .await?;
-        if po_status.as_deref() != Some("approved") {
-            return Err(AppError::validation("pesanan pembelian belum disetujui"));
+        match po_status.as_deref() {
+            Some("approved") | Some("partially_received") => {}
+            _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
         }
 
         let received_at = receipt
@@ -140,6 +142,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         let mut uow = UnitOfWork::begin(&self.pool).await?;
 
         mark_received(&mut uow, receipt, received_at).await?;
+
+        update_po_status(&mut uow, receipt.purchase_order_id).await?;
 
         let stock = SqlxStockRepository::new();
         for item in items {
@@ -182,6 +186,66 @@ async fn mark_received(
     if result.rows_affected() == 0 {
         return Err(AppError::conflict("penerimaan sudah diposting"));
     }
+
+    Ok(())
+}
+
+/// Perbarui status PO berdasarkan jumlah yang sudah diterima.
+async fn update_po_status(uow: &mut UnitOfWork<'_>, po_id: Uuid) -> Result<(), AppError> {
+    let ordered: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT product_id, CAST(COALESCE(SUM(quantity), 0) AS SIGNED) \
+         FROM purchase_order_items WHERE purchase_order_id = ? GROUP BY product_id",
+    )
+    .bind(po_id.to_string())
+    .fetch_all(uow.conn())
+    .await?;
+
+    let received_rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT gri.product_id, CAST(COALESCE(SUM(gri.quantity), 0) AS SIGNED) \
+         FROM goods_receipt_items gri \
+         JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
+         WHERE gr.purchase_order_id = ? AND gr.status = 'received' \
+         GROUP BY gri.product_id",
+    )
+    .bind(po_id.to_string())
+    .fetch_all(uow.conn())
+    .await?;
+
+    let mut received_map = std::collections::HashMap::new();
+    for (product_id, qty) in received_rows {
+        received_map.insert(product_id, qty);
+    }
+
+    let mut any_received = false;
+    let mut all_received = !ordered.is_empty();
+    for (product_id, qty_ordered) in &ordered {
+        let received = received_map.get(product_id).copied().unwrap_or(0);
+        if received > 0 {
+            any_received = true;
+        }
+        if received < *qty_ordered {
+            all_received = false;
+        }
+    }
+
+    let new_status = if ordered.is_empty() {
+        "approved"
+    } else if all_received {
+        "received"
+    } else if any_received {
+        "partially_received"
+    } else {
+        "approved"
+    };
+
+    sqlx::query(
+        "UPDATE purchase_orders SET status = ? \
+         WHERE id = ? AND status IN ('approved', 'partially_received')",
+    )
+    .bind(new_status)
+    .bind(po_id.to_string())
+    .execute(uow.conn())
+    .await?;
 
     Ok(())
 }

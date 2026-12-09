@@ -99,7 +99,10 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
                 .bind(&po_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        if po_status.as_deref() != Some("approved") {
+        if !matches!(
+            po_status.as_deref(),
+            Some("approved") | Some("partially_received")
+        ) {
             return Err(AppError::validation("pesanan pembelian belum disetujui"));
         }
 

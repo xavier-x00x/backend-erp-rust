@@ -165,6 +165,7 @@ impl TryFrom<PurchaseOrderItemRow> for PurchaseOrderItem {
             discount_percent: row.discount_percent,
             tax_rate: row.tax_rate,
             total_price: row.total_price,
+            received_quantity: row.received_quantity,
         })
     }
 }

@@ -41,6 +41,7 @@ pub struct PurchaseOrderItemRow {
     pub discount_percent: bigdecimal::BigDecimal,
     pub tax_rate: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
+    pub received_quantity: i32,
 }
 
 #[derive(Debug, FromRow)]

@@ -128,6 +128,8 @@ pub struct PurchaseOrderItemResponse {
     pub discount_percent: bigdecimal::BigDecimal,
     pub tax_rate: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
+    pub received_quantity: i32,
+    pub remaining_quantity: i32,
 }
 
 impl From<&PurchaseOrderItem> for PurchaseOrderItemResponse {
@@ -141,6 +143,8 @@ impl From<&PurchaseOrderItem> for PurchaseOrderItemResponse {
             discount_percent: item.discount_percent.clone(),
             tax_rate: item.tax_rate.clone(),
             total_price: item.total_price.clone(),
+            received_quantity: item.received_quantity,
+            remaining_quantity: (item.quantity - item.received_quantity).max(0),
         }
     }
 }
