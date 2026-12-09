@@ -160,6 +160,15 @@ async fn three_way_match_http() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/purchasing/purchase-orders/{po_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
     // penerimaan barang
     let (status, response) = send(
         &app,

@@ -134,6 +134,20 @@ async fn persetujuan_po_http() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
+    // penerimaan sebelum persetujuan harus 422
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/goods-receipts",
+        Some(json!({
+            "purchase_order_id": po_id,
+            "reference_number": "GR-POAP-0",
+            "warehouse_id": warehouse_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
     // setujui PO draft
     let (status, response) = send(
         &app,

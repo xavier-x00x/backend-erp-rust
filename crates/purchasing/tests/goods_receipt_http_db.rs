@@ -132,6 +132,15 @@ async fn goods_receipt_dan_item_http() {
     assert_eq!(status, StatusCode::CREATED);
     let order_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/purchasing/purchase-orders/{order_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
     // create penerimaan: status selalu pending
     let (status, response) = send(
         &app,

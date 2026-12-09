@@ -85,6 +85,15 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     }
 
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError> {
+        let po_status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                .bind(receipt.purchase_order_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+        if po_status.as_deref() != Some("approved") {
+            return Err(AppError::validation("pesanan pembelian belum disetujui"));
+        }
+
         sqlx::query(
             "INSERT INTO goods_receipts (id, purchase_order_id, reference_number, warehouse_id, \
              received_by, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -115,6 +124,15 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError> {
+        let po_status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                .bind(receipt.purchase_order_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+        if po_status.as_deref() != Some("approved") {
+            return Err(AppError::validation("pesanan pembelian belum disetujui"));
+        }
+
         let received_at = receipt
             .received_at
             .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu terima belum diisi")))?;

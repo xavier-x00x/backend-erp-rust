@@ -94,6 +94,15 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
             None => return Ok(()),
         };
 
+        let po_status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                .bind(&po_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        if po_status.as_deref() != Some("approved") {
+            return Err(AppError::validation("pesanan pembelian belum disetujui"));
+        }
+
         let ordered: i64 = sqlx::query_scalar(
             "SELECT CAST(COALESCE(SUM(quantity), 0) AS SIGNED) FROM purchase_order_items \
              WHERE purchase_order_id = ? AND product_id = ?",

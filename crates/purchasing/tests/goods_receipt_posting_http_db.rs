@@ -160,6 +160,15 @@ async fn posting_penerimaan_http() {
     assert_eq!(status, StatusCode::CREATED);
     let order_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/purchasing/purchase-orders/{order_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
     let create_receipt = |reference: &'static str| {
         let app = app.clone();
         let order_id = order_id.clone();
