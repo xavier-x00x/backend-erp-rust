@@ -19,4 +19,7 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
 
     /// Total hutang belum dibayar per bucket umur, per tanggal as_of.
     async fn aging(&self, as_of: Date) -> Result<Vec<(String, bigdecimal::BigDecimal)>, AppError>;
+
+    /// Pastikan tagihan cocok dengan pesanan dan penerimaan sebelum dibayar.
+    async fn ensure_three_way_match(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
 }

@@ -29,6 +29,8 @@ impl<'a> PayPurchaseInvoiceHandler<'a> {
             .await?
             .ok_or_else(|| AppError::not_found("tagihan supplier tidak ditemukan"))?;
 
+        self.repo.ensure_three_way_match(&invoice).await?;
+
         invoice
             .pay(Timestamp::now())
             .map_err(|err| AppError::conflict(err.to_string()))?;

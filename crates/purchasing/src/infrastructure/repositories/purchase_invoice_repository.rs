@@ -170,6 +170,72 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
         Ok(rows)
     }
+
+    async fn ensure_three_way_match(&self, invoice: &PurchaseInvoice) -> Result<(), AppError> {
+        let po_id = match invoice.purchase_order_id {
+            Some(id) => id,
+            None => return Ok(()),
+        };
+
+        let po_rows = sqlx::query_as::<_, (String, i32, bigdecimal::BigDecimal)>(
+            "SELECT product_id, quantity, unit_price FROM purchase_order_items WHERE purchase_order_id = ?",
+        )
+        .bind(po_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        let gr_rows = sqlx::query_as::<_, (String, i32)>(
+            "SELECT gri.product_id, gri.quantity \
+             FROM goods_receipt_items gri \
+             JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
+             WHERE gr.purchase_order_id = ? AND gr.status = 'received'",
+        )
+        .bind(po_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        let pi_rows = sqlx::query_as::<_, (String, i32, bigdecimal::BigDecimal)>(
+            "SELECT product_id, quantity, unit_price FROM purchase_invoice_items WHERE purchase_invoice_id = ?",
+        )
+        .bind(invoice.id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        use std::collections::BTreeMap;
+        let mut ordered: BTreeMap<String, (i32, bigdecimal::BigDecimal)> = BTreeMap::new();
+        for (product_id, quantity, unit_price) in po_rows {
+            let entry = ordered.entry(product_id).or_insert((0, unit_price.clone()));
+            entry.0 += quantity;
+        }
+
+        let mut received: BTreeMap<String, i32> = BTreeMap::new();
+        for (product_id, quantity) in gr_rows {
+            *received.entry(product_id).or_insert(0) += quantity;
+        }
+
+        for (product_id, billed_qty, billed_price) in pi_rows {
+            let (ordered_qty, ordered_price) = ordered
+                .get(&product_id)
+                .ok_or_else(|| AppError::validation("produk tagihan tidak ada di pesanan"))?;
+            if billed_price != *ordered_price {
+                return Err(AppError::validation(
+                    "harga satuan tagihan tidak cocok dengan pesanan",
+                ));
+            }
+            if billed_qty > *ordered_qty {
+                return Err(AppError::validation("jumlah tagihan melebihi pesanan"));
+            }
+            let received_qty = received.get(&product_id).copied().unwrap_or(0);
+            if billed_qty > received_qty {
+                return Err(AppError::validation("jumlah tagihan melebihi penerimaan"));
+            }
+            if received_qty > *ordered_qty {
+                return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
+            }
+        }
+
+        Ok(())
+    }
 }
 
 /// Jurnal kas: debit Utang Usaha, kredit Kas.
