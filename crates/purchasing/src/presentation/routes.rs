@@ -12,25 +12,42 @@ use crate::{
     cqrs::{
         commands::{
             create_product_supplier::{CreateProductSupplierCommand, CreateProductSupplierHandler},
+            create_purchase_order::{CreatePurchaseOrderCommand, CreatePurchaseOrderHandler},
+            create_purchase_order_item::{
+                CreatePurchaseOrderItemCommand, CreatePurchaseOrderItemHandler,
+            },
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
         },
         queries::{
             get_product_supplier::{GetProductSupplierHandler, GetProductSupplierQuery},
+            get_purchase_order::{GetPurchaseOrderHandler, GetPurchaseOrderQuery},
+            get_purchase_order_item::{GetPurchaseOrderItemHandler, GetPurchaseOrderItemQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
             list_product_suppliers::{
                 DEFAULT_LIMIT as PS_DEFAULT_LIMIT, ListProductSuppliersHandler,
                 ListProductSuppliersQuery,
+            },
+            list_purchase_order_items::{
+                DEFAULT_LIMIT as POI_DEFAULT_LIMIT, ListPurchaseOrderItemsHandler,
+                ListPurchaseOrderItemsQuery,
+            },
+            list_purchase_orders::{
+                DEFAULT_LIMIT as PO_DEFAULT_LIMIT, ListPurchaseOrdersHandler,
+                ListPurchaseOrdersQuery,
             },
             list_suppliers::{DEFAULT_LIMIT, ListSuppliersHandler, ListSuppliersQuery},
         },
     },
     infrastructure::repositories::{
         product_supplier_repository::SqlxProductSupplierRepository,
+        purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
+        purchase_order_repository::SqlxPurchaseOrderRepository,
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
-        CreateProductSupplierRequest, CreateSupplierRequest, ProductSupplierResponse,
-        SupplierResponse,
+        CreateProductSupplierRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
+        CreateSupplierRequest, ProductSupplierResponse, PurchaseOrderItemResponse,
+        PurchaseOrderResponse, SupplierResponse,
     },
 };
 
@@ -49,6 +66,22 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/product-suppliers/{id}",
             get(get_product_supplier),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-orders",
+            get(list_purchase_orders).post(create_purchase_order),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-orders/{id}",
+            get(get_purchase_order),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-items",
+            get(list_purchase_order_items).post(create_purchase_order_item),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-items/{id}",
+            get(get_purchase_order_item),
         )
 }
 
@@ -169,6 +202,142 @@ async fn get_product_supplier(
 
 #[derive(Deserialize)]
 struct ListSuppliersParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+/// `POST /api/v1/purchasing/purchase-orders` → `201` berisi PO baru (status draft).
+async fn create_purchase_order(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePurchaseOrderRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PurchaseOrderResponse>>), AppError> {
+    let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
+
+    let order = CreatePurchaseOrderHandler::new(&repo)
+        .handle(CreatePurchaseOrderCommand {
+            supplier_id: req.supplier_id,
+            reference_number: req.reference_number,
+            total_amount: req.total_amount,
+            tax_amount: req.tax_amount.unwrap_or_default(),
+            discount_amount: req.discount_amount.unwrap_or_default(),
+            notes: req.notes,
+            created_by: req.created_by,
+            expected_delivery: req.expected_delivery,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PurchaseOrderResponse::from(&order))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/purchase-orders` dengan paginasi.
+async fn list_purchase_orders(
+    State(state): State<AppState>,
+    Query(params): Query<ListPurchaseOrdersParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseOrderResponse>>>, AppError> {
+    let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
+
+    let orders = ListPurchaseOrdersHandler::new(&repo)
+        .handle(ListPurchaseOrdersQuery {
+            limit: params.limit.unwrap_or(PO_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<PurchaseOrderResponse> = orders.iter().map(PurchaseOrderResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/purchase-orders/{id}` → `404` bila tidak ada.
+async fn get_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseOrderResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id purchase order tidak valid"))?;
+    let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
+
+    let order = GetPurchaseOrderHandler::new(&repo)
+        .handle(GetPurchaseOrderQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseOrderResponse::from(&order))))
+}
+
+/// `POST /api/v1/purchasing/purchase-order-items` → `201` berisi baris baru.
+async fn create_purchase_order_item(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePurchaseOrderItemRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PurchaseOrderItemResponse>>), AppError> {
+    let repo = SqlxPurchaseOrderItemRepository::new(state.pool.clone());
+
+    let item = CreatePurchaseOrderItemHandler::new(&repo)
+        .handle(CreatePurchaseOrderItemCommand {
+            purchase_order_id: req.purchase_order_id,
+            product_id: req.product_id,
+            quantity: req.quantity,
+            unit_price: req.unit_price,
+            discount_percent: req.discount_percent.unwrap_or_default(),
+            tax_rate: req.tax_rate.unwrap_or_default(),
+            total_price: req.total_price,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PurchaseOrderItemResponse::from(&item))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/purchase-order-items` dengan filter PO + paginasi.
+async fn list_purchase_order_items(
+    State(state): State<AppState>,
+    Query(params): Query<ListPurchaseOrderItemsParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseOrderItemResponse>>>, AppError> {
+    let repo = SqlxPurchaseOrderItemRepository::new(state.pool.clone());
+
+    let items = ListPurchaseOrderItemsHandler::new(&repo)
+        .handle(ListPurchaseOrderItemsQuery {
+            purchase_order_id: params.purchase_order_id,
+            limit: params.limit.unwrap_or(POI_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    let data: Vec<PurchaseOrderItemResponse> =
+        items.iter().map(PurchaseOrderItemResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/purchase-order-items/{id}` → `404` bila tidak ada.
+async fn get_purchase_order_item(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseOrderItemResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id baris purchase order tidak valid"))?;
+    let repo = SqlxPurchaseOrderItemRepository::new(state.pool.clone());
+
+    let item = GetPurchaseOrderItemHandler::new(&repo)
+        .handle(GetPurchaseOrderItemQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseOrderItemResponse::from(
+        &item,
+    ))))
+}
+
+#[derive(Deserialize)]
+struct ListPurchaseOrdersParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ListPurchaseOrderItemsParams {
+    purchase_order_id: Option<Uuid>,
     limit: Option<u32>,
     offset: Option<u32>,
 }

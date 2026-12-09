@@ -1,4 +1,7 @@
-use crate::domain::{product_supplier::ProductSupplier, supplier::Supplier};
+use crate::domain::{
+    product_supplier::ProductSupplier, purchase_order::PurchaseOrder,
+    purchase_order_item::PurchaseOrderItem, supplier::Supplier,
+};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -57,6 +60,87 @@ pub struct ProductSupplierResponse {
     pub min_order_quantity: i32,
     pub preferred_price: Option<bigdecimal::BigDecimal>,
     pub is_active: bool,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseOrderRequest {
+    pub supplier_id: Uuid,
+    pub reference_number: String,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub tax_amount: Option<bigdecimal::BigDecimal>,
+    pub discount_amount: Option<bigdecimal::BigDecimal>,
+    pub notes: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub expected_delivery: Option<jiff::civil::Date>,
+}
+
+#[derive(serde::Serialize)]
+pub struct PurchaseOrderResponse {
+    pub id: Uuid,
+    pub supplier_id: Uuid,
+    pub reference_number: String,
+    pub status: String,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub tax_amount: bigdecimal::BigDecimal,
+    pub discount_amount: bigdecimal::BigDecimal,
+    pub notes: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub expected_delivery: Option<jiff::civil::Date>,
+}
+
+impl From<&PurchaseOrder> for PurchaseOrderResponse {
+    fn from(order: &PurchaseOrder) -> Self {
+        Self {
+            id: order.id,
+            supplier_id: order.supplier_id,
+            reference_number: order.reference_number.clone(),
+            status: order.status.clone(),
+            total_amount: order.total_amount.clone(),
+            tax_amount: order.tax_amount.clone(),
+            discount_amount: order.discount_amount.clone(),
+            notes: order.notes.clone(),
+            created_by: order.created_by,
+            expected_delivery: order.expected_delivery,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseOrderItemRequest {
+    pub purchase_order_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub discount_percent: Option<bigdecimal::BigDecimal>,
+    pub tax_rate: Option<bigdecimal::BigDecimal>,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(serde::Serialize)]
+pub struct PurchaseOrderItemResponse {
+    pub id: Uuid,
+    pub purchase_order_id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub discount_percent: bigdecimal::BigDecimal,
+    pub tax_rate: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+impl From<&PurchaseOrderItem> for PurchaseOrderItemResponse {
+    fn from(item: &PurchaseOrderItem) -> Self {
+        Self {
+            id: item.id,
+            purchase_order_id: item.purchase_order_id,
+            product_id: item.product_id,
+            quantity: item.quantity,
+            unit_price: item.unit_price.clone(),
+            discount_percent: item.discount_percent.clone(),
+            tax_rate: item.tax_rate.clone(),
+            total_price: item.total_price.clone(),
+        }
+    }
 }
 
 impl From<&ProductSupplier> for ProductSupplierResponse {
