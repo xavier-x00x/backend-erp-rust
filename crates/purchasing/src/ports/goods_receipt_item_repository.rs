@@ -12,4 +12,12 @@ pub trait GoodsReceiptItemRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<GoodsReceiptItem>, AppError>;
     async fn create(&self, item: &GoodsReceiptItem) -> Result<(), AppError>;
+
+    /// Pastikan jumlah penerimaan tidak melebihi jumlah pesanan.
+    async fn ensure_within_order(
+        &self,
+        goods_receipt_id: Uuid,
+        product_id: Uuid,
+        quantity: i32,
+    ) -> Result<(), AppError>;
 }

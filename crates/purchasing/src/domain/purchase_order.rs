@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 pub const MAX_REFERENCE_LEN: usize = 100;
 pub const STATUS_DRAFT: &str = "draft";
+pub const STATUS_APPROVED: &str = "approved";
 
 /// Pesanan pembelian ke supplier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +66,16 @@ impl PurchaseOrder {
             updated_at: now,
         })
     }
+
+    /// Setujui PO yang masih draft.
+    pub fn approve(&mut self, at: Timestamp) -> Result<(), PurchaseOrderError> {
+        if self.status != STATUS_DRAFT {
+            return Err(PurchaseOrderError::SudahDisetujui);
+        }
+        self.status = STATUS_APPROVED.to_string();
+        self.updated_at = at;
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -75,4 +86,6 @@ pub enum PurchaseOrderError {
     ReferenceTerlaluPanjang,
     #[error("nominal tidak boleh negatif")]
     NominalNegatif,
+    #[error("pesanan sudah disetujui")]
+    SudahDisetujui,
 }

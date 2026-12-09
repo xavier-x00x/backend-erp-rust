@@ -81,4 +81,23 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
 
         Ok(())
     }
+
+    async fn approve(&self, order: &PurchaseOrder) -> Result<(), AppError> {
+        use crate::domain::purchase_order::STATUS_DRAFT;
+        let result = sqlx::query(
+            "UPDATE purchase_orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+        )
+        .bind(&order.status)
+        .bind(ts_to_sql(order.updated_at))
+        .bind(order.id.to_string())
+        .bind(STATUS_DRAFT)
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::conflict("pesanan sudah disetujui"));
+        }
+
+        Ok(())
+    }
 }

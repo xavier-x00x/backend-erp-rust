@@ -34,6 +34,10 @@ impl<'a> CreateGoodsReceiptItemHandler<'a> {
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 
+        self.repo
+            .ensure_within_order(cmd.goods_receipt_id, cmd.product_id, cmd.quantity)
+            .await?;
+
         self.repo.create(&item).await?;
 
         Ok(item)

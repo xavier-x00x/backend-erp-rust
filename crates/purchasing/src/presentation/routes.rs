@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            approve_purchase_order::{ApprovePurchaseOrderCommand, ApprovePurchaseOrderHandler},
             create_goods_receipt::{CreateGoodsReceiptCommand, CreateGoodsReceiptHandler},
             create_goods_receipt_item::{
                 CreateGoodsReceiptItemCommand, CreateGoodsReceiptItemHandler,
@@ -113,6 +114,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/purchase-orders/{id}",
             get(get_purchase_order),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-orders/{id}/approve",
+            post(approve_purchase_order),
         )
         .route(
             "/api/v1/purchasing/purchase-order-items",
@@ -344,6 +349,22 @@ async fn get_purchase_order(
 
     let order = GetPurchaseOrderHandler::new(&repo)
         .handle(GetPurchaseOrderQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PurchaseOrderResponse::from(&order))))
+}
+
+/// `POST /api/v1/purchasing/purchase-orders/{id}/approve` → `200` bila PO disetujui.
+async fn approve_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PurchaseOrderResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id purchase order tidak valid"))?;
+    let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
+
+    let order = ApprovePurchaseOrderHandler::new(&repo)
+        .handle(ApprovePurchaseOrderCommand { id })
         .await?;
 
     Ok(Json(ApiResponse::ok(PurchaseOrderResponse::from(&order))))

@@ -76,4 +76,52 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
 
         Ok(())
     }
+
+    async fn ensure_within_order(
+        &self,
+        goods_receipt_id: Uuid,
+        product_id: Uuid,
+        quantity: i32,
+    ) -> Result<(), AppError> {
+        let po_id: Option<String> =
+            sqlx::query_scalar("SELECT purchase_order_id FROM goods_receipts WHERE id = ?")
+                .bind(goods_receipt_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+
+        let po_id = match po_id {
+            Some(id) => id,
+            None => return Ok(()),
+        };
+
+        let ordered: i64 = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(SUM(quantity), 0) AS SIGNED) FROM purchase_order_items \
+             WHERE purchase_order_id = ? AND product_id = ?",
+        )
+        .bind(&po_id)
+        .bind(product_id.to_string())
+        .fetch_one(&self.pool)
+        .await?;
+
+        if ordered == 0 {
+            return Ok(());
+        }
+
+        let received: i64 = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(SUM(gri.quantity), 0) AS SIGNED) \
+             FROM goods_receipt_items gri \
+             JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
+             WHERE gr.purchase_order_id = ? AND gri.product_id = ?",
+        )
+        .bind(&po_id)
+        .bind(product_id.to_string())
+        .fetch_one(&self.pool)
+        .await?;
+
+        if received + i64::from(quantity) > ordered {
+            return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
+        }
+
+        Ok(())
+    }
 }
