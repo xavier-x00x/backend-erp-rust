@@ -1,6 +1,9 @@
 //! Implementasi [`PriceListItemRepository`] dengan sqlx dan MySQL.
 
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -100,7 +103,10 @@ impl PriceListItemRepository for SqlxPriceListItemRepository {
         .bind(item.valid_until.map(ts_to_sql))
         .bind(ts_to_sql(item.created_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            map_foreign_key_violation(err, "price list atau produk tidak ditemukan")
+        })?;
 
         Ok(())
     }

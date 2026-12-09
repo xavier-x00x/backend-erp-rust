@@ -1,6 +1,9 @@
 //! Implementasi [`CategoryRepository`] dengan sqlx dan MySQL.
 
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -69,7 +72,8 @@ impl CategoryRepository for SqlxCategoryRepository {
         .bind(ts_to_sql(category.created_at))
         .bind(ts_to_sql(category.updated_at))
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "kategori induk tidak ditemukan"))?;
 
         Ok(())
     }

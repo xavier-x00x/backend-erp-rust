@@ -1,6 +1,9 @@
 //! Implementasi [`ProductRepository`] dengan sqlx dan MySQL.
 
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{
+    error::{AppError, map_foreign_key_violation},
+    time_conv::ts_to_sql,
+};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -148,7 +151,7 @@ impl ProductRepository for SqlxProductRepository {
             {
                 AppError::conflict("SKU produk sudah dipakai")
             } else {
-                AppError::from(err)
+                map_foreign_key_violation(err, "kategori atau brand tidak ditemukan")
             }
         })?;
 
