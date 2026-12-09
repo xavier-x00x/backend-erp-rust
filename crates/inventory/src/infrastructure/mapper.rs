@@ -1,12 +1,19 @@
+use crate::domain::monthly_ap_balance::MonthlyApBalance;
+use crate::domain::production_batch::ProductionBatch;
 use crate::domain::stock_adjustment::StockAdjustment;
 use crate::domain::stock_disposal::StockDisposal;
+use crate::domain::stock_opname::StockOpname;
 use crate::domain::store::Store;
 use crate::domain::warehouse::Warehouse;
 use crate::domain::work_center::WorkCenter;
 use crate::infrastructure::models::{
-    StockAdjustmentRow, StockDisposalRow, StoreRow, WarehouseRow, WorkCenterRow,
+    MonthlyApBalanceRow, ProductionBatchRow, StockAdjustmentRow, StockDisposalRow, StockOpnameRow,
+    StoreRow, WarehouseRow, WorkCenterRow,
 };
-use shared::{error::AppError, time_conv::sql_to_ts};
+use shared::{
+    error::AppError,
+    time_conv::{sql_to_date, sql_to_ts},
+};
 use uuid::Uuid;
 
 impl TryFrom<StoreRow> for Store {
@@ -101,6 +108,67 @@ impl TryFrom<StockDisposalRow> for StockDisposal {
             disposed_by: row.disposed_by.and_then(|v| Uuid::parse_str(&v).ok()),
             notes: row.notes,
             created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<StockOpnameRow> for StockOpname {
+    type Error = AppError;
+    fn try_from(row: StockOpnameRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id stock opname tidak valid")))?,
+            warehouse_id: Uuid::parse_str(&row.warehouse_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse id tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("product id tidak valid")))?,
+            physical_count: row.physical_count,
+            system_count: row.system_count,
+            variance: row.variance,
+            checked_by: row.checked_by.and_then(|v| Uuid::parse_str(&v).ok()),
+            status: row.status,
+            notes: row.notes,
+            created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<ProductionBatchRow> for ProductionBatch {
+    type Error = AppError;
+    fn try_from(row: ProductionBatchRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id).map_err(|_| {
+                AppError::Internal(anyhow::anyhow!("id production batch tidak valid"))
+            })?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("product id tidak valid")))?,
+            batch_number: row.batch_number,
+            quantity_planned: row.quantity_planned,
+            quantity_produced: row.quantity_produced,
+            start_date: row.start_date.map(sql_to_ts).transpose()?,
+            end_date: row.end_date.map(sql_to_ts).transpose()?,
+            status: row.status,
+            work_center_id: row.work_center_id.and_then(|v| Uuid::parse_str(&v).ok()),
+            created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<MonthlyApBalanceRow> for MonthlyApBalance {
+    type Error = AppError;
+    fn try_from(row: MonthlyApBalanceRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id).map_err(|_| {
+                AppError::Internal(anyhow::anyhow!("id monthly ap balance tidak valid"))
+            })?,
+            warehouse_id: Uuid::parse_str(&row.warehouse_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse id tidak valid")))?,
+            month: sql_to_date(row.month)?,
+            total_amount: row.total_amount,
+            paid_amount: row.paid_amount,
+            remaining_amount: row.remaining_amount,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
         })
     }
 }

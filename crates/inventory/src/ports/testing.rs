@@ -275,3 +275,114 @@ impl StockDisposalRepository for FakeStockDisposalRepository {
         Ok(())
     }
 }
+
+use crate::domain::stock_opname::StockOpname;
+use crate::ports::stock_opname_repository::StockOpnameRepository;
+
+#[derive(Default)]
+pub struct FakeStockOpnameRepository {
+    items: Mutex<Vec<StockOpname>>,
+}
+impl FakeStockOpnameRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl StockOpnameRepository for FakeStockOpnameRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<StockOpname>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|x| x.id == id)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<StockOpname>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn create(&self, item: &StockOpname) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+}
+
+use crate::domain::production_batch::ProductionBatch;
+use crate::ports::production_batch_repository::ProductionBatchRepository;
+
+#[derive(Default)]
+pub struct FakeProductionBatchRepository {
+    items: Mutex<Vec<ProductionBatch>>,
+}
+impl FakeProductionBatchRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl ProductionBatchRepository for FakeProductionBatchRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductionBatch>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|x| x.id == id)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<ProductionBatch>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn create(&self, item: &ProductionBatch) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+}
+
+use crate::domain::monthly_ap_balance::MonthlyApBalance;
+use crate::ports::monthly_ap_balance_repository::MonthlyApBalanceRepository;
+
+#[derive(Default)]
+pub struct FakeMonthlyApBalanceRepository {
+    items: Mutex<Vec<MonthlyApBalance>>,
+}
+impl FakeMonthlyApBalanceRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[async_trait::async_trait]
+impl MonthlyApBalanceRepository for FakeMonthlyApBalanceRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<MonthlyApBalance>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|x| x.id == id)
+            .cloned())
+    }
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<MonthlyApBalance>, AppError> {
+        let v = self.items.lock().unwrap();
+        Ok(v.iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+    async fn create(&self, item: &MonthlyApBalance) -> Result<(), AppError> {
+        self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+}

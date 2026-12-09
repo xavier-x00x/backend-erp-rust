@@ -1,10 +1,16 @@
+pub mod get_monthly_ap_balance;
+pub mod get_production_batch;
 pub mod get_stock_adjustment;
 pub mod get_stock_disposal;
+pub mod get_stock_opname;
 pub mod get_store;
 pub mod get_warehouse;
 pub mod get_work_center;
+pub mod list_monthly_ap_balances;
+pub mod list_production_batches;
 pub mod list_stock_adjustments;
 pub mod list_stock_disposals;
+pub mod list_stock_opnames;
 pub mod list_stores;
 pub mod list_warehouses;
 pub mod list_work_centers;

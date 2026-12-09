@@ -30,6 +30,18 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("matikan FK");
+    sqlx::query("DELETE FROM monthly_ap_balances")
+        .execute(&mut *conn)
+        .await
+        .expect("reset mab");
+    sqlx::query("DELETE FROM production_batches")
+        .execute(&mut *conn)
+        .await
+        .expect("reset pb");
+    sqlx::query("DELETE FROM stock_opnames")
+        .execute(&mut *conn)
+        .await
+        .expect("reset so");
     sqlx::query("DELETE FROM warehouses")
         .execute(&mut *conn)
         .await

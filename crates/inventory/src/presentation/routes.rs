@@ -11,8 +11,13 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            create_monthly_ap_balance::{
+                CreateMonthlyApBalanceCommand, CreateMonthlyApBalanceHandler,
+            },
+            create_production_batch::{CreateProductionBatchCommand, CreateProductionBatchHandler},
             create_stock_adjustment::{CreateStockAdjustmentCommand, CreateStockAdjustmentHandler},
             create_stock_disposal::{CreateStockDisposalCommand, CreateStockDisposalHandler},
+            create_stock_opname::{CreateStockOpnameCommand, CreateStockOpnameHandler},
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
             create_work_center::{CreateWorkCenterCommand, CreateWorkCenterHandler},
@@ -24,11 +29,22 @@ use crate::{
             update_work_center::{UpdateWorkCenterCommand, UpdateWorkCenterHandler},
         },
         queries::{
+            get_monthly_ap_balance::{GetMonthlyApBalanceHandler, GetMonthlyApBalanceQuery},
+            get_production_batch::{GetProductionBatchHandler, GetProductionBatchQuery},
             get_stock_adjustment::{GetStockAdjustmentHandler, GetStockAdjustmentQuery},
             get_stock_disposal::{GetStockDisposalHandler, GetStockDisposalQuery},
+            get_stock_opname::{GetStockOpnameHandler, GetStockOpnameQuery},
             get_store::{GetStoreHandler, GetStoreQuery},
             get_warehouse::{GetWarehouseHandler, GetWarehouseQuery},
             get_work_center::{GetWorkCenterHandler, GetWorkCenterQuery},
+            list_monthly_ap_balances::{
+                DEFAULT_LIMIT as MA_DEFAULT_LIMIT, ListMonthlyApBalancesHandler,
+                ListMonthlyApBalancesQuery,
+            },
+            list_production_batches::{
+                DEFAULT_LIMIT as PB_DEFAULT_LIMIT, ListProductionBatchesHandler,
+                ListProductionBatchesQuery,
+            },
             list_stock_adjustments::{
                 DEFAULT_LIMIT as SA_DEFAULT_LIMIT, ListStockAdjustmentsHandler,
                 ListStockAdjustmentsQuery,
@@ -36,6 +52,9 @@ use crate::{
             list_stock_disposals::{
                 DEFAULT_LIMIT as SD_DEFAULT_LIMIT, ListStockDisposalsHandler,
                 ListStockDisposalsQuery,
+            },
+            list_stock_opnames::{
+                DEFAULT_LIMIT as SO_DEFAULT_LIMIT, ListStockOpnamesHandler, ListStockOpnamesQuery,
             },
             list_stores::{
                 DEFAULT_LIMIT as STORE_DEFAULT_LIMIT, ListStoresHandler, ListStoresQuery,
@@ -49,13 +68,16 @@ use crate::{
         },
     },
     infrastructure::repositories::{
-        SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStoreRepository,
-        SqlxWarehouseRepository, SqlxWorkCenterRepository,
+        SqlxMonthlyApBalanceRepository, SqlxProductionBatchRepository,
+        SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStockOpnameRepository,
+        SqlxStoreRepository, SqlxWarehouseRepository, SqlxWorkCenterRepository,
     },
     presentation::dto::{
-        CreateStockAdjustmentRequest, CreateStockDisposalRequest, CreateStoreRequest,
-        CreateWarehouseRequest, CreateWorkCenterRequest, StockAdjustmentResponse,
-        StockDisposalResponse, StoreResponse, UpdateStoreRequest, UpdateWarehouseRequest,
+        CreateMonthlyApBalanceRequest, CreateProductionBatchRequest, CreateStockAdjustmentRequest,
+        CreateStockDisposalRequest, CreateStockOpnameRequest, CreateStoreRequest,
+        CreateWarehouseRequest, CreateWorkCenterRequest, MonthlyApBalanceResponse,
+        ProductionBatchResponse, StockAdjustmentResponse, StockDisposalResponse,
+        StockOpnameResponse, StoreResponse, UpdateStoreRequest, UpdateWarehouseRequest,
         UpdateWorkCenterRequest, WarehouseResponse, WorkCenterResponse,
     },
 };
@@ -75,6 +97,22 @@ pub struct ListWarehousesParams {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
+            "/api/v1/inventory/monthly-ap-balances",
+            get(list_monthly_ap_balances).post(create_monthly_ap_balance),
+        )
+        .route(
+            "/api/v1/inventory/monthly-ap-balances/{id}",
+            get(get_monthly_ap_balance),
+        )
+        .route(
+            "/api/v1/inventory/production-batches",
+            get(list_production_batches).post(create_production_batch),
+        )
+        .route(
+            "/api/v1/inventory/production-batches/{id}",
+            get(get_production_batch),
+        )
+        .route(
             "/api/v1/inventory/stock-adjustments",
             get(list_stock_adjustments).post(create_stock_adjustment),
         )
@@ -89,6 +127,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/inventory/stock-disposals/{id}",
             get(get_stock_disposal),
+        )
+        .route(
+            "/api/v1/inventory/stock-opnames",
+            get(list_stock_opnames).post(create_stock_opname),
+        )
+        .route(
+            "/api/v1/inventory/stock-opnames/{id}",
+            get(get_stock_opname),
         )
         .route(
             "/api/v1/inventory/stores",
@@ -465,6 +511,169 @@ async fn list_stock_disposals(
 
 #[derive(serde::Deserialize)]
 struct ListStockDisposalsParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_stock_opname(
+    State(state): State<AppState>,
+    Json(req): Json<CreateStockOpnameRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<StockOpnameResponse>>), AppError> {
+    let repo = SqlxStockOpnameRepository::new(state.pool.clone());
+    let item = CreateStockOpnameHandler::new(&repo)
+        .handle(CreateStockOpnameCommand {
+            warehouse_id: req.warehouse_id,
+            product_id: req.product_id,
+            physical_count: req.physical_count,
+            system_count: req.system_count,
+            checked_by: req.checked_by,
+            notes: req.notes,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(StockOpnameResponse::from(&item))),
+    ))
+}
+
+async fn get_stock_opname(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<StockOpnameResponse>>, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id stock opname tidak valid"))?;
+    let repo = SqlxStockOpnameRepository::new(state.pool.clone());
+    let item = GetStockOpnameHandler::new(&repo)
+        .handle(GetStockOpnameQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(StockOpnameResponse::from(&item))))
+}
+
+async fn list_stock_opnames(
+    State(state): State<AppState>,
+    Query(params): Query<ListStockOpnamesParams>,
+) -> Result<Json<ApiResponse<Vec<StockOpnameResponse>>>, AppError> {
+    let repo = SqlxStockOpnameRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(SO_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListStockOpnamesHandler::new(&repo)
+        .handle(ListStockOpnamesQuery { limit, offset })
+        .await?;
+    let data: Vec<StockOpnameResponse> = items.iter().map(StockOpnameResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(serde::Deserialize)]
+struct ListStockOpnamesParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_production_batch(
+    State(state): State<AppState>,
+    Json(req): Json<CreateProductionBatchRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<ProductionBatchResponse>>), AppError> {
+    let repo = SqlxProductionBatchRepository::new(state.pool.clone());
+    let item = CreateProductionBatchHandler::new(&repo)
+        .handle(CreateProductionBatchCommand {
+            product_id: req.product_id,
+            batch_number: req.batch_number,
+            quantity_planned: req.quantity_planned,
+            quantity_produced: req.quantity_produced.unwrap_or(0),
+            start_date: req.start_date,
+            end_date: req.end_date,
+            work_center_id: req.work_center_id,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(ProductionBatchResponse::from(&item))),
+    ))
+}
+
+async fn get_production_batch(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<ProductionBatchResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id production batch tidak valid"))?;
+    let repo = SqlxProductionBatchRepository::new(state.pool.clone());
+    let item = GetProductionBatchHandler::new(&repo)
+        .handle(GetProductionBatchQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(ProductionBatchResponse::from(&item))))
+}
+
+async fn list_production_batches(
+    State(state): State<AppState>,
+    Query(params): Query<ListProductionBatchesParams>,
+) -> Result<Json<ApiResponse<Vec<ProductionBatchResponse>>>, AppError> {
+    let repo = SqlxProductionBatchRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(PB_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListProductionBatchesHandler::new(&repo)
+        .handle(ListProductionBatchesQuery { limit, offset })
+        .await?;
+    let data: Vec<ProductionBatchResponse> =
+        items.iter().map(ProductionBatchResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(serde::Deserialize)]
+struct ListProductionBatchesParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_monthly_ap_balance(
+    State(state): State<AppState>,
+    Json(req): Json<CreateMonthlyApBalanceRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<MonthlyApBalanceResponse>>), AppError> {
+    let repo = SqlxMonthlyApBalanceRepository::new(state.pool.clone());
+    let item = CreateMonthlyApBalanceHandler::new(&repo)
+        .handle(CreateMonthlyApBalanceCommand {
+            warehouse_id: req.warehouse_id,
+            month: req.month,
+            total_amount: req.total_amount,
+            paid_amount: req.paid_amount,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(MonthlyApBalanceResponse::from(&item))),
+    ))
+}
+
+async fn get_monthly_ap_balance(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<MonthlyApBalanceResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id monthly ap balance tidak valid"))?;
+    let repo = SqlxMonthlyApBalanceRepository::new(state.pool.clone());
+    let item = GetMonthlyApBalanceHandler::new(&repo)
+        .handle(GetMonthlyApBalanceQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(MonthlyApBalanceResponse::from(&item))))
+}
+
+async fn list_monthly_ap_balances(
+    State(state): State<AppState>,
+    Query(params): Query<ListMonthlyApBalancesParams>,
+) -> Result<Json<ApiResponse<Vec<MonthlyApBalanceResponse>>>, AppError> {
+    let repo = SqlxMonthlyApBalanceRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(MA_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListMonthlyApBalancesHandler::new(&repo)
+        .handle(ListMonthlyApBalancesQuery { limit, offset })
+        .await?;
+    let data: Vec<MonthlyApBalanceResponse> =
+        items.iter().map(MonthlyApBalanceResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(serde::Deserialize)]
+struct ListMonthlyApBalancesParams {
     limit: Option<u32>,
     offset: Option<u32>,
 }

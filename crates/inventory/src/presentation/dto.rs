@@ -181,3 +181,110 @@ impl From<&crate::domain::stock_disposal::StockDisposal> for StockDisposalRespon
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct CreateStockOpnameRequest {
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub physical_count: i32,
+    pub system_count: i32,
+    pub checked_by: Option<uuid::Uuid>,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct StockOpnameResponse {
+    pub id: uuid::Uuid,
+    pub warehouse_id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub physical_count: i32,
+    pub system_count: i32,
+    pub variance: i32,
+    pub checked_by: Option<uuid::Uuid>,
+    pub status: String,
+    pub notes: Option<String>,
+}
+impl From<&crate::domain::stock_opname::StockOpname> for StockOpnameResponse {
+    fn from(s: &crate::domain::stock_opname::StockOpname) -> Self {
+        Self {
+            id: s.id,
+            warehouse_id: s.warehouse_id,
+            product_id: s.product_id,
+            physical_count: s.physical_count,
+            system_count: s.system_count,
+            variance: s.variance,
+            checked_by: s.checked_by,
+            status: s.status.clone(),
+            notes: s.notes.clone(),
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct CreateProductionBatchRequest {
+    pub product_id: uuid::Uuid,
+    pub batch_number: String,
+    pub quantity_planned: i32,
+    pub quantity_produced: Option<i32>,
+    pub start_date: Option<jiff::Timestamp>,
+    pub end_date: Option<jiff::Timestamp>,
+    pub work_center_id: Option<uuid::Uuid>,
+}
+
+#[derive(serde::Serialize)]
+pub struct ProductionBatchResponse {
+    pub id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub batch_number: String,
+    pub quantity_planned: i32,
+    pub quantity_produced: i32,
+    pub start_date: Option<jiff::Timestamp>,
+    pub end_date: Option<jiff::Timestamp>,
+    pub status: String,
+    pub work_center_id: Option<uuid::Uuid>,
+}
+impl From<&crate::domain::production_batch::ProductionBatch> for ProductionBatchResponse {
+    fn from(b: &crate::domain::production_batch::ProductionBatch) -> Self {
+        Self {
+            id: b.id,
+            product_id: b.product_id,
+            batch_number: b.batch_number.clone(),
+            quantity_planned: b.quantity_planned,
+            quantity_produced: b.quantity_produced,
+            start_date: b.start_date,
+            end_date: b.end_date,
+            status: b.status.clone(),
+            work_center_id: b.work_center_id,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct CreateMonthlyApBalanceRequest {
+    pub warehouse_id: uuid::Uuid,
+    pub month: jiff::civil::Date,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub paid_amount: bigdecimal::BigDecimal,
+}
+
+#[derive(serde::Serialize)]
+pub struct MonthlyApBalanceResponse {
+    pub id: uuid::Uuid,
+    pub warehouse_id: uuid::Uuid,
+    pub month: jiff::civil::Date,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub paid_amount: bigdecimal::BigDecimal,
+    pub remaining_amount: bigdecimal::BigDecimal,
+}
+impl From<&crate::domain::monthly_ap_balance::MonthlyApBalance> for MonthlyApBalanceResponse {
+    fn from(b: &crate::domain::monthly_ap_balance::MonthlyApBalance) -> Self {
+        Self {
+            id: b.id,
+            warehouse_id: b.warehouse_id,
+            month: b.month,
+            total_amount: b.total_amount.clone(),
+            paid_amount: b.paid_amount.clone(),
+            remaining_amount: b.remaining_amount.clone(),
+        }
+    }
+}

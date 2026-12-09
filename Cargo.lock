@@ -1184,6 +1184,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "bigdecimal",
  "jiff",
  "serde",
  "serde_json",
