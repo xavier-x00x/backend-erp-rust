@@ -57,4 +57,46 @@ impl ChartOfAccountRepository for SqlxChartOfAccountRepository {
         })?;
         Ok(())
     }
+
+    async fn update(&self, item: &ChartOfAccount) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE chart_of_accounts SET code = ?, name = ?, type = ?, parent_id = ?, \
+             is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&item.code)
+        .bind(&item.name)
+        .bind(&item.account_type)
+        .bind(item.parent_id.map(|v| v.to_string()))
+        .bind(item.is_active)
+        .bind(ts_to_sql(item.updated_at))
+        .bind(item.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            map_write_violation(err, "kode akun sudah dipakai", "akun induk tidak ditemukan")
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("chart of account tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE chart_of_accounts SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ?",
+        )
+        .bind(active)
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("chart of account tidak ditemukan"));
+        }
+
+        Ok(())
+    }
 }

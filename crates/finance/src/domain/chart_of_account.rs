@@ -23,21 +23,7 @@ impl ChartOfAccount {
         account_type: impl Into<String>,
         parent_id: Option<Uuid>,
     ) -> Result<Self, ChartOfAccountError> {
-        let code = code.into().trim().to_string();
-        if code.is_empty() || code.chars().count() > MAX_CODE_LEN {
-            return Err(ChartOfAccountError::InvalidCode);
-        }
-        let name = name.into().trim().to_string();
-        if name.is_empty() || name.chars().count() > MAX_NAME_LEN {
-            return Err(ChartOfAccountError::InvalidName);
-        }
-        let account_type = account_type.into().trim().to_uppercase();
-        if !matches!(
-            account_type.as_str(),
-            "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE"
-        ) {
-            return Err(ChartOfAccountError::InvalidAccountType);
-        }
+        let (code, name, account_type) = normalize_fields(code, name, account_type)?;
 
         let now = Timestamp::now();
         Ok(Self {
@@ -51,6 +37,51 @@ impl ChartOfAccount {
             updated_at: now,
         })
     }
+
+    /// Mengubah akun. `is_active` ikut diubah agar bisa diaktifkan lagi.
+    pub fn update(
+        &mut self,
+        code: impl Into<String>,
+        name: impl Into<String>,
+        account_type: impl Into<String>,
+        parent_id: Option<Uuid>,
+        is_active: bool,
+    ) -> Result<(), ChartOfAccountError> {
+        let (code, name, account_type) = normalize_fields(code, name, account_type)?;
+
+        self.code = code;
+        self.name = name;
+        self.account_type = account_type;
+        self.parent_id = parent_id;
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
+}
+
+fn normalize_fields(
+    code: impl Into<String>,
+    name: impl Into<String>,
+    account_type: impl Into<String>,
+) -> Result<(String, String, String), ChartOfAccountError> {
+    let code = code.into().trim().to_string();
+    if code.is_empty() || code.chars().count() > MAX_CODE_LEN {
+        return Err(ChartOfAccountError::InvalidCode);
+    }
+    let name = name.into().trim().to_string();
+    if name.is_empty() || name.chars().count() > MAX_NAME_LEN {
+        return Err(ChartOfAccountError::InvalidName);
+    }
+    let account_type = account_type.into().trim().to_uppercase();
+    if !matches!(
+        account_type.as_str(),
+        "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE"
+    ) {
+        return Err(ChartOfAccountError::InvalidAccountType);
+    }
+
+    Ok((code, name, account_type))
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

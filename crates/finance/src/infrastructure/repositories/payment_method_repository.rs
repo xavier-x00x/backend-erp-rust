@@ -54,4 +54,43 @@ impl PaymentMethodRepository for SqlxPaymentMethodRepository {
         .map_err(|err| map_unique_violation(err, "kode metode pembayaran sudah dipakai"))?;
         Ok(())
     }
+
+    async fn update(&self, item: &PaymentMethod) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE payment_methods SET code = ?, name = ?, description = ?, is_active = ?, \
+             updated_at = ? WHERE id = ?",
+        )
+        .bind(&item.code)
+        .bind(&item.name)
+        .bind(&item.description)
+        .bind(item.is_active)
+        .bind(ts_to_sql(item.updated_at))
+        .bind(item.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| map_unique_violation(err, "kode metode pembayaran sudah dipakai"))?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("metode pembayaran tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE payment_methods SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ?",
+        )
+        .bind(active)
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("metode pembayaran tidak ditemukan"));
+        }
+
+        Ok(())
+    }
 }

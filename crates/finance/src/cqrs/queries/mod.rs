@@ -1,9 +1,13 @@
 pub mod get_account_mapping;
+pub mod get_balance_sheet;
 pub mod get_chart_of_account;
 pub mod get_financial_report_snapshot;
+pub mod get_general_ledger;
 pub mod get_journal_entry;
 pub mod get_journal_entry_line;
 pub mod get_payment_method;
+pub mod get_profit_and_loss;
+pub mod get_trial_balance;
 pub mod list_account_mappings;
 pub mod list_chart_of_accounts;
 pub mod list_financial_report_snapshots;

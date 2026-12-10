@@ -1,4 +1,5 @@
 use crate::domain::chart_of_account::ChartOfAccount;
+use crate::domain::trial_balance::TrialBalanceReport;
 use bigdecimal::BigDecimal;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -9,6 +10,15 @@ pub struct CreateChartOfAccountRequest {
     pub name: String,
     pub account_type: String,
     pub parent_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateChartOfAccountRequest {
+    pub code: String,
+    pub name: String,
+    pub account_type: String,
+    pub parent_id: Option<Uuid>,
+    pub is_active: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -38,6 +48,14 @@ pub struct CreatePaymentMethodRequest {
     pub code: String,
     pub name: String,
     pub description: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdatePaymentMethodRequest {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -187,6 +205,198 @@ impl From<&crate::domain::financial_report_snapshot::FinancialReportSnapshot>
             generated_by: s.generated_by,
             generated_at: s.generated_at,
             data: s.data.clone(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct TrialBalanceItemResponse {
+    pub account_id: uuid::Uuid,
+    pub code: String,
+    pub name: String,
+    pub account_type: String,
+    pub debit: String,
+    pub credit: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct TrialBalanceResponse {
+    pub start_date: String,
+    pub end_date: String,
+    pub items: Vec<TrialBalanceItemResponse>,
+    pub total_debit: String,
+    pub total_credit: String,
+}
+
+impl From<&TrialBalanceReport> for TrialBalanceResponse {
+    fn from(r: &TrialBalanceReport) -> Self {
+        Self {
+            start_date: r.start_date.to_string(),
+            end_date: r.end_date.to_string(),
+            items: r
+                .items
+                .iter()
+                .map(|i| TrialBalanceItemResponse {
+                    account_id: i.account_id,
+                    code: i.code.clone(),
+                    name: i.name.clone(),
+                    account_type: i.account_type.clone(),
+                    debit: i.debit.to_string(),
+                    credit: i.credit.to_string(),
+                })
+                .collect(),
+            total_debit: r.total_debit.to_string(),
+            total_credit: r.total_credit.to_string(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct GeneralLedgerLineResponse {
+    pub entry_date: String,
+    pub reference_number: String,
+    pub description: String,
+    pub debit: String,
+    pub credit: String,
+    pub running_balance: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct GeneralLedgerResponse {
+    pub account_id: uuid::Uuid,
+    pub account_code: String,
+    pub account_name: String,
+    pub account_type: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub beginning_balance: String,
+    pub total_debit: String,
+    pub total_credit: String,
+    pub ending_balance: String,
+    pub entries: Vec<GeneralLedgerLineResponse>,
+}
+
+impl From<&crate::domain::financial_report::GeneralLedgerReport> for GeneralLedgerResponse {
+    fn from(r: &crate::domain::financial_report::GeneralLedgerReport) -> Self {
+        Self {
+            account_id: r.account_id,
+            account_code: r.account_code.clone(),
+            account_name: r.account_name.clone(),
+            account_type: r.account_type.clone(),
+            start_date: r.start_date.to_string(),
+            end_date: r.end_date.to_string(),
+            beginning_balance: r.beginning_balance.to_string(),
+            total_debit: r.total_debit.to_string(),
+            total_credit: r.total_credit.to_string(),
+            ending_balance: r.ending_balance.to_string(),
+            entries: r
+                .entries
+                .iter()
+                .map(|e| GeneralLedgerLineResponse {
+                    entry_date: e.entry_date.to_string(),
+                    reference_number: e.reference_number.clone(),
+                    description: e.description.clone(),
+                    debit: e.debit.to_string(),
+                    credit: e.credit.to_string(),
+                    running_balance: e.running_balance.to_string(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct AccountSummaryItemResponse {
+    pub account_id: uuid::Uuid,
+    pub account_code: String,
+    pub account_name: String,
+    pub amount: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct ProfitAndLossResponse {
+    pub start_date: String,
+    pub end_date: String,
+    pub revenues: Vec<AccountSummaryItemResponse>,
+    pub total_revenue: String,
+    pub expenses: Vec<AccountSummaryItemResponse>,
+    pub total_expense: String,
+    pub net_profit: String,
+}
+
+impl From<&crate::domain::financial_report::ProfitAndLossReport> for ProfitAndLossResponse {
+    fn from(r: &crate::domain::financial_report::ProfitAndLossReport) -> Self {
+        let map = |items: &[crate::domain::financial_report::AccountSummaryItem]| {
+            items
+                .iter()
+                .map(|i| AccountSummaryItemResponse {
+                    account_id: i.account_id,
+                    account_code: i.account_code.clone(),
+                    account_name: i.account_name.clone(),
+                    amount: i.amount.to_string(),
+                })
+                .collect()
+        };
+        Self {
+            start_date: r.start_date.to_string(),
+            end_date: r.end_date.to_string(),
+            revenues: map(&r.revenues),
+            total_revenue: r.total_revenue.to_string(),
+            expenses: map(&r.expenses),
+            total_expense: r.total_expense.to_string(),
+            net_profit: r.net_profit.to_string(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct BalanceSheetSectionResponse {
+    pub title: String,
+    pub items: Vec<AccountSummaryItemResponse>,
+    pub total_amount: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct BalanceSheetResponse {
+    pub as_of_date: String,
+    pub assets: BalanceSheetSectionResponse,
+    pub liabilities: BalanceSheetSectionResponse,
+    pub equity: BalanceSheetSectionResponse,
+    pub total_assets: String,
+    pub total_liabilities: String,
+    pub total_equity: String,
+    pub current_period_net_income: String,
+    pub is_balanced: bool,
+}
+
+impl From<&crate::domain::financial_report::BalanceSheetReport> for BalanceSheetResponse {
+    fn from(r: &crate::domain::financial_report::BalanceSheetReport) -> Self {
+        let map_section = |s: &crate::domain::financial_report::BalanceSheetSection| {
+            BalanceSheetSectionResponse {
+                title: s.title.clone(),
+                items: s
+                    .items
+                    .iter()
+                    .map(|i| AccountSummaryItemResponse {
+                        account_id: i.account_id,
+                        account_code: i.account_code.clone(),
+                        account_name: i.account_name.clone(),
+                        amount: i.amount.to_string(),
+                    })
+                    .collect(),
+                total_amount: s.total_amount.to_string(),
+            }
+        };
+        Self {
+            as_of_date: r.as_of_date.to_string(),
+            assets: map_section(&r.assets),
+            liabilities: map_section(&r.liabilities),
+            equity: map_section(&r.equity),
+            total_assets: r.total_assets.to_string(),
+            total_liabilities: r.total_liabilities.to_string(),
+            total_equity: r.total_equity.to_string(),
+            current_period_net_income: r.current_period_net_income.to_string(),
+            is_balanced: r.is_balanced,
         }
     }
 }

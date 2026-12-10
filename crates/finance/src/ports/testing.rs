@@ -36,6 +36,24 @@ impl ChartOfAccountRepository for FakeChartOfAccountRepository {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
     }
+    async fn update(&self, item: &ChartOfAccount) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let pos = v
+            .iter()
+            .position(|x| x.id == item.id)
+            .ok_or_else(|| AppError::not_found("chart of account tidak ditemukan"))?;
+        v[pos] = item.clone();
+        Ok(())
+    }
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let item = v
+            .iter_mut()
+            .find(|x| x.id == id)
+            .ok_or_else(|| AppError::not_found("chart of account tidak ditemukan"))?;
+        item.is_active = active;
+        Ok(())
+    }
 }
 
 use crate::domain::account_mapping::AccountMapping;
@@ -75,6 +93,24 @@ impl PaymentMethodRepository for FakePaymentMethodRepository {
     }
     async fn create(&self, item: &PaymentMethod) -> Result<(), AppError> {
         self.items.lock().unwrap().push(item.clone());
+        Ok(())
+    }
+    async fn update(&self, item: &PaymentMethod) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let pos = v
+            .iter()
+            .position(|x| x.id == item.id)
+            .ok_or_else(|| AppError::not_found("metode pembayaran tidak ditemukan"))?;
+        v[pos] = item.clone();
+        Ok(())
+    }
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut v = self.items.lock().unwrap();
+        let item = v
+            .iter_mut()
+            .find(|x| x.id == id)
+            .ok_or_else(|| AppError::not_found("metode pembayaran tidak ditemukan"))?;
+        item.is_active = active;
         Ok(())
     }
 }

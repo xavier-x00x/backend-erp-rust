@@ -51,6 +51,22 @@ impl<'a> PostJournalEntryHandler<'a> {
         entry.posted = true;
         entry.posted_at = Some(now);
 
+        if cmd.lines.len() < 2 {
+            return Err(AppError::validation("jurnal minimal 2 baris"));
+        }
+
+        let total_debit = cmd
+            .lines
+            .iter()
+            .fold(BigDecimal::from(0), |acc, line| acc + line.debit.clone());
+        let total_credit = cmd
+            .lines
+            .iter()
+            .fold(BigDecimal::from(0), |acc, line| acc + line.credit.clone());
+        if total_debit != total_credit {
+            return Err(AppError::validation("total debit dan kredit harus sama"));
+        }
+
         let mut lines = Vec::with_capacity(cmd.lines.len());
         for (index, line) in cmd.lines.into_iter().enumerate() {
             let account_id = self
