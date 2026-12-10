@@ -741,6 +741,8 @@ CREATE TABLE IF NOT EXISTS pos_sessions (
     end_time         DATETIME(6) NULL,
     start_cash       DECIMAL(19,2) NOT NULL DEFAULT 0.00,
     expected_cash    DECIMAL(19,2) NOT NULL DEFAULT 0.00,
+    end_cash         DECIMAL(19,2) NULL,
+    cash_difference  DECIMAL(19,2) NULL,
     status           VARCHAR(50) NOT NULL DEFAULT 'open',
     z_report_generated BOOLEAN NOT NULL DEFAULT FALSE,
     created_at       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
