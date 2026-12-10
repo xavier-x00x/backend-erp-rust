@@ -138,6 +138,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     -- PIN persetujuan (migration 0008); NULL berarti belum diatur.
     pin_hash      VARCHAR(255) NULL,
+    -- Batas percobaan PIN salah (migration 0009): PIN dikunci sementara
+    -- selama `pin_locked_until` masih di masa depan.
+    pin_failed_attempts INT NOT NULL DEFAULT 0,
+    pin_locked_until    DATETIME(6) NULL,
     full_name     VARCHAR(255) NULL,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     role          VARCHAR(50) NOT NULL DEFAULT 'user',

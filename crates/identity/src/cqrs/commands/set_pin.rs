@@ -49,13 +49,13 @@ mod tests {
             .await
             .expect("penetapan PIN harus sukses");
 
-        let hash = pins
-            .find_pin_hash(user_id)
+        let state = pins
+            .find_pin_state(user_id)
             .await
             .expect("query sukses")
             .expect("PIN harus tersimpan");
-        assert_ne!(hash, "123456");
-        assert!(verify_password("123456", &hash).expect("verifikasi sukses"));
+        assert_ne!(state.pin_hash, "123456");
+        assert!(verify_password("123456", &state.pin_hash).expect("verifikasi sukses"));
     }
 
     #[tokio::test]

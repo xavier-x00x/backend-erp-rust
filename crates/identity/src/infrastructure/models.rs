@@ -19,6 +19,14 @@ pub struct UserRow {
     pub updated_at: PrimitiveDateTime,
 }
 
+/// Kolom PIN tabel `users` beserta hitungan percobaan salahnya.
+#[derive(Debug, sqlx::FromRow)]
+pub struct PinRow {
+    pub pin_hash: Option<String>,
+    pub pin_failed_attempts: i32,
+    pub pin_locked_until: Option<PrimitiveDateTime>,
+}
+
 /// Satu baris tabel `user_sessions`.
 #[derive(Debug, sqlx::FromRow)]
 pub struct SessionRow {

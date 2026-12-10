@@ -12,7 +12,7 @@ use crate::{
         user::User,
     },
     ports::{
-        pin_repository::PinRepository,
+        pin_repository::{PinRepository, PinState},
         role_repository::RoleRepository,
         session_repository::{Session, SessionRepository},
         user_repository::{UserFilter, UserRepository},
@@ -25,7 +25,7 @@ use crate::{
 /// tidak ada dari user yang belum punya PIN.
 #[derive(Default)]
 pub struct FakePinRepository {
-    pins: Mutex<Vec<(Uuid, String)>>,
+    pins: Mutex<Vec<(Uuid, PinState)>>,
 }
 
 impl FakePinRepository {
@@ -36,30 +36,56 @@ impl FakePinRepository {
 
     /// Menyimpan hash PIN tanpa aturan bisnis, untuk menyiapkan data test.
     pub fn seed_pin(&self, user_id: Uuid, pin_hash: &str) {
-        self.pins
-            .lock()
-            .expect("mutex test tidak poison")
-            .push((user_id, pin_hash.to_string()));
+        self.pins.lock().expect("mutex test tidak poison").push((
+            user_id,
+            PinState {
+                pin_hash: pin_hash.to_string(),
+                failed_attempts: 0,
+                locked_until: None,
+            },
+        ));
     }
 }
 
 #[async_trait::async_trait]
 impl PinRepository for FakePinRepository {
-    async fn find_pin_hash(&self, user_id: Uuid) -> Result<Option<String>, AppError> {
+    async fn find_pin_state(&self, user_id: Uuid) -> Result<Option<PinState>, AppError> {
         let pins = self.pins.lock().expect("mutex test tidak poison");
 
         Ok(pins
             .iter()
             .find(|(id, _)| *id == user_id)
-            .map(|(_, hash)| hash.clone()))
+            .map(|(_, state)| state.clone()))
     }
 
     async fn set_pin_hash(&self, user_id: Uuid, pin_hash: &str) -> Result<(), AppError> {
         let mut pins = self.pins.lock().expect("mutex test tidak poison");
 
+        let baru = PinState {
+            pin_hash: pin_hash.to_string(),
+            failed_attempts: 0,
+            locked_until: None,
+        };
+
         match pins.iter_mut().find(|(id, _)| *id == user_id) {
-            Some(slot) => slot.1 = pin_hash.to_string(),
-            None => pins.push((user_id, pin_hash.to_string())),
+            Some(slot) => slot.1 = baru,
+            None => pins.push((user_id, baru)),
+        }
+
+        Ok(())
+    }
+
+    async fn record_pin_attempt(
+        &self,
+        user_id: Uuid,
+        failed_attempts: u32,
+        locked_until: Option<Timestamp>,
+    ) -> Result<(), AppError> {
+        let mut pins = self.pins.lock().expect("mutex test tidak poison");
+
+        if let Some(slot) = pins.iter_mut().find(|(id, _)| *id == user_id) {
+            slot.1.failed_attempts = failed_attempts;
+            slot.1.locked_until = locked_until;
         }
 
         Ok(())

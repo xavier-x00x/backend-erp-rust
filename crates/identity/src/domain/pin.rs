@@ -2,10 +2,18 @@
 //!
 //! PIN dipakai untuk menyetujui tindakan istimewa, misalnya penerimaan barang
 //! melebihi jumlah pesanan. PIN disimpan sebagai hash bcrypt, jadi aturan di
-//! sini hanya memeriksa bentuknya sebelum di-hash.
+//! sini hanya memeriksa bentuknya sebelum di-hash. Karena hanya 6 angka, PIN
+//! salah dibatasi [`PIN_MAX_ATTEMPTS`] kali sebelum dikunci [`PIN_LOCK_SECONDS`]
+//! detik.
 
 /// Panjang PIN dalam angka.
 pub const PIN_LEN: usize = 6;
+
+/// Percobaan PIN salah sebelum PIN dikunci sementara.
+pub const PIN_MAX_ATTEMPTS: u32 = 5;
+
+/// Lama kunci PIN setelah batas percobaan terlampaui.
+pub const PIN_LOCK_SECONDS: i64 = 15 * 60;
 
 /// PIN harus tepat [`PIN_LEN`] angka, tanpa spasi di dalam.
 pub fn ensure_pin(raw: &str) -> Result<(), PinError> {

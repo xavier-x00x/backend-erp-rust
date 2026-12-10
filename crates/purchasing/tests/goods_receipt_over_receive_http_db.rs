@@ -135,6 +135,121 @@ async fn approve(
     .await
 }
 
+/// Menyiapkan pesanan yang sudah disetujui beserta satu penerimaan pending.
+async fn siapkan_penerimaan(app: &Router, pool: &MySqlPool, prefix: &str) -> (String, String) {
+    let (status, response) = send(
+        app,
+        "POST",
+        "/api/v1/purchasing/suppliers",
+        Some(json!({
+            "code": format!("SUP-{prefix}-1"),
+            "name": format!("PT {prefix}")
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let supplier_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let warehouse_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, ?, ?)")
+        .bind(&warehouse_id)
+        .bind(format!("Gudang {prefix}"))
+        .bind(format!("WH-{prefix}-1"))
+        .execute(pool)
+        .await
+        .expect("seed gudang harus sukses");
+
+    let (status, response) = send(
+        app,
+        "POST",
+        "/api/v1/purchasing/purchase-orders",
+        Some(json!({
+            "supplier_id": supplier_id,
+            "reference_number": format!("PO-{prefix}-1"),
+            "total_amount": "20.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let order_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, _) = send(
+        app,
+        "POST",
+        &format!("/api/v1/purchasing/purchase-orders/{order_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, response) = send(
+        app,
+        "POST",
+        "/api/v1/purchasing/goods-receipts",
+        Some(json!({
+            "purchase_order_id": order_id,
+            "reference_number": format!("GR-{prefix}-1"),
+            "warehouse_id": warehouse_id
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    (
+        response["data"]["id"].as_str().expect("id ada").to_string(),
+        order_id,
+    )
+}
+
+#[tokio::test]
+#[serial]
+async fn pin_salah_berulang_mengunci_persetujuan() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let approver_id = seed_user(&pool, "ovr-lock@contoh.com", Some(PIN)).await;
+    let (receipt_id, _) = siapkan_penerimaan(&app, &pool, "OVR-LCK").await;
+
+    // Lima PIN salah masih dijawab 401, bukan 429.
+    for _ in 0..5 {
+        let (status, response) = approve(&app, &receipt_id, &approver_id, "000000").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(response["errors"][0]["code"], "ERR_UNAUTHORIZED");
+    }
+
+    // Percobaan keenam mengunci PIN: 429, juga untuk PIN yang benar.
+    let (status, response) = approve(&app, &receipt_id, &approver_id, PIN).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response["errors"][0]["code"], "ERR_RATE_LIMITED");
+
+    // Penerimaan tetap belum disetujui.
+    let disetujui: bool =
+        sqlx::query_scalar("SELECT is_over_received_override FROM goods_receipts WHERE id = ?")
+            .bind(&receipt_id)
+            .fetch_one(&pool)
+            .await
+            .expect("status penerimaan terbaca");
+    assert!(!disetujui);
+
+    // Hitungan salah dan waktu kunci tersimpan di baris user.
+    let (percobaan, locked_until): (i32, Option<String>) = sqlx::query_as(
+        "SELECT pin_failed_attempts, DATE_FORMAT(pin_locked_until, '%Y-%m-%d %H:%i:%s') \
+         FROM users WHERE id = ?",
+    )
+    .bind(&approver_id)
+    .fetch_one(&pool)
+    .await
+    .expect("keadaan PIN terbaca");
+    assert_eq!(percobaan, 5);
+    assert!(
+        locked_until.is_some(),
+        "PIN harus terkunci setelah lima percobaan salah"
+    );
+
+    reset_all(&pool).await;
+}
+
 #[tokio::test]
 #[serial]
 async fn over_receive_disetujui_dengan_pin() {
