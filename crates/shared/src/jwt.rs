@@ -18,6 +18,10 @@ pub struct Claims {
     pub role: String,
     pub exp: i64,
     pub iat: i64,
+    /// ID unik token. Tanpa ini, dua token untuk user yang sama yang terbit
+    /// pada detik yang sama akan identik, sehingga rotasi sesi bentrok dengan
+    /// `uq_user_sessions_token_hash`.
+    pub jti: String,
 }
 
 /// Menerbitkan token akses untuk satu user.
@@ -33,6 +37,7 @@ pub fn issue(
         role: role.to_string(),
         exp: now + ttl_seconds,
         iat: now,
+        jti: Uuid::now_v7().to_string(),
     };
 
     encode(
@@ -63,6 +68,26 @@ pub fn verify(token: &str, secret: &str) -> Result<Claims, AppError> {
     .map_err(|_| AppError::Unauthorized("token tidak valid atau kedaluwarsa".into()))
 }
 
+/// Memverifikasi tanda tangan token **tanpa** memeriksa `exp`.
+///
+/// Dipakai `POST /identity/refresh`: token akses yang sudah lewat masa berlaku
+/// masih boleh ditukar selama baris `user_sessions` miliknya belum dicabut dan
+/// belum lewat `expires_at`. Dengan begitu sesi di database yang menjadi sumber
+/// kebenaran, bukan `exp` pada token.
+pub fn verify_allow_expired(token: &str, secret: &str) -> Result<Claims, AppError> {
+    let mut validation = Validation::default();
+    validation.validate_exp = false;
+    validation.leeway = 0;
+
+    decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &validation,
+    )
+    .map(|data| data.claims)
+    .map_err(|_| AppError::Unauthorized("token tidak valid".into()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +113,37 @@ mod tests {
         let err = verify(&token, SECRET).expect_err("token kedaluwarsa harus ditolak");
 
         assert!(matches!(err, AppError::Unauthorized(_)));
+    }
+
+    #[test]
+    fn token_kedaluwarsa_lolos_verifikasi_tanpa_exp() {
+        let user_id = Uuid::now_v7();
+        let token = issue(user_id, "admin", SECRET, -60).expect("penerbitan token sukses");
+
+        let claims = verify_allow_expired(&token, SECRET)
+            .expect("verifikasi tanpa exp harus menerima token kedaluwarsa");
+
+        assert_eq!(claims.sub, user_id.to_string());
+    }
+
+    #[test]
+    fn token_dengan_tanda_tangan_lain_tetap_ditolak_tanpa_exp() {
+        let token =
+            issue(Uuid::now_v7(), "admin", SECRET, 60).expect("penerbitan token harus sukses");
+
+        let err = verify_allow_expired(&token, "secret-yang-berbeda-32-karakter-ok")
+            .expect_err("tanda tangan berbeda harus ditolak");
+
+        assert!(matches!(err, AppError::Unauthorized(_)));
+    }
+
+    #[test]
+    fn token_berbeda_untuk_user_dan_detik_yang_sama() {
+        let user_id = Uuid::now_v7();
+        let pertama = issue(user_id, "admin", SECRET, 60).expect("penerbitan token sukses");
+        let kedua = issue(user_id, "admin", SECRET, 60).expect("penerbitan token sukses");
+
+        assert_ne!(pertama, kedua);
     }
 
     #[test]
