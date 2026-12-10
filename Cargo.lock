@@ -96,6 +96,7 @@ dependencies = [
  "serde_json",
  "shared",
  "sqlx",
+ "system",
  "tokio",
  "tower-http",
  "tracing",
@@ -320,6 +321,7 @@ dependencies = [
  "serial_test",
  "shared",
  "sqlx",
+ "system",
  "thiserror",
  "time",
  "tokio",
@@ -1650,6 +1652,7 @@ dependencies = [
  "serial_test",
  "shared",
  "sqlx",
+ "system",
  "thiserror",
  "time",
  "tokio",
@@ -2312,6 +2315,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "system"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "jiff",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "shared",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "uuid",
+ "validator",
 ]
 
 [[package]]
