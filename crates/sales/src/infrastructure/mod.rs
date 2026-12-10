@@ -3,3 +3,4 @@ pub mod models;
 pub mod repositories;
 
 pub use repositories::customer_repository::SqlxCustomerRepository;
+pub use repositories::pos_register_repository::SqlxPosRegisterRepository;

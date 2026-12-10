@@ -5,7 +5,11 @@ use std::sync::Mutex;
 use shared::error::AppError;
 use uuid::Uuid;
 
-use crate::{domain::customer::Customer, ports::customer_repository::CustomerRepository};
+use crate::{
+    domain::customer::Customer, domain::pos_register::PosRegister,
+    ports::customer_repository::CustomerRepository,
+    ports::pos_register_repository::PosRegisterRepository,
+};
 
 /// Repository in-memory. Cukup untuk menguji handler; bukan untuk produksi.
 #[derive(Default)]
@@ -105,6 +109,81 @@ impl CustomerRepository for FakeCustomerRepository {
                 Ok(())
             }
             None => Err(AppError::not_found("customer tidak ditemukan")),
+        }
+    }
+}
+
+/// Repository in-memory untuk register kasir. Cukup untuk menguji handler;
+/// bukan untuk produksi.
+#[derive(Default)]
+pub struct FakePosRegisterRepository {
+    registers: Mutex<Vec<PosRegister>>,
+}
+
+impl FakePosRegisterRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.registers
+            .lock()
+            .expect("mutex test tidak poison")
+            .len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl PosRegisterRepository for FakePosRegisterRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PosRegister>, AppError> {
+        let registers = self.registers.lock().expect("mutex test tidak poison");
+
+        Ok(registers.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn find_by_code(&self, code: &str) -> Result<Option<PosRegister>, AppError> {
+        let registers = self.registers.lock().expect("mutex test tidak poison");
+        let dicari = code.trim();
+
+        Ok(registers.iter().find(|item| item.code == dicari).cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosRegister>, AppError> {
+        let registers = self.registers.lock().expect("mutex test tidak poison");
+
+        Ok(registers
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn create(&self, register: &PosRegister) -> Result<(), AppError> {
+        self.registers
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(register.clone());
+
+        Ok(())
+    }
+
+    async fn update(&self, register: &PosRegister) -> Result<(), AppError> {
+        let mut registers = self.registers.lock().expect("mutex test tidak poison");
+
+        match registers.iter_mut().find(|item| item.id == register.id) {
+            Some(existing) => {
+                *existing = register.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("register tidak ditemukan")),
         }
     }
 }

@@ -92,6 +92,7 @@ dependencies = [
  "identity",
  "inventory",
  "purchasing",
+ "sales",
  "serde",
  "serde_json",
  "shared",

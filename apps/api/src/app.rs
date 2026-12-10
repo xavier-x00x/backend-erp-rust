@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
         .merge(finance::router())
         .merge(inventory::router())
         .merge(purchasing::router(&state))
+        .merge(sales::router())
         .merge(system::router(proposals))
         .route_layer(axum_middleware::from_fn_with_state(
             middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),
