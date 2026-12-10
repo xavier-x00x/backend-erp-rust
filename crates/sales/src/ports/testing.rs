@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::{
@@ -189,6 +189,15 @@ impl PosRegisterRepository for FakePosRegisterRepository {
             None => Err(AppError::not_found("register tidak ditemukan")),
         }
     }
+
+    async fn find_by_id_for_update(
+        &self,
+        _uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<PosRegister>, AppError> {
+        // Repository palsu tidak punya transaksi; kunci baris tidak relevan.
+        self.find_by_id(id).await
+    }
 }
 
 /// Repository in-memory untuk sesi kasir. Cukup untuk menguji handler;
@@ -213,6 +222,14 @@ impl FakePosSessionRepository {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    /// Menyimpan sesi langsung tanpa transaksi; hanya untuk menyiapkan test.
+    pub async fn seed(&self, session: &PosSession) {
+        self.sessions
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(session.clone());
+    }
 }
 
 #[async_trait::async_trait]
@@ -225,6 +242,7 @@ impl PosSessionRepository for FakePosSessionRepository {
 
     async fn find_open_by_register(
         &self,
+        _uow: &mut UnitOfWork<'_>,
         register_id: Uuid,
     ) -> Result<Option<PosSession>, AppError> {
         let sessions = self.sessions.lock().expect("mutex test tidak poison");
@@ -248,11 +266,12 @@ impl PosSessionRepository for FakePosSessionRepository {
             .collect())
     }
 
-    async fn create(&self, session: &PosSession) -> Result<(), AppError> {
-        self.sessions
-            .lock()
-            .expect("mutex test tidak poison")
-            .push(session.clone());
+    async fn create(
+        &self,
+        _uow: &mut UnitOfWork<'_>,
+        session: &PosSession,
+    ) -> Result<(), AppError> {
+        self.seed(session).await;
 
         Ok(())
     }

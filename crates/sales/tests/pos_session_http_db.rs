@@ -325,6 +325,50 @@ async fn close_session_menghitung_selisih() {
 
 #[tokio::test]
 #[serial]
+async fn open_session_bersamaan_hanya_satu_yang_sukses() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let register_id = seed_register(&pool, "active").await;
+    let user_id = seed_user(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let body = json!({
+        "pos_register_id": register_id,
+        "user_id": user_id,
+        "start_cash": "10000.00"
+    });
+
+    let first = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-sessions",
+        Some(body.clone()),
+    );
+    let second = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-sessions",
+        Some(body.clone()),
+    );
+    let ((first_status, _), (second_status, _)) = tokio::join!(first, second);
+
+    let mut statuses = [first_status, second_status];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::CREATED, StatusCode::CONFLICT],
+        "hanya satu request boleh membuat sesi"
+    );
+
+    let (status, response) = send(&app, "GET", "/api/v1/sales/pos-sessions", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"].as_array().expect("array").len(), 1);
+}
+
+#[tokio::test]
+#[serial]
 async fn open_session_menolak_register_nonaktif() {
     let pool = test_pool().await;
     reset_all(&pool).await;

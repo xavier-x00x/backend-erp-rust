@@ -4,6 +4,7 @@ use crate::ports::pos_register_repository::PosRegisterRepository;
 use shared::{
     error::{AppError, map_unique_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -96,5 +97,21 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
         }
 
         Ok(())
+    }
+
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<PosRegister>, AppError> {
+        let row = sqlx::query_as::<_, PosRegisterRow>(
+            "SELECT id, name, code, status, starting_cash, created_at, updated_at \
+             FROM pos_registers WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+
+        row.map(TryInto::try_into).transpose()
     }
 }

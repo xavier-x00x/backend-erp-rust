@@ -47,7 +47,7 @@ mod tests {
     async fn seed(repo: &FakePosSessionRepository, cash: i64) -> Uuid {
         let session = PosSession::open(Uuid::now_v7(), Uuid::now_v7(), BigDecimal::from(cash))
             .expect("data valid");
-        repo.create(&session).await.expect("seed sesi");
+        repo.seed(&session).await;
         session.id
     }
 

@@ -12,7 +12,7 @@ use axum::{
 };
 use bigdecimal::BigDecimal;
 use serde::Deserialize;
-use shared::{error::AppError, response::ApiResponse, state::AppState};
+use shared::{error::AppError, response::ApiResponse, state::AppState, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::{
@@ -287,13 +287,18 @@ async fn open_pos_session(
     };
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
     let register_repo = SqlxPosRegisterRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
     let session = OpenPosSessionHandler::new(&session_repo, &register_repo)
-        .handle(OpenPosSessionCommand {
-            pos_register_id: req.pos_register_id,
-            user_id: req.user_id,
-            start_cash,
-        })
+        .handle(
+            &mut uow,
+            OpenPosSessionCommand {
+                pos_register_id: req.pos_register_id,
+                user_id: req.user_id,
+                start_cash,
+            },
+        )
         .await?;
+    uow.commit().await?;
 
     Ok((
         StatusCode::CREATED,

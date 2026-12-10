@@ -4,6 +4,7 @@ use crate::ports::pos_session_repository::PosSessionRepository;
 use shared::{
     error::{AppError, map_foreign_key_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -35,6 +36,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
     async fn find_open_by_register(
         &self,
+        uow: &mut UnitOfWork<'_>,
         register_id: Uuid,
     ) -> Result<Option<PosSession>, AppError> {
         let row = sqlx::query_as::<_, PosSessionRow>(
@@ -45,7 +47,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         )
         .bind(register_id.to_string())
         .bind(PosSessionStatus::Open.as_str())
-        .fetch_optional(&self.pool)
+        .fetch_optional(uow.conn())
         .await?;
 
         row.map(TryInto::try_into).transpose()
@@ -65,7 +67,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn create(&self, session: &PosSession) -> Result<(), AppError> {
+    async fn create(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO pos_sessions (id, pos_register_id, user_id, start_time, end_time, \
              start_cash, expected_cash, end_cash, cash_difference, status, z_report_generated, \
@@ -83,7 +85,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         .bind(session.status.as_str())
         .bind(session.z_report_generated)
         .bind(ts_to_sql(session.created_at))
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await
         .map_err(|err| map_foreign_key_violation(err, "register atau user tidak ditemukan"))?;
 
