@@ -85,13 +85,16 @@ impl<'a> CreatePosReturnHandler<'a> {
             return Err(AppError::conflict("sesi sudah ditutup"));
         }
 
-        if invoice.subtotal.is_zero() {
-            return Err(AppError::validation("subtotal invoice tidak valid"));
-        }
         let remaining_refund =
             &invoice.total_amount - self.return_repo.returned_total(uow, invoice.id).await?;
+        if remaining_refund.is_zero() || remaining_refund.is_negative() {
+            return Err(AppError::validation("invoice sudah diretur penuh"));
+        }
 
-        let mut drafts = Vec::with_capacity(cmd.items.len());
+        // Kumpulkan baris dan total bruto lebih dulu: refund satu request
+        // dihitung dari totalnya, lalu dibagi ke baris tanpa sisa pembulatan.
+        let mut planned: Vec<(Uuid, i32, BigDecimal)> = Vec::with_capacity(cmd.items.len());
+        let mut gross_total = BigDecimal::from(0);
         for item in &cmd.items {
             let purchased: i32 = invoice_items
                 .iter()
@@ -108,10 +111,10 @@ impl<'a> CreatePosReturnHandler<'a> {
                 .return_repo
                 .returned_quantity(uow, invoice.id, item.product_id)
                 .await?;
-            let requested: i32 = drafts
+            let requested: i32 = planned
                 .iter()
-                .filter(|draft: &&NewReturnItem| draft.product_id == item.product_id)
-                .map(|draft| draft.quantity)
+                .filter(|(product_id, _, _)| *product_id == item.product_id)
+                .map(|(_, quantity, _)| *quantity)
                 .sum();
             if item.quantity + requested + returned > purchased {
                 return Err(AppError::validation(
@@ -120,33 +123,39 @@ impl<'a> CreatePosReturnHandler<'a> {
             }
 
             let gross = &unit_price * BigDecimal::from(item.quantity);
-            let refund_amount = allocate_refund(&invoice, &gross)?;
-            drafts.push(NewReturnItem {
-                product_id: item.product_id,
-                quantity: item.quantity,
-                refund_amount,
-            });
+            gross_total += gross.clone();
+            planned.push((item.product_id, item.quantity, gross));
         }
 
-        // Pembulatan per baris tidak boleh membuat total refund melebihi yang
-        // sudah dibayar pelanggan; kelebihan dipotong dari baris terakhir.
-        let total_refund: BigDecimal = drafts.iter().map(|draft| draft.refund_amount.clone()).sum();
-        if total_refund > remaining_refund {
-            let excess = &total_refund - &remaining_refund;
-            let last = drafts
-                .last_mut()
-                .ok_or_else(|| AppError::validation("retur minimal punya satu baris"))?;
-            if last.refund_amount <= excess {
-                return Err(AppError::validation("total retur melebihi total invoice"));
-            }
-            last.refund_amount = &last.refund_amount - &excess;
+        // Refund satu request dibulatkan sekali dan dibatasi sisa yang sudah
+        // dibayar. Pembagian ke baris memakai truncation agar baris terakhir
+        // menyerap sisa sen tanpa pernah negatif.
+        let mut request_refund = proportional_refund(&invoice, &gross_total, RoundingMode::HalfUp);
+        if request_refund > remaining_refund {
+            request_refund = remaining_refund;
+        }
+
+        let mut drafts = Vec::with_capacity(planned.len());
+        let mut allocated = BigDecimal::from(0);
+        for (index, (product_id, quantity, gross)) in planned.iter().enumerate() {
+            let refund_amount = if index + 1 == planned.len() {
+                &request_refund - &allocated
+            } else {
+                proportional_refund(&invoice, gross, RoundingMode::Down)
+            };
+            allocated += refund_amount.clone();
+            drafts.push(NewReturnItem {
+                product_id: *product_id,
+                quantity: *quantity,
+                refund_amount,
+            });
         }
 
         let (pos_return, lines) = PosReturn::build(
             invoice.pos_session_id,
             invoice.customer_id,
             invoice.id,
-            cmd.reason.clone(),
+            cmd.reason,
             drafts,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
@@ -179,20 +188,22 @@ impl<'a> CreatePosReturnHandler<'a> {
     }
 }
 
-/// Refund satu baris dengan diskon invoice dialokasikan proporsional.
+/// Refund bruto setelah diskon invoice dialokasikan proporsional.
 ///
-/// Refund = bruto baris × (subtotal − diskon) ÷ subtotal, dibulatkan ke rupiah.
-fn allocate_refund(invoice: &PosInvoice, gross: &BigDecimal) -> Result<BigDecimal, AppError> {
+/// Refund = bruto × (subtotal − diskon) ÷ subtotal. Pembagian aman karena
+/// diskon hanya bisa > 0 bila subtotal > 0 (diskon tidak boleh melebihi
+/// subtotal saat invoice dibuat).
+fn proportional_refund(
+    invoice: &PosInvoice,
+    gross: &BigDecimal,
+    rounding: RoundingMode,
+) -> BigDecimal {
     if invoice.discount_amount.is_zero() {
-        return Ok(gross.with_scale_round(2, RoundingMode::HalfUp));
+        return gross.with_scale_round(2, rounding);
     }
     let net = &invoice.subtotal - &invoice.discount_amount;
-    if net.is_negative() {
-        return Err(AppError::validation("diskon invoice tidak valid"));
-    }
-    let refund = (gross * net) / &invoice.subtotal;
 
-    Ok(refund.with_scale_round(2, RoundingMode::HalfUp))
+    ((gross * net) / &invoice.subtotal).with_scale_round(2, rounding)
 }
 
 /// Jurnal pembalik retur: debit pendapatan, kredit kas/bank.

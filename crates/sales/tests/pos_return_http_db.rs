@@ -376,6 +376,79 @@ async fn retur_penuh_invoice_berdiskon_tidak_melebihi_total() {
 
 #[tokio::test]
 #[serial]
+async fn retur_berulang_membagi_diskon_tanpa_sisa_sen() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "100000.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    // Neto 20000 untuk 3 barang: 6666.666... per barang, tidak bulat.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "discount_amount": "10000.00",
+            "items": [{ "product_id": product_id, "quantity": 3 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["total_amount"], "20000.00");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let mut refunds = Vec::new();
+    for _ in 0..3 {
+        let (status, response) = send(
+            &app,
+            "POST",
+            "/api/v1/sales/pos-returns",
+            Some(json!({
+                "pos_invoice_id": invoice_id,
+                "items": [{ "product_id": product_id, "quantity": 1 }]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+        refunds.push(
+            response["data"]["total_amount"]
+                .as_str()
+                .expect("nominal ada")
+                .to_string(),
+        );
+    }
+
+    // Baris terakhir menyerap selisih sen sehingga total tetap 20000.
+    assert_eq!(refunds, vec!["6666.67", "6666.67", "6666.66"]);
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("100000.00").expect("valid")
+    );
+
+    // Semua barang sudah diretur: retur berikutnya ditolak walau stok ada.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+}
+
+#[tokio::test]
+#[serial]
 async fn retur_menolak_melebihi_pembelian_dan_sesi_tutup() {
     let pool = test_pool().await;
     reset_all(&pool).await;

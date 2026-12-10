@@ -74,7 +74,6 @@ impl PosReturn {
     ///
     /// Total refund dijumlahkan dari baris. Retur tanpa barang atau tanpa
     /// nominal ditolak agar tidak ada jurnal nol.
-    #[allow(clippy::too_many_arguments)]
     pub fn build(
         pos_session_id: Uuid,
         customer_id: Option<Uuid>,
