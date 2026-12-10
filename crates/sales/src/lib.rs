@@ -2,3 +2,14 @@
 //!
 //! Batas modul dijaga sesuai `rules.md`: modul lain tidak boleh mengakses
 //! tabel sales secara langsung.
+//!
+//! Susunan lapisan mengikuti `MIGRATION_PLAN.md` Fase 9:
+//! `domain` → `ports` → `cqrs` → `infrastructure`/`presentation`.
+
+pub mod cqrs;
+pub mod domain;
+pub mod infrastructure;
+pub mod ports;
+pub mod presentation;
+
+pub use presentation::router;
