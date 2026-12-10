@@ -1,4 +1,5 @@
-//! Handler HTTP dan router resource `customers` dan `pos-registers`.
+//! Handler HTTP dan router resource `customers`, `pos-registers`, dan
+//! `pos-sessions`.
 //!
 //! Handler hanya: ekstrak input → panggil command/query → bentuk response.
 //! Tidak ada SQL di sini (`rules.md` 11.1).
@@ -21,12 +22,14 @@ use crate::{
             create_pos_register::{CreatePosRegisterCommand, CreatePosRegisterHandler},
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
+            open_pos_session::{OpenPosSessionCommand, OpenPosSessionHandler},
             update_customer::{UpdateCustomerCommand, UpdateCustomerHandler},
             update_pos_register::{UpdatePosRegisterCommand, UpdatePosRegisterHandler},
         },
         queries::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
             get_pos_register::{GetPosRegisterHandler, GetPosRegisterQuery},
+            get_pos_session::{GetPosSessionHandler, GetPosSessionQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
             },
@@ -34,13 +37,19 @@ use crate::{
                 DEFAULT_LIMIT as POS_REGISTER_DEFAULT_LIMIT, ListPosRegistersHandler,
                 ListPosRegistersQuery,
             },
+            list_pos_sessions::{
+                DEFAULT_LIMIT as POS_SESSION_DEFAULT_LIMIT, ListPosSessionsHandler,
+                ListPosSessionsQuery,
+            },
         },
     },
     domain::pos_register::PosRegisterStatus,
-    infrastructure::repositories::{SqlxCustomerRepository, SqlxPosRegisterRepository},
+    infrastructure::repositories::{
+        SqlxCustomerRepository, SqlxPosRegisterRepository, SqlxPosSessionRepository,
+    },
     presentation::dto::{
-        CreateCustomerRequest, CreatePosRegisterRequest, CustomerResponse, PosRegisterResponse,
-        UpdateCustomerRequest, UpdatePosRegisterRequest,
+        CreateCustomerRequest, CreatePosRegisterRequest, CustomerResponse, OpenPosSessionRequest,
+        PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
     },
 };
 
@@ -66,6 +75,11 @@ pub fn router() -> Router<AppState> {
                 .put(update_pos_register)
                 .delete(deactivate_pos_register),
         )
+        .route(
+            "/api/v1/sales/pos-sessions",
+            get(list_pos_sessions).post(open_pos_session),
+        )
+        .route("/api/v1/sales/pos-sessions/{id}", get(get_pos_session))
 }
 
 async fn create_customer(
@@ -257,9 +271,67 @@ pub struct ListPosRegistersParams {
     pub offset: Option<u32>,
 }
 
+async fn open_pos_session(
+    State(state): State<AppState>,
+    Json(req): Json<OpenPosSessionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PosSessionResponse>>), AppError> {
+    let start_cash = match req.start_cash.as_deref() {
+        Some(value) => parse_money(value)?,
+        None => BigDecimal::from(0),
+    };
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let register_repo = SqlxPosRegisterRepository::new(state.pool.clone());
+    let session = OpenPosSessionHandler::new(&session_repo, &register_repo)
+        .handle(OpenPosSessionCommand {
+            pos_register_id: req.pos_register_id,
+            user_id: req.user_id,
+            start_cash,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PosSessionResponse::from(&session))),
+    ))
+}
+
+async fn get_pos_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PosSessionResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id sesi tidak valid"))?;
+    let repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let session = GetPosSessionHandler::new(&repo)
+        .handle(GetPosSessionQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PosSessionResponse::from(&session))))
+}
+
+async fn list_pos_sessions(
+    State(state): State<AppState>,
+    Query(params): Query<ListPosSessionsParams>,
+) -> Result<Json<ApiResponse<Vec<PosSessionResponse>>>, AppError> {
+    let repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(POS_SESSION_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let sessions = ListPosSessionsHandler::new(&repo)
+        .handle(ListPosSessionsQuery { limit, offset })
+        .await?;
+    let data: Vec<PosSessionResponse> = sessions.iter().map(PosSessionResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+pub struct ListPosSessionsParams {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
 fn parse_money(value: &str) -> Result<BigDecimal, AppError> {
     value
         .trim()
         .parse::<BigDecimal>()
-        .map_err(|_| AppError::validation("starting_cash bukan angka desimal valid"))
+        .map_err(|_| AppError::validation("nominal bukan angka desimal valid"))
 }

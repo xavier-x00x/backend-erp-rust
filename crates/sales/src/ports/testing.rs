@@ -6,9 +6,12 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 use crate::{
-    domain::customer::Customer, domain::pos_register::PosRegister,
+    domain::customer::Customer,
+    domain::pos_register::PosRegister,
+    domain::pos_session::{PosSession, PosSessionStatus},
     ports::customer_repository::CustomerRepository,
     ports::pos_register_repository::PosRegisterRepository,
+    ports::pos_session_repository::PosSessionRepository,
 };
 
 /// Repository in-memory. Cukup untuk menguji handler; bukan untuk produksi.
@@ -185,5 +188,72 @@ impl PosRegisterRepository for FakePosRegisterRepository {
             }
             None => Err(AppError::not_found("register tidak ditemukan")),
         }
+    }
+}
+
+/// Repository in-memory untuk sesi kasir. Cukup untuk menguji handler;
+/// bukan untuk produksi.
+#[derive(Default)]
+pub struct FakePosSessionRepository {
+    sessions: Mutex<Vec<PosSession>>,
+}
+
+impl FakePosSessionRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Jumlah baris tersimpan, dipakai assertion test.
+    pub fn len(&self) -> usize {
+        self.sessions.lock().expect("mutex test tidak poison").len()
+    }
+
+    /// Benar bila belum ada baris tersimpan.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl PosSessionRepository for FakePosSessionRepository {
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<PosSession>, AppError> {
+        let sessions = self.sessions.lock().expect("mutex test tidak poison");
+
+        Ok(sessions.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn find_open_by_register(
+        &self,
+        register_id: Uuid,
+    ) -> Result<Option<PosSession>, AppError> {
+        let sessions = self.sessions.lock().expect("mutex test tidak poison");
+
+        Ok(sessions
+            .iter()
+            .find(|item| {
+                item.pos_register_id == register_id && item.status == PosSessionStatus::Open
+            })
+            .cloned())
+    }
+
+    async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosSession>, AppError> {
+        let sessions = self.sessions.lock().expect("mutex test tidak poison");
+
+        Ok(sessions
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn create(&self, session: &PosSession) -> Result<(), AppError> {
+        self.sessions
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(session.clone());
+
+        Ok(())
     }
 }
