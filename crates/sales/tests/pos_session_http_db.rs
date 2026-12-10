@@ -41,12 +41,17 @@ async fn reset_all(pool: &MySqlPool) {
 }
 
 async fn seed_register(pool: &MySqlPool, status: &str) -> Uuid {
+    seed_register_with_code(pool, status, "POS-UJI").await
+}
+
+async fn seed_register_with_code(pool: &MySqlPool, status: &str, code: &str) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO pos_registers (id, name, code, status, starting_cash) \
-         VALUES (?, 'Kasir Uji', 'POS-UJI', ?, 0)",
+         VALUES (?, 'Kasir Uji', ?, ?, 0)",
     )
     .bind(id.to_string())
+    .bind(code)
     .bind(status)
     .execute(pool)
     .await
@@ -223,6 +228,99 @@ async fn open_session_menolak_duplikat_dan_input_tidak_valid() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+}
+
+#[tokio::test]
+#[serial]
+async fn close_session_menghitung_selisih() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let register_id = seed_register(&pool, "active").await;
+    let second_register_id = seed_register_with_code(&pool, "active", "POS-UJI-2").await;
+    let user_id = seed_user(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-sessions",
+        Some(json!({
+            "pos_register_id": register_id,
+            "user_id": user_id,
+            "start_cash": "100000.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{id}/close"),
+        Some(json!({ "actual_cash": "105000.50" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["status"], "closed");
+    assert_eq!(response["data"]["end_cash"], "105000.50");
+    assert_eq!(response["data"]["cash_difference"], "5000.50");
+    assert!(response["data"]["end_time"].as_str().is_some());
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{id}/close"),
+        Some(json!({ "actual_cash": "105000.50" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{}/close", Uuid::now_v7()),
+        Some(json!({ "actual_cash": "0" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-sessions",
+        Some(json!({
+            "pos_register_id": second_register_id,
+            "user_id": user_id,
+            "start_cash": "50000.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let second_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{second_id}/close"),
+        Some(json!({ "actual_cash": "-1" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{second_id}/close"),
+        Some(json!({ "actual_cash": "45000.00" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["cash_difference"], "-5000.00");
 }
 
 #[tokio::test]

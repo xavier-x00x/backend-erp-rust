@@ -256,4 +256,16 @@ impl PosSessionRepository for FakePosSessionRepository {
 
         Ok(())
     }
+
+    async fn update(&self, session: &PosSession) -> Result<(), AppError> {
+        let mut sessions = self.sessions.lock().expect("mutex test tidak poison");
+
+        match sessions.iter_mut().find(|item| item.id == session.id) {
+            Some(existing) => {
+                *existing = session.clone();
+                Ok(())
+            }
+            None => Err(AppError::not_found("sesi tidak ditemukan")),
+        }
+    }
 }

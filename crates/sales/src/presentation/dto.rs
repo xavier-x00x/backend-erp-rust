@@ -97,6 +97,12 @@ pub struct OpenPosSessionRequest {
     pub start_cash: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct ClosePosSessionRequest {
+    /// Kas aktual hasil hitung laci, dikirim sebagai string.
+    pub actual_cash: String,
+}
+
 #[derive(serde::Serialize)]
 pub struct PosSessionResponse {
     pub id: Uuid,

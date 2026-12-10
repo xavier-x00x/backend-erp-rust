@@ -11,4 +11,5 @@ pub trait PosSessionRepository: Send + Sync {
     ) -> Result<Option<PosSession>, AppError>;
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosSession>, AppError>;
     async fn create(&self, session: &PosSession) -> Result<(), AppError>;
+    async fn update(&self, session: &PosSession) -> Result<(), AppError>;
 }

@@ -89,4 +89,26 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
         Ok(())
     }
+
+    async fn update(&self, session: &PosSession) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE pos_sessions SET end_time = ?, expected_cash = ?, end_cash = ?, \
+             cash_difference = ?, status = ?, z_report_generated = ? WHERE id = ?",
+        )
+        .bind(session.end_time.map(ts_to_sql))
+        .bind(&session.expected_cash)
+        .bind(&session.end_cash)
+        .bind(&session.cash_difference)
+        .bind(session.status.as_str())
+        .bind(session.z_report_generated)
+        .bind(session.id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("sesi tidak ditemukan"));
+        }
+
+        Ok(())
+    }
 }

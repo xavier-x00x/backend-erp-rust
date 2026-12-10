@@ -80,6 +80,24 @@ impl PosSession {
             created_at: now,
         })
     }
+
+    /// Menutup sesi dengan kas aktual hasil hitung laci.
+    ///
+    /// Selisih dihitung di server: kas aktual dikurangi `expected_cash`.
+    /// Selisih boleh negatif (kas kurang) dan tidak mengubah kas awal.
+    pub fn close(&mut self, actual_cash: BigDecimal) -> Result<(), PosSessionError> {
+        if self.status != PosSessionStatus::Open {
+            return Err(PosSessionError::SessionNotOpen);
+        }
+        ensure_non_negative(&actual_cash, PosSessionError::NegativeActualCash)?;
+
+        self.cash_difference = Some(&actual_cash - &self.expected_cash);
+        self.end_cash = Some(actual_cash);
+        self.end_time = Some(Timestamp::now());
+        self.status = PosSessionStatus::Closed;
+
+        Ok(())
+    }
 }
 
 fn ensure_non_negative(value: &BigDecimal, error: PosSessionError) -> Result<(), PosSessionError> {
@@ -95,6 +113,10 @@ fn ensure_non_negative(value: &BigDecimal, error: PosSessionError) -> Result<(),
 pub enum PosSessionError {
     #[error("kas awal tidak boleh negatif")]
     NegativeStartCash,
+    #[error("kas aktual tidak boleh negatif")]
+    NegativeActualCash,
+    #[error("sesi sudah ditutup")]
+    SessionNotOpen,
     #[error("status sesi tidak dikenal")]
     InvalidStatus,
 }
@@ -127,6 +149,47 @@ mod tests {
             .expect_err("kas negatif harus ditolak");
 
         assert_eq!(err, PosSessionError::NegativeStartCash);
+    }
+
+    #[test]
+    fn sesi_ditutup_menghitung_selisih_di_server() {
+        let mut session =
+            PosSession::open(Uuid::now_v7(), Uuid::now_v7(), money("100000.00")).expect("valid");
+
+        session
+            .close(money("105000.50"))
+            .expect("tutup sesi sukses");
+
+        assert_eq!(session.status, PosSessionStatus::Closed);
+        assert_eq!(session.end_cash, Some(money("105000.50")));
+        assert_eq!(session.cash_difference, Some(money("5000.50")));
+        assert!(session.end_time.is_some());
+    }
+
+    #[test]
+    fn sesi_menolak_tutup_dua_kali() {
+        let mut session =
+            PosSession::open(Uuid::now_v7(), Uuid::now_v7(), money("0.00")).expect("valid");
+        session.close(money("0.00")).expect("tutup pertama sukses");
+
+        let err = session
+            .close(money("0.00"))
+            .expect_err("tutup kedua harus ditolak");
+
+        assert_eq!(err, PosSessionError::SessionNotOpen);
+    }
+
+    #[test]
+    fn sesi_menolak_kas_aktual_negatif() {
+        let mut session =
+            PosSession::open(Uuid::now_v7(), Uuid::now_v7(), money("0.00")).expect("valid");
+
+        let err = session
+            .close(money("-1"))
+            .expect_err("kas aktual negatif harus ditolak");
+
+        assert_eq!(err, PosSessionError::NegativeActualCash);
+        assert_eq!(session.status, PosSessionStatus::Open);
     }
 
     #[test]

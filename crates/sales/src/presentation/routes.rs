@@ -8,7 +8,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use bigdecimal::BigDecimal;
 use serde::Deserialize;
@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            close_pos_session::{ClosePosSessionCommand, ClosePosSessionHandler},
             create_customer::{CreateCustomerCommand, CreateCustomerHandler},
             create_pos_register::{CreatePosRegisterCommand, CreatePosRegisterHandler},
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
@@ -48,8 +49,9 @@ use crate::{
         SqlxCustomerRepository, SqlxPosRegisterRepository, SqlxPosSessionRepository,
     },
     presentation::dto::{
-        CreateCustomerRequest, CreatePosRegisterRequest, CustomerResponse, OpenPosSessionRequest,
-        PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
+        ClosePosSessionRequest, CreateCustomerRequest, CreatePosRegisterRequest, CustomerResponse,
+        OpenPosSessionRequest, PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest,
+        UpdatePosRegisterRequest,
     },
 };
 
@@ -80,6 +82,10 @@ pub fn router() -> Router<AppState> {
             get(list_pos_sessions).post(open_pos_session),
         )
         .route("/api/v1/sales/pos-sessions/{id}", get(get_pos_session))
+        .route(
+            "/api/v1/sales/pos-sessions/{id}/close",
+            post(close_pos_session),
+        )
 }
 
 async fn create_customer(
@@ -303,6 +309,23 @@ async fn get_pos_session(
     let repo = SqlxPosSessionRepository::new(state.pool.clone());
     let session = GetPosSessionHandler::new(&repo)
         .handle(GetPosSessionQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PosSessionResponse::from(&session))))
+}
+
+async fn close_pos_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ClosePosSessionRequest>,
+) -> Result<Json<ApiResponse<PosSessionResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id sesi tidak valid"))?;
+    let repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let session = ClosePosSessionHandler::new(&repo)
+        .handle(ClosePosSessionCommand {
+            id,
+            actual_cash: parse_money(&req.actual_cash)?,
+        })
         .await?;
 
     Ok(Json(ApiResponse::ok(PosSessionResponse::from(&session))))
