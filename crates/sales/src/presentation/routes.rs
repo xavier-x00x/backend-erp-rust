@@ -20,6 +20,9 @@ use crate::{
         commands::{
             close_pos_session::{ClosePosSessionCommand, ClosePosSessionHandler},
             create_customer::{CreateCustomerCommand, CreateCustomerHandler},
+            create_pos_invoice::{
+                CreatePosInvoiceCommand, CreatePosInvoiceHandler, PosInvoiceLineInput,
+            },
             create_pos_register::{CreatePosRegisterCommand, CreatePosRegisterHandler},
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
@@ -29,10 +32,15 @@ use crate::{
         },
         queries::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
+            get_pos_invoice::{GetPosInvoiceHandler, GetPosInvoiceQuery},
             get_pos_register::{GetPosRegisterHandler, GetPosRegisterQuery},
             get_pos_session::{GetPosSessionHandler, GetPosSessionQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
+            },
+            list_pos_invoices::{
+                DEFAULT_LIMIT as POS_INVOICE_DEFAULT_LIMIT, ListPosInvoicesHandler,
+                ListPosInvoicesQuery,
             },
             list_pos_registers::{
                 DEFAULT_LIMIT as POS_REGISTER_DEFAULT_LIMIT, ListPosRegistersHandler,
@@ -46,12 +54,13 @@ use crate::{
     },
     domain::pos_register::PosRegisterStatus,
     infrastructure::repositories::{
-        SqlxCustomerRepository, SqlxPosRegisterRepository, SqlxPosSessionRepository,
+        SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
+        SqlxPosSessionRepository, SqlxProductCatalogReader,
     },
     presentation::dto::{
-        ClosePosSessionRequest, CreateCustomerRequest, CreatePosRegisterRequest, CustomerResponse,
-        OpenPosSessionRequest, PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest,
-        UpdatePosRegisterRequest,
+        ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
+        CreatePosRegisterRequest, CustomerResponse, OpenPosSessionRequest, PosInvoiceResponse,
+        PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
     },
 };
 
@@ -86,6 +95,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/sales/pos-sessions/{id}/close",
             post(close_pos_session),
         )
+        .route(
+            "/api/v1/sales/pos-invoices",
+            get(list_pos_invoices).post(create_pos_invoice),
+        )
+        .route("/api/v1/sales/pos-invoices/{id}", get(get_pos_invoice))
 }
 
 async fn create_customer(
@@ -349,6 +363,103 @@ async fn list_pos_sessions(
     let data: Vec<PosSessionResponse> = sessions.iter().map(PosSessionResponse::from).collect();
 
     Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn create_pos_invoice(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePosInvoiceRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PosInvoiceResponse>>), AppError> {
+    let discount_amount = match req.discount_amount.as_deref() {
+        Some(value) => parse_money(value)?,
+        None => BigDecimal::from(0),
+    };
+    let tax_amount = match req.tax_amount.as_deref() {
+        Some(value) => parse_money(value)?,
+        None => BigDecimal::from(0),
+    };
+    let items = req
+        .items
+        .into_iter()
+        .map(|item| PosInvoiceLineInput {
+            product_id: item.product_id,
+            quantity: item.quantity,
+        })
+        .collect();
+
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let price_reader = SqlxProductCatalogReader::new();
+    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
+
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let (invoice, lines) = CreatePosInvoiceHandler::new(
+        &session_repo,
+        &invoice_repo,
+        &price_reader,
+        &stock_repo,
+        &journal_repo,
+    )
+    .handle(
+        &mut uow,
+        CreatePosInvoiceCommand {
+            pos_session_id: req.pos_session_id,
+            customer_id: req.customer_id,
+            server_user_id: req.server_user_id,
+            payment_method: req.payment_method,
+            discount_amount,
+            tax_amount,
+            items,
+        },
+    )
+    .await?;
+    uow.commit().await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PosInvoiceResponse::from_parts(
+            &invoice, &lines,
+        ))),
+    ))
+}
+
+async fn get_pos_invoice(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PosInvoiceResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id invoice tidak valid"))?;
+    let repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let (invoice, items) = GetPosInvoiceHandler::new(&repo)
+        .handle(GetPosInvoiceQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PosInvoiceResponse::from_parts(
+        &invoice, &items,
+    ))))
+}
+
+async fn list_pos_invoices(
+    State(state): State<AppState>,
+    Query(params): Query<ListPosInvoicesParams>,
+) -> Result<Json<ApiResponse<Vec<PosInvoiceResponse>>>, AppError> {
+    let repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(POS_INVOICE_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let invoices = ListPosInvoicesHandler::new(&repo)
+        .handle(ListPosInvoicesQuery { limit, offset })
+        .await?;
+    let data: Vec<PosInvoiceResponse> = invoices
+        .iter()
+        .map(|invoice| PosInvoiceResponse::from_parts(invoice, &[]))
+        .collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+pub struct ListPosInvoicesParams {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
 }
 
 #[derive(Deserialize)]

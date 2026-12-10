@@ -1,7 +1,10 @@
 use crate::domain::customer::Customer;
+use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::{PosRegister, PosRegisterStatus};
 use crate::domain::pos_session::{PosSession, PosSessionStatus};
-use crate::infrastructure::models::{CustomerRow, PosRegisterRow, PosSessionRow};
+use crate::infrastructure::models::{
+    CustomerRow, PosInvoiceItemRow, PosInvoiceRow, PosRegisterRow, PosSessionRow,
+};
 use shared::{error::AppError, time_conv::sql_to_ts};
 use uuid::Uuid;
 
@@ -65,6 +68,55 @@ impl TryFrom<PosSessionRow> for PosSession {
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("status sesi tidak dikenal")))?,
             z_report_generated: row.z_report_generated,
             created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<PosInvoiceRow> for PosInvoice {
+    type Error = AppError;
+
+    fn try_from(row: PosInvoiceRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id invoice tidak valid")))?,
+            pos_session_id: Uuid::parse_str(&row.pos_session_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_session_id tidak valid")))?,
+            customer_id: row
+                .customer_id
+                .map(|value| Uuid::parse_str(&value))
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("customer_id tidak valid")))?,
+            server_user_id: row
+                .server_user_id
+                .map(|value| Uuid::parse_str(&value))
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("server_user_id tidak valid")))?,
+            subtotal: row.subtotal,
+            discount_amount: row.discount_amount,
+            tax_amount: row.tax_amount,
+            total_amount: row.total_amount,
+            payment_method: row.payment_method,
+            status: row.status,
+            is_z_closed: row.is_z_closed,
+            created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<PosInvoiceItemRow> for PosInvoiceItem {
+    type Error = AppError;
+
+    fn try_from(row: PosInvoiceItemRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id baris invoice tidak valid")))?,
+            pos_invoice_id: Uuid::parse_str(&row.pos_invoice_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_invoice_id tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("product_id tidak valid")))?,
+            quantity: row.quantity,
+            unit_price: row.unit_price,
+            total_price: row.total_price,
         })
     }
 }

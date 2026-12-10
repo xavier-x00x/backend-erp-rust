@@ -1,4 +1,5 @@
 use crate::domain::customer::Customer;
+use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::PosRegister;
 use crate::domain::pos_session::PosSession;
 use serde::Deserialize;
@@ -95,6 +96,84 @@ pub struct OpenPosSessionRequest {
     pub user_id: Uuid,
     /// Dikirim sebagai string; kosong berarti 0.
     pub start_cash: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePosInvoiceItemRequest {
+    pub product_id: Uuid,
+    pub quantity: i32,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePosInvoiceRequest {
+    pub pos_session_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub server_user_id: Option<Uuid>,
+    pub payment_method: Option<String>,
+    /// Dikirim sebagai string; kosong berarti 0.
+    pub discount_amount: Option<String>,
+    /// Dikirim sebagai string; kosong berarti 0.
+    pub tax_amount: Option<String>,
+    pub items: Vec<CreatePosInvoiceItemRequest>,
+}
+
+#[derive(serde::Serialize)]
+pub struct PosInvoiceItemResponse {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: String,
+    pub total_price: String,
+}
+
+impl From<&PosInvoiceItem> for PosInvoiceItemResponse {
+    fn from(item: &PosInvoiceItem) -> Self {
+        Self {
+            id: item.id,
+            product_id: item.product_id,
+            quantity: item.quantity,
+            unit_price: item.unit_price.to_string(),
+            total_price: item.total_price.to_string(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct PosInvoiceResponse {
+    pub id: Uuid,
+    pub pos_session_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub server_user_id: Option<Uuid>,
+    pub subtotal: String,
+    pub discount_amount: String,
+    pub tax_amount: String,
+    pub total_amount: String,
+    pub payment_method: Option<String>,
+    pub status: String,
+    pub is_z_closed: bool,
+    pub created_at: jiff::Timestamp,
+    pub items: Vec<PosInvoiceItemResponse>,
+}
+
+impl PosInvoiceResponse {
+    /// Response invoice beserta barisnya; daftar memakai `items` kosong.
+    pub fn from_parts(invoice: &PosInvoice, items: &[PosInvoiceItem]) -> Self {
+        Self {
+            id: invoice.id,
+            pos_session_id: invoice.pos_session_id,
+            customer_id: invoice.customer_id,
+            server_user_id: invoice.server_user_id,
+            subtotal: invoice.subtotal.to_string(),
+            discount_amount: invoice.discount_amount.to_string(),
+            tax_amount: invoice.tax_amount.to_string(),
+            total_amount: invoice.total_amount.to_string(),
+            payment_method: invoice.payment_method.clone(),
+            status: invoice.status.clone(),
+            is_z_closed: invoice.is_z_closed,
+            created_at: invoice.created_at,
+            items: items.iter().map(PosInvoiceItemResponse::from).collect(),
+        }
+    }
 }
 
 #[derive(Deserialize)]

@@ -41,3 +41,29 @@ pub struct PosSessionRow {
     pub z_report_generated: bool,
     pub created_at: PrimitiveDateTime,
 }
+
+#[derive(Debug, FromRow)]
+pub struct PosInvoiceRow {
+    pub id: String,
+    pub pos_session_id: String,
+    pub customer_id: Option<String>,
+    pub server_user_id: Option<String>,
+    pub subtotal: bigdecimal::BigDecimal,
+    pub discount_amount: bigdecimal::BigDecimal,
+    pub tax_amount: bigdecimal::BigDecimal,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub payment_method: Option<String>,
+    pub status: String,
+    pub is_z_closed: bool,
+    pub created_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PosInvoiceItemRow {
+    pub id: String,
+    pub pos_invoice_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
