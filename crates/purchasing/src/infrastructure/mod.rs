@@ -1,6 +1,9 @@
 pub mod mapper;
 pub mod models;
+pub mod pin_verifier;
 pub mod repositories;
+
+pub use pin_verifier::IdentityPinVerifier;
 
 pub use repositories::goods_receipt_item_repository::SqlxGoodsReceiptItemRepository;
 pub use repositories::goods_receipt_repository::SqlxGoodsReceiptRepository;

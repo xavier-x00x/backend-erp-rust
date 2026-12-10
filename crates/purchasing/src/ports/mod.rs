@@ -1,5 +1,6 @@
 pub mod goods_receipt_item_repository;
 pub mod goods_receipt_repository;
+pub mod pin_verifier;
 pub mod product_supplier_repository;
 pub mod purchase_invoice_item_repository;
 pub mod purchase_invoice_repository;
@@ -9,6 +10,7 @@ pub mod supplier_repository;
 
 pub use goods_receipt_item_repository::GoodsReceiptItemRepository;
 pub use goods_receipt_repository::GoodsReceiptRepository;
+pub use pin_verifier::PinVerifier;
 pub use product_supplier_repository::ProductSupplierRepository;
 pub use purchase_invoice_item_repository::PurchaseInvoiceItemRepository;
 pub use purchase_invoice_repository::PurchaseInvoiceRepository;

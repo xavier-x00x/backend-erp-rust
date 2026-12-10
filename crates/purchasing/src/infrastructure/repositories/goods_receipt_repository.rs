@@ -24,7 +24,7 @@ use inventory::{
 };
 use jiff::Timestamp;
 use shared::{
-    error::{AppError, map_write_violation},
+    error::{AppError, map_foreign_key_violation, map_write_violation},
     time_conv::ts_to_sql,
     uow::UnitOfWork,
 };
@@ -123,6 +123,42 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         })?;
 
         Ok(())
+    }
+
+    async fn approve_over_receive(
+        &self,
+        id: Uuid,
+        approver_id: Uuid,
+    ) -> Result<GoodsReceipt, AppError> {
+        // Hanya penerimaan yang belum diposting yang bisa disetujui, supaya
+        // izin tidak berlaku surut pada penerimaan yang sudah masuk stok.
+        let result = sqlx::query(
+            "UPDATE goods_receipts SET is_over_received_override = TRUE, \
+             override_approved_by_id = ? WHERE id = ? AND status = ?",
+        )
+        .bind(approver_id.to_string())
+        .bind(id.to_string())
+        .bind(STATUS_PENDING)
+        .execute(&self.pool)
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "pengguna tidak ditemukan"))?;
+
+        if result.rows_affected() == 0 {
+            let status: Option<String> =
+                sqlx::query_scalar("SELECT status FROM goods_receipts WHERE id = ?")
+                    .bind(id.to_string())
+                    .fetch_optional(&self.pool)
+                    .await?;
+
+            return match status {
+                Some(_) => Err(AppError::conflict("penerimaan sudah diposting")),
+                None => Err(AppError::not_found("penerimaan barang tidak ditemukan")),
+            };
+        }
+
+        self.find_by_id(id)
+            .await?
+            .ok_or_else(|| AppError::not_found("penerimaan barang tidak ditemukan"))
     }
 
     async fn post(

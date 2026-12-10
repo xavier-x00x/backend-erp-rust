@@ -61,6 +61,13 @@ pub struct ResetPasswordRequest {
     pub password: String,
 }
 
+/// Body `PUT /api/v1/identity/users/{id}/pin` (admin).
+#[derive(Debug, Deserialize, Validate)]
+pub struct SetPinRequest {
+    #[validate(length(equal = 6, message = "PIN harus 6 angka"))]
+    pub pin: String,
+}
+
 /// Body `PUT /api/v1/identity/me/password`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct ChangeOwnPasswordRequest {

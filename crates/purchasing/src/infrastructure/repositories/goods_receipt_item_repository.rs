@@ -94,15 +94,15 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         quantity: i32,
         rejected_quantity: i32,
     ) -> Result<(), AppError> {
-        let po_id: Option<String> =
-            sqlx::query_scalar("SELECT purchase_order_id FROM goods_receipts WHERE id = ?")
-                .bind(goods_receipt_id.to_string())
-                .fetch_optional(&self.pool)
-                .await?;
+        let receipt: Option<(String, bool)> = sqlx::query_as(
+            "SELECT purchase_order_id, is_over_received_override FROM goods_receipts WHERE id = ?",
+        )
+        .bind(goods_receipt_id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
 
-        let po_id = match po_id {
-            Some(id) => id,
-            None => return Ok(()),
+        let Some((po_id, override_approved)) = receipt else {
+            return Ok(());
         };
 
         let po_status: Option<String> =
@@ -124,6 +124,11 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
             return Err(AppError::validation(
                 "jumlah ditolak melebihi jumlah diterima",
             ));
+        }
+
+        // Penerimaan yang sudah disetujui lewat PIN tidak dibatasi pesanan.
+        if override_approved {
+            return Ok(());
         }
 
         // Jika baris PO dirujuk, validasi terhadap baris itu; kalau tidak,

@@ -14,6 +14,7 @@ use crate::{
             allocate_purchase_invoices::{
                 AllocatePurchaseInvoicesCommand, AllocatePurchaseInvoicesHandler,
             },
+            approve_over_receive::{ApproveOverReceiveCommand, ApproveOverReceiveHandler},
             approve_purchase_order::{ApprovePurchaseOrderCommand, ApprovePurchaseOrderHandler},
             create_goods_receipt::{CreateGoodsReceiptCommand, CreateGoodsReceiptHandler},
             create_goods_receipt_item::{
@@ -74,24 +75,28 @@ use crate::{
             list_suppliers::{DEFAULT_LIMIT, ListSuppliersHandler, ListSuppliersQuery},
         },
     },
-    infrastructure::repositories::{
-        goods_receipt_item_repository::SqlxGoodsReceiptItemRepository,
-        goods_receipt_repository::SqlxGoodsReceiptRepository,
-        product_supplier_repository::SqlxProductSupplierRepository,
-        purchase_invoice_item_repository::SqlxPurchaseInvoiceItemRepository,
-        purchase_invoice_repository::SqlxPurchaseInvoiceRepository,
-        purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
-        purchase_order_repository::SqlxPurchaseOrderRepository,
-        supplier_repository::SqlxSupplierRepository,
+    infrastructure::{
+        pin_verifier::IdentityPinVerifier,
+        repositories::{
+            goods_receipt_item_repository::SqlxGoodsReceiptItemRepository,
+            goods_receipt_repository::SqlxGoodsReceiptRepository,
+            product_supplier_repository::SqlxProductSupplierRepository,
+            purchase_invoice_item_repository::SqlxPurchaseInvoiceItemRepository,
+            purchase_invoice_repository::SqlxPurchaseInvoiceRepository,
+            purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
+            purchase_order_repository::SqlxPurchaseOrderRepository,
+            supplier_repository::SqlxSupplierRepository,
+        },
     },
     presentation::dto::{
         AllocatePurchaseInvoicesRequest, ApAgingBucketResponse, ApAgingResponse,
-        CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest, CreateProductSupplierRequest,
-        CreatePurchaseInvoiceItemRequest, CreatePurchaseInvoiceRequest,
-        CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest, CreateSupplierRequest,
-        GoodsReceiptItemResponse, GoodsReceiptResponse, PayPurchaseInvoiceRequest,
-        ProductSupplierResponse, PurchaseInvoiceItemResponse, PurchaseInvoiceResponse,
-        PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierResponse,
+        ApproveOverReceiveRequest, CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest,
+        CreateProductSupplierRequest, CreatePurchaseInvoiceItemRequest,
+        CreatePurchaseInvoiceRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
+        CreateSupplierRequest, GoodsReceiptItemResponse, GoodsReceiptResponse,
+        PayPurchaseInvoiceRequest, ProductSupplierResponse, PurchaseInvoiceItemResponse,
+        PurchaseInvoiceResponse, PurchaseOrderItemResponse, PurchaseOrderResponse,
+        SupplierResponse,
     },
 };
 
@@ -142,6 +147,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/purchasing/goods-receipts/{id}/post",
             post(post_goods_receipt),
+        )
+        .route(
+            "/api/v1/purchasing/goods-receipts/{id}/approve-over-receive",
+            post(approve_over_receive),
         )
         .route(
             "/api/v1/purchasing/goods-receipt-items",
@@ -511,6 +520,30 @@ async fn post_goods_receipt(
 
     let receipt = PostGoodsReceiptHandler::new(&receipts, &items)
         .handle(PostGoodsReceiptCommand { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))
+}
+
+/// `POST .../approve-over-receive` → `200` bila PIN approver sah.
+///
+/// Setelah disetujui, baris penerimaan itu boleh melebihi sisa pesanan.
+async fn approve_over_receive(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ApproveOverReceiveRequest>,
+) -> Result<Json<ApiResponse<GoodsReceiptResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id penerimaan barang tidak valid"))?;
+    let receipts = SqlxGoodsReceiptRepository::new(state.pool.clone());
+    let pins = IdentityPinVerifier::new(state.pool.clone());
+
+    let receipt = ApproveOverReceiveHandler::new(&receipts, &pins)
+        .handle(ApproveOverReceiveCommand {
+            receipt_id: id,
+            approver_id: req.approver_id,
+            pin: req.pin,
+        })
         .await?;
 
     Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))

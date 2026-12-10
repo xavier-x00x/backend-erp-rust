@@ -8,5 +8,7 @@ pub mod deactivate_user;
 pub mod login;
 pub mod logout;
 pub mod reset_password;
+pub mod set_pin;
 pub mod set_role_permissions;
 pub mod update_user;
+pub mod verify_pin;

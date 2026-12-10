@@ -136,6 +136,8 @@ CREATE TABLE IF NOT EXISTS users (
     id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     email         VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    -- PIN persetujuan (migration 0008); NULL berarti belum diatur.
+    pin_hash      VARCHAR(255) NULL,
     full_name     VARCHAR(255) NULL,
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     role          VARCHAR(50) NOT NULL DEFAULT 'user',

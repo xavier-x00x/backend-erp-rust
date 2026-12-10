@@ -12,11 +12,59 @@ use crate::{
         user::User,
     },
     ports::{
+        pin_repository::PinRepository,
         role_repository::RoleRepository,
         session_repository::{Session, SessionRepository},
         user_repository::{UserFilter, UserRepository},
     },
 };
+
+/// Repository PIN in-memory. Bukan untuk produksi.
+///
+/// Berbeda dari implementasi sqlx, repository ini tidak membedakan user yang
+/// tidak ada dari user yang belum punya PIN.
+#[derive(Default)]
+pub struct FakePinRepository {
+    pins: Mutex<Vec<(Uuid, String)>>,
+}
+
+impl FakePinRepository {
+    /// Membuat repository kosong.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Menyimpan hash PIN tanpa aturan bisnis, untuk menyiapkan data test.
+    pub fn seed_pin(&self, user_id: Uuid, pin_hash: &str) {
+        self.pins
+            .lock()
+            .expect("mutex test tidak poison")
+            .push((user_id, pin_hash.to_string()));
+    }
+}
+
+#[async_trait::async_trait]
+impl PinRepository for FakePinRepository {
+    async fn find_pin_hash(&self, user_id: Uuid) -> Result<Option<String>, AppError> {
+        let pins = self.pins.lock().expect("mutex test tidak poison");
+
+        Ok(pins
+            .iter()
+            .find(|(id, _)| *id == user_id)
+            .map(|(_, hash)| hash.clone()))
+    }
+
+    async fn set_pin_hash(&self, user_id: Uuid, pin_hash: &str) -> Result<(), AppError> {
+        let mut pins = self.pins.lock().expect("mutex test tidak poison");
+
+        match pins.iter_mut().find(|(id, _)| *id == user_id) {
+            Some(slot) => slot.1 = pin_hash.to_string(),
+            None => pins.push((user_id, pin_hash.to_string())),
+        }
+
+        Ok(())
+    }
+}
 
 /// Repository user in-memory. Bukan untuk produksi.
 #[derive(Default)]

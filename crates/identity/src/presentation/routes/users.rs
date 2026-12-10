@@ -25,6 +25,7 @@ use crate::{
             create_user::{CreateUserCommand, CreateUserHandler},
             deactivate_user::{DeactivateUserCommand, DeactivateUserHandler},
             reset_password::{ResetPasswordCommand, ResetPasswordHandler},
+            set_pin::{SetPinCommand, SetPinHandler},
             update_user::{UpdateUserCommand, UpdateUserHandler},
         },
         queries::{
@@ -32,9 +33,12 @@ use crate::{
             list_users::{self, ListUsersHandler, ListUsersQuery},
         },
     },
-    infrastructure::repositories::user_repository::SqlxUserRepository,
+    infrastructure::repositories::{
+        pin_repository::SqlxPinRepository, user_repository::SqlxUserRepository,
+    },
     presentation::dto::{
-        CreateUserRequest, ListUsersParams, ResetPasswordRequest, UpdateUserRequest, UserResponse,
+        CreateUserRequest, ListUsersParams, ResetPasswordRequest, SetPinRequest, UpdateUserRequest,
+        UserResponse,
     },
 };
 
@@ -61,6 +65,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             patch(update_user).delete(deactivate_user),
         )
         .route("/api/v1/identity/users/{id}/password", put(reset_password))
+        .route("/api/v1/identity/users/{id}/pin", put(set_pin))
         .route_layer(axum_middleware::from_fn_with_state(
             PermissionGuard::new(std::sync::Arc::clone(&state.permissions), PERMISSION_MANAGE),
             middleware::permission,
@@ -180,6 +185,28 @@ async fn reset_password(
         .handle(ResetPasswordCommand {
             id,
             password: req.password,
+        })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/identity/users/{id}/pin` → `204`, PIN persetujuan diganti.
+async fn set_pin(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<SetPinRequest>,
+) -> Result<StatusCode, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_id(&id)?;
+    let repo = SqlxPinRepository::new(state.pool.clone());
+
+    SetPinHandler::new(&repo)
+        .handle(SetPinCommand {
+            user_id: id,
+            pin: req.pin,
         })
         .await?;
 

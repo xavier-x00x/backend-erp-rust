@@ -168,6 +168,15 @@ pub struct GoodsReceiptResponse {
     pub status: String,
     pub notes: Option<String>,
     pub received_at: Option<jiff::Timestamp>,
+    pub is_over_received_override: bool,
+    pub override_approved_by: Option<Uuid>,
+}
+
+/// Body `POST /api/v1/purchasing/goods-receipts/{id}/approve-over-receive`.
+#[derive(Deserialize)]
+pub struct ApproveOverReceiveRequest {
+    pub approver_id: Uuid,
+    pub pin: String,
 }
 
 impl From<&GoodsReceipt> for GoodsReceiptResponse {
@@ -181,6 +190,8 @@ impl From<&GoodsReceipt> for GoodsReceiptResponse {
             status: receipt.status.clone(),
             notes: receipt.notes.clone(),
             received_at: receipt.received_at,
+            is_over_received_override: receipt.is_over_received_override,
+            override_approved_by: receipt.override_approved_by,
         }
     }
 }

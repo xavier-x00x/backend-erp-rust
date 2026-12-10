@@ -13,6 +13,16 @@ pub trait GoodsReceiptRepository: Send + Sync {
     ) -> Result<Vec<GoodsReceipt>, AppError>;
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError>;
 
+    /// Izinkan penerimaan ini melebihi jumlah pesanan.
+    ///
+    /// Hanya untuk penerimaan yang belum diposting; `404` bila tidak ada dan
+    /// `409` bila sudah diposting.
+    async fn approve_over_receive(
+        &self,
+        id: Uuid,
+        approver_id: Uuid,
+    ) -> Result<GoodsReceipt, AppError>;
+
     /// Tulis efek posting dalam satu transaksi: status penerimaan, stok, jurnal.
     async fn post(
         &self,
