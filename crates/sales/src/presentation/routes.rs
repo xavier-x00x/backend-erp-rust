@@ -24,6 +24,9 @@ use crate::{
                 CreatePosInvoiceCommand, CreatePosInvoiceHandler, PosInvoiceLineInput,
             },
             create_pos_register::{CreatePosRegisterCommand, CreatePosRegisterHandler},
+            create_pos_return::{
+                CreatePosReturnCommand, CreatePosReturnHandler, PosReturnLineInput,
+            },
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
             open_pos_session::{OpenPosSessionCommand, OpenPosSessionHandler},
@@ -34,6 +37,7 @@ use crate::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
             get_pos_invoice::{GetPosInvoiceHandler, GetPosInvoiceQuery},
             get_pos_register::{GetPosRegisterHandler, GetPosRegisterQuery},
+            get_pos_return::{GetPosReturnHandler, GetPosReturnQuery},
             get_pos_session::{GetPosSessionHandler, GetPosSessionQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
@@ -46,6 +50,10 @@ use crate::{
                 DEFAULT_LIMIT as POS_REGISTER_DEFAULT_LIMIT, ListPosRegistersHandler,
                 ListPosRegistersQuery,
             },
+            list_pos_returns::{
+                DEFAULT_LIMIT as POS_RETURN_DEFAULT_LIMIT, ListPosReturnsHandler,
+                ListPosReturnsQuery,
+            },
             list_pos_sessions::{
                 DEFAULT_LIMIT as POS_SESSION_DEFAULT_LIMIT, ListPosSessionsHandler,
                 ListPosSessionsQuery,
@@ -55,12 +63,13 @@ use crate::{
     domain::pos_register::PosRegisterStatus,
     infrastructure::repositories::{
         SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
-        SqlxPosSessionRepository, SqlxProductCatalogReader,
+        SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
     },
     presentation::dto::{
         ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
-        CreatePosRegisterRequest, CustomerResponse, OpenPosSessionRequest, PosInvoiceResponse,
-        PosRegisterResponse, PosSessionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
+        CreatePosRegisterRequest, CreatePosReturnRequest, CustomerResponse, OpenPosSessionRequest,
+        PosInvoiceResponse, PosRegisterResponse, PosReturnResponse, PosSessionResponse,
+        UpdateCustomerRequest, UpdatePosRegisterRequest,
     },
 };
 
@@ -100,6 +109,11 @@ pub fn router() -> Router<AppState> {
             get(list_pos_invoices).post(create_pos_invoice),
         )
         .route("/api/v1/sales/pos-invoices/{id}", get(get_pos_invoice))
+        .route(
+            "/api/v1/sales/pos-returns",
+            get(list_pos_returns).post(create_pos_return),
+        )
+        .route("/api/v1/sales/pos-returns/{id}", get(get_pos_return))
 }
 
 async fn create_customer(
@@ -454,6 +468,93 @@ async fn list_pos_invoices(
         .collect();
 
     Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn create_pos_return(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePosReturnRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PosReturnResponse>>), AppError> {
+    let items = req
+        .items
+        .into_iter()
+        .map(|item| PosReturnLineInput {
+            product_id: item.product_id,
+            quantity: item.quantity,
+        })
+        .collect();
+
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
+
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let (pos_return, lines) = CreatePosReturnHandler::new(
+        &invoice_repo,
+        &return_repo,
+        &session_repo,
+        &stock_repo,
+        &journal_repo,
+    )
+    .handle(
+        &mut uow,
+        CreatePosReturnCommand {
+            pos_invoice_id: req.pos_invoice_id,
+            reason: req.reason,
+            items,
+        },
+    )
+    .await?;
+    uow.commit().await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PosReturnResponse::from_parts(
+            &pos_return,
+            &lines,
+        ))),
+    ))
+}
+
+async fn get_pos_return(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PosReturnResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id retur tidak valid"))?;
+    let repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let (pos_return, items) = GetPosReturnHandler::new(&repo)
+        .handle(GetPosReturnQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PosReturnResponse::from_parts(
+        &pos_return,
+        &items,
+    ))))
+}
+
+async fn list_pos_returns(
+    State(state): State<AppState>,
+    Query(params): Query<ListPosReturnsParams>,
+) -> Result<Json<ApiResponse<Vec<PosReturnResponse>>>, AppError> {
+    let repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(POS_RETURN_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let returns = ListPosReturnsHandler::new(&repo)
+        .handle(ListPosReturnsQuery { limit, offset })
+        .await?;
+    let data: Vec<PosReturnResponse> = returns
+        .iter()
+        .map(|pos_return| PosReturnResponse::from_parts(pos_return, &[]))
+        .collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+pub struct ListPosReturnsParams {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
 }
 
 #[derive(Deserialize)]

@@ -121,7 +121,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         self.invoice_repo.create(uow, &invoice, &items).await?;
 
         // Penjualan tunai menambah kas yang diharapkan saat sesi ditutup.
-        if is_cash(&invoice) {
+        if invoice.is_cash() {
             self.session_repo
                 .add_expected_cash(uow, invoice.pos_session_id, &invoice.total_amount)
                 .await?;
@@ -135,14 +135,6 @@ impl<'a> CreatePosInvoiceHandler<'a> {
     }
 }
 
-/// Benar bila invoice dibayar tunai sehingga kas laci bertambah.
-fn is_cash(invoice: &PosInvoice) -> bool {
-    invoice
-        .payment_method
-        .as_deref()
-        .is_some_and(|method| method.eq_ignore_ascii_case("CASH"))
-}
-
 /// Jurnal penjualan: debit kas/bank, kredit pendapatan.
 fn journal_command(invoice: &PosInvoice) -> Result<PostJournalEntryCommand, AppError> {
     let entry_date = invoice
@@ -152,7 +144,7 @@ fn journal_command(invoice: &PosInvoice) -> Result<PostJournalEntryCommand, AppE
         .date();
     let description = format!("Penjualan POS {}", invoice.id);
     let zero = BigDecimal::from(0);
-    let debit_account = if is_cash(invoice) {
+    let debit_account = if invoice.is_cash() {
         CASH_ACCOUNT_CODE
     } else {
         BANK_ACCOUNT_CODE

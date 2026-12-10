@@ -155,4 +155,27 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
         Ok(())
     }
+
+    async fn subtract_expected_cash(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        amount: &BigDecimal,
+    ) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE pos_sessions SET expected_cash = expected_cash - ? \
+             WHERE id = ? AND status = ?",
+        )
+        .bind(amount)
+        .bind(id.to_string())
+        .bind(PosSessionStatus::Open.as_str())
+        .execute(uow.conn())
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::conflict("sesi sudah ditutup"));
+        }
+
+        Ok(())
+    }
 }

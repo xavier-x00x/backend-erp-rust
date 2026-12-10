@@ -1,9 +1,11 @@
 use crate::domain::customer::Customer;
 use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::{PosRegister, PosRegisterStatus};
+use crate::domain::pos_return::{PosReturn, PosReturnItem};
 use crate::domain::pos_session::{PosSession, PosSessionStatus};
 use crate::infrastructure::models::{
-    CustomerRow, PosInvoiceItemRow, PosInvoiceRow, PosRegisterRow, PosSessionRow,
+    CustomerRow, PosInvoiceItemRow, PosInvoiceRow, PosRegisterRow, PosReturnItemRow, PosReturnRow,
+    PosSessionRow,
 };
 use shared::{error::AppError, time_conv::sql_to_ts};
 use uuid::Uuid;
@@ -99,6 +101,49 @@ impl TryFrom<PosInvoiceRow> for PosInvoice {
             status: row.status,
             is_z_closed: row.is_z_closed,
             created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<PosReturnRow> for PosReturn {
+    type Error = AppError;
+
+    fn try_from(row: PosReturnRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id retur tidak valid")))?,
+            pos_session_id: Uuid::parse_str(&row.pos_session_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_session_id tidak valid")))?,
+            customer_id: row
+                .customer_id
+                .map(|value| Uuid::parse_str(&value))
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("customer_id tidak valid")))?,
+            pos_invoice_id: Uuid::parse_str(row.pos_invoice_id.as_deref().ok_or_else(|| {
+                AppError::Internal(anyhow::anyhow!("pos_invoice_id retur kosong"))
+            })?)
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_invoice_id tidak valid")))?,
+            reason: row.reason,
+            total_amount: row.total_amount,
+            status: row.status,
+            created_at: sql_to_ts(row.created_at)?,
+        })
+    }
+}
+
+impl TryFrom<PosReturnItemRow> for PosReturnItem {
+    type Error = AppError;
+
+    fn try_from(row: PosReturnItemRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id baris retur tidak valid")))?,
+            pos_return_id: Uuid::parse_str(&row.pos_return_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_return_id tidak valid")))?,
+            product_id: Uuid::parse_str(&row.product_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("product_id tidak valid")))?,
+            quantity: row.quantity,
+            refund_amount: row.refund_amount,
         })
     }
 }

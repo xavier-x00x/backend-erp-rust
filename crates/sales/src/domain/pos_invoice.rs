@@ -77,6 +77,14 @@ pub struct PosInvoice {
 }
 
 impl PosInvoice {
+    /// Benar bila invoice dibayar tunai sehingga kas laci bertambah atau
+    /// berkurang saat retur.
+    pub fn is_cash(&self) -> bool {
+        self.payment_method
+            .as_deref()
+            .is_some_and(|method| method.eq_ignore_ascii_case("CASH"))
+    }
+
     /// Membuat invoice dan barisnya sekaligus.
     ///
     /// Total dihitung di server: subtotal − diskon + pajak. Kesalahan aturan

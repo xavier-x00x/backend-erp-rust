@@ -1,6 +1,7 @@
 use crate::domain::customer::Customer;
 use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::PosRegister;
+use crate::domain::pos_return::{PosReturn, PosReturnItem};
 use crate::domain::pos_session::PosSession;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -172,6 +173,68 @@ impl PosInvoiceResponse {
             is_z_closed: invoice.is_z_closed,
             created_at: invoice.created_at,
             items: items.iter().map(PosInvoiceItemResponse::from).collect(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePosReturnItemRequest {
+    pub product_id: Uuid,
+    pub quantity: i32,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePosReturnRequest {
+    pub pos_invoice_id: Uuid,
+    pub reason: Option<String>,
+    pub items: Vec<CreatePosReturnItemRequest>,
+}
+
+#[derive(serde::Serialize)]
+pub struct PosReturnItemResponse {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub refund_amount: String,
+}
+
+impl From<&PosReturnItem> for PosReturnItemResponse {
+    fn from(item: &PosReturnItem) -> Self {
+        Self {
+            id: item.id,
+            product_id: item.product_id,
+            quantity: item.quantity,
+            refund_amount: item.refund_amount.to_string(),
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct PosReturnResponse {
+    pub id: Uuid,
+    pub pos_session_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub pos_invoice_id: Uuid,
+    pub reason: Option<String>,
+    pub total_amount: String,
+    pub status: String,
+    pub created_at: jiff::Timestamp,
+    pub items: Vec<PosReturnItemResponse>,
+}
+
+impl PosReturnResponse {
+    /// Response retur beserta barisnya; daftar memakai `items` kosong.
+    pub fn from_parts(pos_return: &PosReturn, items: &[PosReturnItem]) -> Self {
+        Self {
+            id: pos_return.id,
+            pos_session_id: pos_return.pos_session_id,
+            customer_id: pos_return.customer_id,
+            pos_invoice_id: pos_return.pos_invoice_id,
+            reason: pos_return.reason.clone(),
+            total_amount: pos_return.total_amount.to_string(),
+            status: pos_return.status.clone(),
+            created_at: pos_return.created_at,
+            items: items.iter().map(PosReturnItemResponse::from).collect(),
         }
     }
 }

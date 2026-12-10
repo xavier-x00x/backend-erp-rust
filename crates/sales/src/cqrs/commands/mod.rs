@@ -2,6 +2,7 @@ pub mod close_pos_session;
 pub mod create_customer;
 pub mod create_pos_invoice;
 pub mod create_pos_register;
+pub mod create_pos_return;
 pub mod deactivate_customer;
 pub mod deactivate_pos_register;
 pub mod open_pos_session;

@@ -59,6 +59,27 @@ pub struct PosInvoiceRow {
 }
 
 #[derive(Debug, FromRow)]
+pub struct PosReturnRow {
+    pub id: String,
+    pub pos_session_id: String,
+    pub customer_id: Option<String>,
+    pub pos_invoice_id: Option<String>,
+    pub reason: Option<String>,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub status: String,
+    pub created_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PosReturnItemRow {
+    pub id: String,
+    pub pos_return_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub refund_amount: bigdecimal::BigDecimal,
+}
+
+#[derive(Debug, FromRow)]
 pub struct PosInvoiceItemRow {
     pub id: String,
     pub pos_invoice_id: String,

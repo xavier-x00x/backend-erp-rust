@@ -54,6 +54,40 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         Ok(Some((invoice, items)))
     }
 
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<(PosInvoice, Vec<PosInvoiceItem>)>, AppError> {
+        let row = sqlx::query_as::<_, PosInvoiceRow>(
+            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+             discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
+             created_at FROM pos_invoices WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let invoice: PosInvoice = row.try_into()?;
+
+        let item_rows = sqlx::query_as::<_, PosInvoiceItemRow>(
+            "SELECT id, pos_invoice_id, product_id, quantity, unit_price, total_price \
+             FROM pos_invoice_items WHERE pos_invoice_id = ? ORDER BY id ASC",
+        )
+        .bind(id.to_string())
+        .fetch_all(uow.conn())
+        .await?;
+        let items = item_rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<Result<Vec<PosInvoiceItem>, AppError>>()?;
+
+        Ok(Some((invoice, items)))
+    }
+
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosInvoice>, AppError> {
         let rows = sqlx::query_as::<_, PosInvoiceRow>(
             "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \

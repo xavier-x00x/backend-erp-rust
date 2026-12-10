@@ -1,0 +1,397 @@
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use bigdecimal::BigDecimal;
+use sales::presentation::routes::router;
+use serde_json::{Value, json};
+use serial_test::serial;
+use shared::{config::Config, state::AppState};
+use sqlx::MySqlPool;
+use std::str::FromStr;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
+
+async fn test_pool() -> MySqlPool {
+    MySqlPool::connect(TEST_DATABASE_URL).await.expect("db")
+}
+
+async fn reset_all(pool: &MySqlPool) {
+    let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
+        .execute(&mut *conn)
+        .await
+        .expect("matikan fk");
+    for statement in [
+        "DELETE FROM pos_returns",
+        "DELETE FROM pos_invoices",
+        "DELETE FROM pos_sessions",
+        "DELETE FROM pos_registers",
+        "DELETE FROM products WHERE sku LIKE 'SKU-UJI-%'",
+        "DELETE FROM users WHERE email LIKE 'uji-%'",
+        "DELETE FROM journal_entry_lines WHERE journal_entry_id IN \
+         (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%')",
+        "DELETE FROM journal_entries WHERE reference_number LIKE 'POS-%'",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect("reset tabel");
+    }
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
+        .execute(&mut *conn)
+        .await
+        .expect("nyalakan fk");
+}
+
+async fn seed_accounts(pool: &MySqlPool) {
+    for (id, code, name) in [
+        ("00000000-0000-4000-8000-0000000007b1", "1-1000", "Kas"),
+        ("00000000-0000-4000-8000-0000000007b2", "1-1100", "Bank"),
+        (
+            "00000000-0000-4000-8000-0000000007b3",
+            "4-1000",
+            "Pendapatan Penjualan",
+        ),
+    ] {
+        let account_type = if code.starts_with('4') {
+            "Revenue"
+        } else {
+            "Asset"
+        };
+        sqlx::query(
+            "INSERT IGNORE INTO chart_of_accounts (id, code, name, type) VALUES (?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(code)
+        .bind(name)
+        .bind(account_type)
+        .execute(pool)
+        .await
+        .expect("seed akun");
+    }
+}
+
+async fn seed_session(pool: &MySqlPool, start_cash: &str) -> (Uuid, Uuid) {
+    let register_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO pos_registers (id, name, code, status, starting_cash) \
+         VALUES (?, 'Kasir Uji', 'POS-UJI', 'active', 0)",
+    )
+    .bind(register_id.to_string())
+    .execute(pool)
+    .await
+    .expect("seed register");
+
+    let user_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO users (id, email, password_hash, full_name, is_active, role) \
+         VALUES (?, ?, 'hash-uji', 'Kasir Uji', TRUE, 'admin')",
+    )
+    .bind(user_id.to_string())
+    .bind(format!("uji-{user_id}@contoh.id"))
+    .execute(pool)
+    .await
+    .expect("seed user");
+
+    let cash = BigDecimal::from_str(start_cash).expect("kas valid");
+    let session_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO pos_sessions (id, pos_register_id, user_id, start_cash, expected_cash, \
+         status) VALUES (?, ?, ?, ?, ?, 'open')",
+    )
+    .bind(session_id.to_string())
+    .bind(register_id.to_string())
+    .bind(user_id.to_string())
+    .bind(&cash)
+    .bind(&cash)
+    .execute(pool)
+    .await
+    .expect("seed sesi");
+
+    (session_id, user_id)
+}
+
+async fn seed_product(pool: &MySqlPool, price: &str, stock: i32) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO products (id, sku, name, price, stock_quantity, is_active) \
+         VALUES (?, ?, 'Produk Uji', ?, ?, TRUE)",
+    )
+    .bind(id.to_string())
+    .bind(format!("SKU-UJI-{id}"))
+    .bind(BigDecimal::from_str(price).expect("harga valid"))
+    .bind(stock)
+    .execute(pool)
+    .await
+    .expect("seed produk");
+
+    id
+}
+
+async fn stock_of(pool: &MySqlPool, product_id: Uuid) -> i32 {
+    sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
+        .bind(product_id.to_string())
+        .fetch_one(pool)
+        .await
+        .expect("baca stok")
+}
+
+async fn expected_cash(pool: &MySqlPool, session_id: Uuid) -> BigDecimal {
+    sqlx::query_scalar("SELECT expected_cash FROM pos_sessions WHERE id = ?")
+        .bind(session_id.to_string())
+        .fetch_one(pool)
+        .await
+        .expect("baca kas")
+}
+
+async fn send(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let builder = Request::builder().method(method).uri(uri);
+    let req = match body {
+        Some(body) => builder
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string())),
+        None => builder.body(Body::empty()),
+    }
+    .expect("request valid");
+
+    let res = app.clone().oneshot(req).await.expect("handler berjalan");
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .expect("body terbaca");
+
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn config() -> Config {
+    Config {
+        app_port: 0,
+        database_url: TEST_DATABASE_URL.to_string(),
+        jwt_secret: "rahasia-uji-minimal-32-karakter-ya".to_string(),
+        jwt_expiry_seconds: 3600,
+    }
+}
+
+#[tokio::test]
+#[serial]
+async fn retur_tunai_mengembalikan_stok_jurnal_dan_kas() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "100000.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 3 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+    assert_eq!(stock_of(&pool, product_id).await, 2);
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("130000.00").expect("valid")
+    );
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "reason": "  rusak  ",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["total_amount"], "20000.00");
+    assert_eq!(response["data"]["reason"], "rusak");
+    assert_eq!(response["data"]["status"], "posted");
+    assert_eq!(response["data"]["items"][0]["quantity"], 2);
+    assert_eq!(response["data"]["items"][0]["refund_amount"], "20000.00");
+    let return_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    assert_eq!(stock_of(&pool, product_id).await, 4, "stok kembali");
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("110000.00").expect("valid"),
+        "kas sesi berkurang sebesar refund"
+    );
+
+    let credit: Option<BigDecimal> = sqlx::query_scalar(
+        "SELECT SUM(jel.credit) FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.journal_entry_id \
+         WHERE je.reference_number = ?",
+    )
+    .bind(format!("POS-RET-{return_id}"))
+    .fetch_one(&pool)
+    .await
+    .expect("baca jurnal");
+    assert_eq!(
+        credit,
+        Some(BigDecimal::from_str("20000.00").expect("valid"))
+    );
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-returns/{return_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        response["data"]["items"].as_array().expect("array").len(),
+        1
+    );
+
+    let (status, response) = send(&app, "GET", "/api/v1/sales/pos-returns", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"].as_array().expect("array").len(), 1);
+
+    // Retur sisa satu barang: seluruh invoice sudah diretur.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(stock_of(&pool, product_id).await, 5);
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("100000.00").expect("valid")
+    );
+}
+
+#[tokio::test]
+#[serial]
+async fn retur_menolak_melebihi_pembelian_dan_sesi_tutup() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "0.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "TRANSFER",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+    let expected_before = expected_cash(&pool, session_id).await;
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+    assert_eq!(stock_of(&pool, product_id).await, 4, "stok tidak berubah");
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": Uuid::now_v7(),
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(response["errors"][0]["code"], "ERR_NOT_FOUND");
+
+    // Retur non-tunai tidak mengubah kas sesi.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(expected_cash(&pool, session_id).await, expected_before);
+
+    // Invoice lain untuk uji sesi tutup.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let second_invoice = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    sqlx::query("UPDATE pos_sessions SET status = 'closed' WHERE id = ?")
+        .bind(session_id.to_string())
+        .execute(&pool)
+        .await
+        .expect("tutup sesi");
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": second_invoice,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
+}

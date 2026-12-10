@@ -9,6 +9,13 @@ pub trait PosInvoiceRepository: Send + Sync {
         &self,
         id: Uuid,
     ) -> Result<Option<(PosInvoice, Vec<PosInvoiceItem>)>, AppError>;
+    /// Invoice beserta barisnya di dalam transaksi pemanggil, baris invoice
+    /// dikunci agar dua retur bersamaan tidak melebihi jumlah yang dibeli.
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<(PosInvoice, Vec<PosInvoiceItem>)>, AppError>;
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosInvoice>, AppError>;
     /// Simpan invoice dan barisnya di dalam transaksi pemanggil.
     async fn create(

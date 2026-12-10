@@ -36,4 +36,12 @@ pub trait PosSessionRepository: Send + Sync {
         id: Uuid,
         amount: &BigDecimal,
     ) -> Result<(), AppError>;
+    /// Kurangi kas yang diharapkan (refund tunai) di dalam transaksi pemanggil.
+    /// `409` bila sesi sudah ditutup.
+    async fn subtract_expected_cash(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        amount: &BigDecimal,
+    ) -> Result<(), AppError>;
 }
