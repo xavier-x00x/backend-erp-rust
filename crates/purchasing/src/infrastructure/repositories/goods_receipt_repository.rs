@@ -208,8 +208,10 @@ async fn update_po_status(uow: &mut UnitOfWork<'_>, po_id: Uuid) -> Result<(), A
     .fetch_all(uow.conn())
     .await?;
 
+    // Barang ditolak tidak dihitung sebagai diterima.
     let received_rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT gri.product_id, CAST(COALESCE(SUM(gri.quantity), 0) AS SIGNED) \
+        "SELECT gri.product_id, \
+         CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) AS SIGNED) \
          FROM goods_receipt_items gri \
          JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
          WHERE gr.purchase_order_id = ? AND gr.status = 'received' \
