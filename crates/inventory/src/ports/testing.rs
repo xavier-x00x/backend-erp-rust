@@ -233,7 +233,11 @@ impl StockAdjustmentRepository for FakeStockAdjustmentRepository {
             .cloned()
             .collect())
     }
-    async fn create(&self, item: &StockAdjustment) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        item: &StockAdjustment,
+    ) -> Result<(), AppError> {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
     }
@@ -270,7 +274,11 @@ impl StockDisposalRepository for FakeStockDisposalRepository {
             .cloned()
             .collect())
     }
-    async fn create(&self, item: &StockDisposal) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        item: &StockDisposal,
+    ) -> Result<(), AppError> {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
     }
@@ -311,6 +319,24 @@ impl StockOpnameRepository for FakeStockOpnameRepository {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
     }
+    async fn find_by_id_for_update(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<StockOpname>, AppError> {
+        self.find_by_id(id).await
+    }
+    async fn update(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        item: &StockOpname,
+    ) -> Result<(), AppError> {
+        let mut items = self.items.lock().unwrap();
+        if let Some(existing) = items.iter_mut().find(|x| x.id == item.id) {
+            *existing = item.clone();
+        }
+        Ok(())
+    }
 }
 
 use crate::domain::production_batch::ProductionBatch;
@@ -347,6 +373,31 @@ impl ProductionBatchRepository for FakeProductionBatchRepository {
     async fn create(&self, item: &ProductionBatch) -> Result<(), AppError> {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
+    }
+    async fn find_by_id_for_update(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<ProductionBatch>, AppError> {
+        self.find_by_id(id).await
+    }
+    async fn update(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        item: &ProductionBatch,
+    ) -> Result<(), AppError> {
+        let mut items = self.items.lock().unwrap();
+        if let Some(existing) = items.iter_mut().find(|x| x.id == item.id) {
+            *existing = item.clone();
+        }
+        Ok(())
+    }
+    async fn list_components(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        _product_id: Uuid,
+    ) -> Result<Vec<(Uuid, i32)>, AppError> {
+        Ok(vec![])
     }
 }
 

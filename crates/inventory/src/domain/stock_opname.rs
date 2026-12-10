@@ -43,10 +43,21 @@ impl StockOpname {
             created_at: Timestamp::now(),
         })
     }
+
+    pub fn approve(&mut self, checked_by: Option<Uuid>) -> Result<(), StockOpnameError> {
+        if self.status != "pending" {
+            return Err(StockOpnameError::AlreadyApproved);
+        }
+        self.status = "approved".to_string();
+        self.checked_by = checked_by.or(self.checked_by);
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum StockOpnameError {
     #[error("jumlah hitung tidak valid")]
     InvalidCount,
+    #[error("stok opname sudah disetujui")]
+    AlreadyApproved,
 }

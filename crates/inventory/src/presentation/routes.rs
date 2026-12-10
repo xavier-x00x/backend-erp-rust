@@ -2,10 +2,10 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use serde::Deserialize;
-use shared::{error::AppError, response::ApiResponse, state::AppState};
+use shared::{error::AppError, response::ApiResponse, state::AppState, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::{
@@ -17,6 +17,7 @@ use crate::{
             create_production_batch::{CreateProductionBatchCommand, CreateProductionBatchHandler},
             create_stock_adjustment::{CreateStockAdjustmentCommand, CreateStockAdjustmentHandler},
             create_stock_disposal::{CreateStockDisposalCommand, CreateStockDisposalHandler},
+            approve_stock_opname::{ApproveStockOpnameCommand, ApproveStockOpnameHandler},
             create_stock_opname::{CreateStockOpnameCommand, CreateStockOpnameHandler},
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
@@ -25,6 +26,9 @@ use crate::{
             delete_warehouse::{DeleteWarehouseCommand, DeleteWarehouseHandler},
             delete_work_center::{DeleteWorkCenterCommand, DeleteWorkCenterHandler},
             update_store::{UpdateStoreCommand, UpdateStoreHandler},
+            update_production_batch_status::{
+                UpdateProductionBatchStatusCommand, UpdateProductionBatchStatusHandler,
+            },
             update_warehouse::{UpdateWarehouseCommand, UpdateWarehouseHandler},
             update_work_center::{UpdateWorkCenterCommand, UpdateWorkCenterHandler},
         },
@@ -70,7 +74,7 @@ use crate::{
     infrastructure::repositories::{
         SqlxMonthlyApBalanceRepository, SqlxProductionBatchRepository,
         SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStockOpnameRepository,
-        SqlxStoreRepository, SqlxWarehouseRepository, SqlxWorkCenterRepository,
+        SqlxStockRepository, SqlxStoreRepository, SqlxWarehouseRepository, SqlxWorkCenterRepository,
     },
     presentation::dto::{
         CreateMonthlyApBalanceRequest, CreateProductionBatchRequest, CreateStockAdjustmentRequest,
@@ -113,6 +117,10 @@ pub fn router() -> Router<AppState> {
             get(get_production_batch),
         )
         .route(
+            "/api/v1/inventory/production-batches/{id}/status",
+            post(update_production_batch_status),
+        )
+        .route(
             "/api/v1/inventory/stock-adjustments",
             get(list_stock_adjustments).post(create_stock_adjustment),
         )
@@ -135,6 +143,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/inventory/stock-opnames/{id}",
             get(get_stock_opname),
+        )
+        .route(
+            "/api/v1/inventory/stock-opnames/{id}/approve",
+            post(approve_stock_opname),
         )
         .route(
             "/api/v1/inventory/stores",
@@ -408,18 +420,24 @@ async fn create_stock_adjustment(
     State(state): State<AppState>,
     Json(req): Json<CreateStockAdjustmentRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<StockAdjustmentResponse>>), AppError> {
-    let repo = SqlxStockAdjustmentRepository::new(state.pool.clone());
-    let item = CreateStockAdjustmentHandler::new(&repo)
-        .handle(CreateStockAdjustmentCommand {
-            warehouse_id: req.warehouse_id,
-            product_id: req.product_id,
-            quantity: req.quantity,
-            reason: req.reason,
-            reference_number: req.reference_number,
-            adjusted_by: req.adjusted_by,
-            notes: req.notes,
-        })
+    let adjustment_repo = SqlxStockAdjustmentRepository::new(state.pool.clone());
+    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let item = CreateStockAdjustmentHandler::new(&adjustment_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            CreateStockAdjustmentCommand {
+                warehouse_id: req.warehouse_id,
+                product_id: req.product_id,
+                quantity: req.quantity,
+                reason: req.reason,
+                reference_number: req.reference_number,
+                adjusted_by: req.adjusted_by,
+                notes: req.notes,
+            },
+        )
         .await?;
+    uow.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(StockAdjustmentResponse::from(&item))),
@@ -464,18 +482,24 @@ async fn create_stock_disposal(
     State(state): State<AppState>,
     Json(req): Json<CreateStockDisposalRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<StockDisposalResponse>>), AppError> {
-    let repo = SqlxStockDisposalRepository::new(state.pool.clone());
-    let item = CreateStockDisposalHandler::new(&repo)
-        .handle(CreateStockDisposalCommand {
-            warehouse_id: req.warehouse_id,
-            product_id: req.product_id,
-            quantity: req.quantity,
-            reason: req.reason,
-            reference_number: req.reference_number,
-            disposed_by: req.disposed_by,
-            notes: req.notes,
-        })
+    let disposal_repo = SqlxStockDisposalRepository::new(state.pool.clone());
+    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let item = CreateStockDisposalHandler::new(&disposal_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            CreateStockDisposalCommand {
+                warehouse_id: req.warehouse_id,
+                product_id: req.product_id,
+                quantity: req.quantity,
+                reason: req.reason,
+                reference_number: req.reference_number,
+                disposed_by: req.disposed_by,
+                notes: req.notes,
+            },
+        )
         .await?;
+    uow.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(StockDisposalResponse::from(&item))),
@@ -676,4 +700,62 @@ async fn list_monthly_ap_balances(
 struct ListMonthlyApBalancesParams {
     limit: Option<u32>,
     offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ApproveStockOpnameRequest {
+    checked_by: Option<Uuid>,
+}
+
+async fn approve_stock_opname(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ApproveStockOpnameRequest>,
+) -> Result<Json<ApiResponse<StockOpnameResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id stock opname tidak valid"))?;
+    let opname_repo = SqlxStockOpnameRepository::new(state.pool.clone());
+    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let item = ApproveStockOpnameHandler::new(&opname_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            ApproveStockOpnameCommand {
+                opname_id: id,
+                checked_by: req.checked_by,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(Json(ApiResponse::ok(StockOpnameResponse::from(&item))))
+}
+
+#[derive(Deserialize)]
+struct UpdateProductionBatchStatusRequest {
+    status: String,
+    quantity_produced: Option<i32>,
+}
+
+async fn update_production_batch_status(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateProductionBatchStatusRequest>,
+) -> Result<Json<ApiResponse<ProductionBatchResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id batch produksi tidak valid"))?;
+    let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
+    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let item = UpdateProductionBatchStatusHandler::new(&batch_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            UpdateProductionBatchStatusCommand {
+                batch_id: id,
+                status: req.status,
+                quantity_produced: req.quantity_produced,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(Json(ApiResponse::ok(ProductionBatchResponse::from(&item))))
 }

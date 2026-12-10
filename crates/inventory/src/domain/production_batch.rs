@@ -50,6 +50,22 @@ impl ProductionBatch {
             created_at: Timestamp::now(),
         })
     }
+
+    pub fn set_status(&mut self, status: &str) -> Result<(), ProductionBatchError> {
+        let allowed = match self.status.as_str() {
+            "planned" => status == "in_progress" || status == "completed",
+            "in_progress" => status == "completed",
+            _ => false,
+        };
+        if !allowed {
+            return Err(ProductionBatchError::InvalidStatusTransition);
+        }
+        self.status = status.to_string();
+        if status == "completed" && self.end_date.is_none() {
+            self.end_date = Some(Timestamp::now());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -60,4 +76,6 @@ pub enum ProductionBatchError {
     InvalidQuantityPlanned,
     #[error("kuantitas diproduksi tidak valid")]
     InvalidQuantityProduced,
+    #[error("transisi status tidak valid")]
+    InvalidStatusTransition,
 }

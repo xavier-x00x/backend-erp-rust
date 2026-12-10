@@ -1,6 +1,8 @@
-use crate::domain::stock_disposal::StockDisposal;
-use crate::ports::stock_disposal_repository::StockDisposalRepository;
-use shared::error::AppError;
+use crate::{
+    domain::stock_disposal::StockDisposal,
+    ports::{stock_disposal_repository::StockDisposalRepository, stock_repository::StockRepository},
+};
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct CreateStockDisposalCommand {
@@ -12,14 +14,28 @@ pub struct CreateStockDisposalCommand {
     pub disposed_by: Option<Uuid>,
     pub notes: Option<String>,
 }
+
 pub struct CreateStockDisposalHandler<'a> {
-    repo: &'a dyn StockDisposalRepository,
+    disposal_repo: &'a dyn StockDisposalRepository,
+    stock_repo: &'a dyn StockRepository,
 }
+
 impl<'a> CreateStockDisposalHandler<'a> {
-    pub fn new(repo: &'a dyn StockDisposalRepository) -> Self {
-        Self { repo }
+    pub fn new(
+        disposal_repo: &'a dyn StockDisposalRepository,
+        stock_repo: &'a dyn StockRepository,
+    ) -> Self {
+        Self {
+            disposal_repo,
+            stock_repo,
+        }
     }
-    pub async fn handle(&self, cmd: CreateStockDisposalCommand) -> Result<StockDisposal, AppError> {
+
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: CreateStockDisposalCommand,
+    ) -> Result<StockDisposal, AppError> {
         let item = StockDisposal::new(
             cmd.warehouse_id,
             cmd.product_id,
@@ -30,7 +46,12 @@ impl<'a> CreateStockDisposalHandler<'a> {
             cmd.notes,
         )
         .map_err(|e| AppError::validation(e.to_string()))?;
-        self.repo.create(&item).await?;
+
+        self.disposal_repo.create(uow, &item).await?;
+        self.stock_repo
+            .reduce_stock(uow, cmd.product_id, cmd.quantity)
+            .await?;
+
         Ok(item)
     }
 }

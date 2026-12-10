@@ -4,6 +4,7 @@ use crate::ports::production_batch_repository::ProductionBatchRepository;
 use shared::{
     error::{AppError, map_write_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -38,6 +39,59 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         .await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<ProductionBatch>, AppError> {
+        let row = sqlx::query_as::<_, ProductionBatchRow>(
+            "SELECT id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at FROM production_batches WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        item: &ProductionBatch,
+    ) -> Result<(), AppError> {
+        sqlx::query(
+            "UPDATE production_batches SET status = ?, quantity_produced = ?, end_date = ? WHERE id = ?",
+        )
+        .bind(&item.status)
+        .bind(item.quantity_produced)
+        .bind(item.end_date.map(ts_to_sql))
+        .bind(item.id.to_string())
+        .execute(uow.conn())
+        .await?;
+        Ok(())
+    }
+
+    async fn list_components(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        product_id: Uuid,
+    ) -> Result<Vec<(Uuid, i32)>, AppError> {
+        #[derive(sqlx::FromRow)]
+        struct CompRow {
+            component_product_id: String,
+            quantity: i32,
+        }
+        let rows = sqlx::query_as::<_, CompRow>(
+            "SELECT component_product_id, quantity FROM product_compositions WHERE product_id = ?",
+        )
+        .bind(product_id.to_string())
+        .fetch_all(uow.conn())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| Uuid::parse_str(&r.component_product_id).ok().map(|id| (id, r.quantity)))
+            .collect())
+    }
+
     async fn create(&self, item: &ProductionBatch) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO production_batches (id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

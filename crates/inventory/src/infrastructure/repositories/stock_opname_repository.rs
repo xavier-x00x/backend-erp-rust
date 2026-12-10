@@ -4,6 +4,7 @@ use crate::ports::stock_opname_repository::StockOpnameRepository;
 use shared::{
     error::{AppError, map_foreign_key_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -56,6 +57,34 @@ impl StockOpnameRepository for SqlxStockOpnameRepository {
         .map_err(|err| {
             map_foreign_key_violation(err, "gudang, produk, atau pengguna tidak ditemukan")
         })?;
+        Ok(())
+    }
+
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<StockOpname>, AppError> {
+        let row = sqlx::query_as::<_, StockOpnameRow>(
+            "SELECT id, warehouse_id, product_id, physical_count, system_count, variance, checked_by, status, notes, created_at FROM stock_opnames WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        item: &StockOpname,
+    ) -> Result<(), AppError> {
+        sqlx::query("UPDATE stock_opnames SET status = ?, checked_by = ? WHERE id = ?")
+            .bind(&item.status)
+            .bind(item.checked_by.map(|v| v.to_string()))
+            .bind(item.id.to_string())
+            .execute(uow.conn())
+            .await?;
         Ok(())
     }
 }

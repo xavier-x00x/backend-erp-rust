@@ -4,6 +4,7 @@ use crate::ports::stock_adjustment_repository::StockAdjustmentRepository;
 use shared::{
     error::{AppError, map_foreign_key_violation},
     time_conv::ts_to_sql,
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -29,12 +30,16 @@ impl StockAdjustmentRepository for SqlxStockAdjustmentRepository {
             .bind(i64::from(limit)).bind(i64::from(offset)).fetch_all(&self.pool).await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
-    async fn create(&self, item: &StockAdjustment) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        item: &StockAdjustment,
+    ) -> Result<(), AppError> {
         sqlx::query("INSERT INTO stock_adjustments (id, warehouse_id, product_id, quantity, reason, reference_number, adjusted_by, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(item.id.to_string()).bind(item.warehouse_id.to_string()).bind(item.product_id.to_string())
             .bind(item.quantity).bind(&item.reason).bind(&item.reference_number)
             .bind(item.adjusted_by.map(|v| v.to_string())).bind(&item.notes)
-            .bind(ts_to_sql(item.created_at)).execute(&self.pool).await
+            .bind(ts_to_sql(item.created_at)).execute(uow.conn()).await
             .map_err(|err| {
                 map_foreign_key_violation(err, "gudang, produk, atau pengguna tidak ditemukan")
             })?;

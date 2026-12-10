@@ -1,4 +1,5 @@
 pub mod add_stock;
+pub mod approve_stock_opname;
 pub mod create_monthly_ap_balance;
 pub mod create_production_batch;
 pub mod create_stock_adjustment;
@@ -10,6 +11,8 @@ pub mod create_work_center;
 pub mod delete_store;
 pub mod delete_warehouse;
 pub mod delete_work_center;
+pub mod reduce_stock;
 pub mod update_store;
 pub mod update_warehouse;
+pub mod update_production_batch_status;
 pub mod update_work_center;

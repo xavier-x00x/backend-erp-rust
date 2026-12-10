@@ -1,6 +1,8 @@
-use crate::domain::stock_adjustment::StockAdjustment;
-use crate::ports::stock_adjustment_repository::StockAdjustmentRepository;
-use shared::error::AppError;
+use crate::{
+    domain::stock_adjustment::StockAdjustment,
+    ports::{stock_adjustment_repository::StockAdjustmentRepository, stock_repository::StockRepository},
+};
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct CreateStockAdjustmentCommand {
@@ -12,15 +14,26 @@ pub struct CreateStockAdjustmentCommand {
     pub adjusted_by: Option<Uuid>,
     pub notes: Option<String>,
 }
+
 pub struct CreateStockAdjustmentHandler<'a> {
-    repo: &'a dyn StockAdjustmentRepository,
+    adjustment_repo: &'a dyn StockAdjustmentRepository,
+    stock_repo: &'a dyn StockRepository,
 }
+
 impl<'a> CreateStockAdjustmentHandler<'a> {
-    pub fn new(repo: &'a dyn StockAdjustmentRepository) -> Self {
-        Self { repo }
+    pub fn new(
+        adjustment_repo: &'a dyn StockAdjustmentRepository,
+        stock_repo: &'a dyn StockRepository,
+    ) -> Self {
+        Self {
+            adjustment_repo,
+            stock_repo,
+        }
     }
+
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreateStockAdjustmentCommand,
     ) -> Result<StockAdjustment, AppError> {
         let item = StockAdjustment::new(
@@ -33,7 +46,19 @@ impl<'a> CreateStockAdjustmentHandler<'a> {
             cmd.notes,
         )
         .map_err(|e| AppError::validation(e.to_string()))?;
-        self.repo.create(&item).await?;
+
+        self.adjustment_repo.create(uow, &item).await?;
+
+        if cmd.quantity > 0 {
+            self.stock_repo
+                .add_stock(uow, cmd.product_id, cmd.quantity)
+                .await?;
+        } else if cmd.quantity < 0 {
+            self.stock_repo
+                .reduce_stock(uow, cmd.product_id, -cmd.quantity)
+                .await?;
+        }
+
         Ok(item)
     }
 }
