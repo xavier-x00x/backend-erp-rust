@@ -7,6 +7,8 @@ pub mod create_user;
 pub mod deactivate_user;
 pub mod login;
 pub mod logout;
+pub mod refresh;
+pub mod register;
 pub mod reset_password;
 pub mod set_pin;
 pub mod set_role_permissions;

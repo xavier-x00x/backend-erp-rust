@@ -1,4 +1,5 @@
-//! Handler sesi: login, logout, profil sendiri, dan ganti password sendiri.
+//! Handler sesi: daftar, login, refresh, logout, profil sendiri, dan ganti
+//! password sendiri.
 
 use std::net::SocketAddr;
 
@@ -21,14 +22,81 @@ use crate::{
             change_own_password::{ChangeOwnPasswordCommand, ChangeOwnPasswordHandler},
             login::{LoginCommand, LoginHandler},
             logout::{LogoutCommand, LogoutHandler},
+            refresh::{RefreshCommand, RefreshHandler},
+            register::{RegisterCommand, RegisterHandler},
         },
         queries::get_user::{GetUserHandler, GetUserQuery},
     },
     infrastructure::repositories::{
         session_repository::SqlxSessionRepository, user_repository::SqlxUserRepository,
     },
-    presentation::dto::{ChangeOwnPasswordRequest, LoginRequest, LoginResponse, UserResponse},
+    presentation::dto::{
+        ChangeOwnPasswordRequest, LoginRequest, LoginResponse, RefreshRequest, RefreshResponse,
+        RegisterRequest, UserResponse,
+    },
 };
+
+/// `POST /api/v1/identity/register` → `201` token + data user.
+///
+/// Publik, seperti login. Email duplikat dijawab `409`.
+pub async fn register(
+    State(state): State<AppState>,
+    Json(req): Json<RegisterRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<LoginResponse>>), AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let users = SqlxUserRepository::new(state.pool.clone());
+    let sessions = SqlxSessionRepository::new(state.pool.clone());
+
+    let hasil = RegisterHandler::new(&users, &sessions)
+        .handle(
+            RegisterCommand {
+                email: req.email,
+                password: req.password,
+                full_name: req.full_name,
+            },
+            &state.config.jwt_secret,
+            state.config.jwt_expiry_seconds,
+        )
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(LoginResponse {
+            token: hasil.token,
+            token_type: "Bearer",
+            expires_in: hasil.expires_in,
+            user: UserResponse::from(&hasil.user),
+        })),
+    ))
+}
+
+/// `POST /api/v1/identity/refresh` → token baru.
+///
+/// Route ini publik karena token yang ditukar boleh saja sudah lewat `exp`.
+/// Yang menentukan sesi masih hidup adalah baris `user_sessions`.
+pub async fn refresh(
+    State(state): State<AppState>,
+    Json(req): Json<RefreshRequest>,
+) -> Result<Json<ApiResponse<RefreshResponse>>, AppError> {
+    let sessions = SqlxSessionRepository::new(state.pool.clone());
+    let users = SqlxUserRepository::new(state.pool.clone());
+
+    let hasil = RefreshHandler::new(&users, &sessions)
+        .handle(
+            RefreshCommand { token: req.token },
+            &state.config.jwt_secret,
+            state.config.jwt_expiry_seconds,
+        )
+        .await?;
+
+    Ok(Json(ApiResponse::ok(RefreshResponse {
+        token: hasil.token,
+        token_type: "Bearer",
+        expires_in: hasil.expires_in,
+    })))
+}
 
 /// `POST /api/v1/identity/login` → token + data user.
 ///

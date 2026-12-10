@@ -90,6 +90,27 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+/// Body `POST /api/v1/identity/register` (publik).
+///
+/// `role` sengaja tidak ada: pendaftaran mandiri selalu mendapat role default.
+#[derive(Debug, Deserialize, Validate)]
+pub struct RegisterRequest {
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "email wajib diisi, maksimal 255 karakter"
+    ))]
+    pub email: String,
+    #[validate(length(
+        min = 8,
+        max = 72,
+        message = "password minimal 8 karakter, maksimal 72 byte"
+    ))]
+    pub password: String,
+    #[validate(length(max = 255, message = "nama maksimal 255 karakter"))]
+    pub full_name: Option<String>,
+}
+
 /// Bentuk user di response. Waktu dikirim sebagai string RFC 3339 (UTC).
 #[derive(Debug, Serialize)]
 pub struct UserResponse {
@@ -124,6 +145,21 @@ pub struct LoginResponse {
     pub token_type: &'static str,
     pub expires_in: i64,
     pub user: UserResponse,
+}
+
+/// Body `POST /api/v1/identity/refresh`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct RefreshRequest {
+    #[validate(length(min = 1, message = "token wajib diisi"))]
+    pub token: String,
+}
+
+/// Response `POST /api/v1/identity/refresh`.
+#[derive(Debug, Serialize)]
+pub struct RefreshResponse {
+    pub token: String,
+    pub token_type: &'static str,
+    pub expires_in: i64,
 }
 
 /// Body `POST /api/v1/identity/roles`.

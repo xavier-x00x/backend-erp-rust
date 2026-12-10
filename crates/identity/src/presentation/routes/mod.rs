@@ -13,9 +13,15 @@ use axum::{
 };
 use shared::state::AppState;
 
-/// Route publik. Hanya login, karena endpoint lain butuh token.
+/// Route publik: daftar, login, dan refresh.
+///
+/// `refresh` sengaja publik karena token yang ditukar boleh sudah lewat `exp`;
+/// handler-nya sendiri memeriksa `user_sessions`.
 pub fn public_router() -> Router<AppState> {
-    Router::new().route("/api/v1/identity/login", post(auth::login))
+    Router::new()
+        .route("/api/v1/identity/register", post(auth::register))
+        .route("/api/v1/identity/login", post(auth::login))
+        .route("/api/v1/identity/refresh", post(auth::refresh))
 }
 
 /// Route privat; middleware `auth` dipasang `apps/api` pada router ini.

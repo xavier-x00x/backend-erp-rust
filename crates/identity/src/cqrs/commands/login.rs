@@ -79,7 +79,14 @@ impl<'a> LoginHandler<'a> {
 }
 
 /// Menyusun baris `user_sessions`. Token asli tidak pernah disimpan.
-fn build_session(token: &str, user: &User, ttl_seconds: i64) -> Result<Session, AppError> {
+///
+/// Dipakai juga oleh `register` dan `refresh` agar aturan sesi hanya ada di
+/// satu tempat.
+pub(crate) fn build_session(
+    token: &str,
+    user: &User,
+    ttl_seconds: i64,
+) -> Result<Session, AppError> {
     let now = Timestamp::now();
     let expires_at = Timestamp::from_second(now.as_second() + ttl_seconds)
         .map_err(|err| AppError::Internal(anyhow::Error::new(err)))?;
