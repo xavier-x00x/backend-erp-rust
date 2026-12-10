@@ -16,6 +16,11 @@ async fn test_pool() -> MySqlPool {
 }
 async fn reset_all(pool: &MySqlPool) {
     let mut conn = pool.acquire().await.expect("conn");
+    // Matikan cek FK agar reset tidak bergantung pada tabel modul lain.
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
+        .execute(&mut *conn)
+        .await
+        .expect("matikan FK");
     sqlx::query("DELETE FROM monthly_ap_balances")
         .execute(&mut *conn)
         .await
@@ -44,6 +49,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset store");
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
+        .execute(&mut *conn)
+        .await
+        .expect("aktifkan FK");
 }
 fn config() -> Config {
     Config {

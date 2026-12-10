@@ -16,6 +16,11 @@ async fn test_pool() -> MySqlPool {
 }
 async fn reset_all(pool: &MySqlPool) {
     let mut conn = pool.acquire().await.expect("conn");
+    // Matikan cek FK agar reset tidak bergantung pada tabel modul lain.
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
+        .execute(&mut *conn)
+        .await
+        .expect("matikan FK");
     sqlx::query("DELETE FROM monthly_ap_balances")
         .execute(&mut *conn)
         .await
@@ -48,6 +53,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset product");
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
+        .execute(&mut *conn)
+        .await
+        .expect("aktifkan FK");
 }
 fn config() -> Config {
     Config {
@@ -133,6 +142,42 @@ async fn stock_opname_crud() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+
+    // setujui opname: selisih masuk ke stok dalam satu transaksi
+    let opname_id = json["data"]["id"].as_str().unwrap().to_string();
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-opnames/{opname_id}/approve"
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "checked_by": null }).to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["data"]["status"], "approved");
+    let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
+        .bind(&product_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 2);
+
+    // setujui dua kali harus 409
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-opnames/{opname_id}/approve"
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "checked_by": null }).to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CONFLICT);
 
     // gudang tidak ada harus 422, bukan 500
     let req = Request::builder()
