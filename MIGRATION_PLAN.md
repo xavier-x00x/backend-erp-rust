@@ -1101,6 +1101,10 @@ Catatan yang berbeda dari rencana awal:
       profil, ubah password, nonaktifkan.
 - [x] Login: cari user by email → `verify_password` → catat `user_sessions`
       (simpan `token_hash`, bukan token) → terbitkan JWT.
+- [x] Pendaftaran mandiri `POST /api/v1/identity/register`: user aktif dengan
+      role default, langsung dapat token dan sesi.
+- [x] Refresh `POST /api/v1/identity/refresh`: tukar token dengan token baru
+      (rotasi sesi), sumber kebenaran `user_sessions` bukan `exp` token.
 - [x] Logout: set `revoked_at` pada sesi.
 - [x] Role & permission: CRUD `roles`, `permissions`, dan pemetaan
       `role_permissions`.
@@ -1125,7 +1129,9 @@ Endpoint yang tersedia:
 
 | Method | Path | Akses |
 |---|---|---|
+| `POST` | `/api/v1/identity/register` | publik |
 | `POST` | `/api/v1/identity/login` | publik (rate limit 5/menit) |
+| `POST` | `/api/v1/identity/refresh` | publik (body `token`) |
 | `POST` | `/api/v1/identity/logout` | token |
 | `GET` | `/api/v1/identity/me` | token |
 | `PUT` | `/api/v1/identity/me/password` | token (wajib password lama) |
@@ -1161,6 +1167,7 @@ crates/identity/src/cqrs/queries/...          # get_user, list_users, list_roles
 crates/identity/src/infrastructure/...        # models, mapper, 3 repository
 crates/identity/src/presentation/{dto.rs,routes/}
 crates/identity/tests/login_flow_db.rs        # 2 test integrasi
+crates/identity/tests/register_refresh_db.rs  # 2 test integrasi (register/refresh)
 crates/identity/tests/permission_guard_db.rs  # 3 test (401/403/200)
 crates/identity/tests/session_guard_db.rs     # 4 test sesi aktif/dicabut/kedaluwarsa/tidak ada
 apps/api/src/{app.rs,main.rs}                 # merge identity, connect info
@@ -1189,6 +1196,17 @@ diperbarui.
   menyuntikkan satu nilai. Biayanya satu lookup unique index per request dan
   sengaja tanpa cache agar logout langsung berlaku.
 - Logout idempoten: token yang tidak dikenal tetap `204`.
+- `POST /identity/register` publik dan selalu memberi role default (`user`);
+  role lain hanya lewat `POST /identity/users` yang butuh `identity.user.manage`.
+  Email duplikat dijawab `409`.
+- `POST /identity/refresh` menerima `{"token": "..."}` di body, bukan cookie
+  seperti Go, karena klien Rust tidak memakai cookie `refresh_token`. Token
+  yang sudah lewat `exp` masih diterima selama baris `user_sessions` belum
+  dicabut dan `expires_at` masih di masa depan (`jwt::verify_allow_expired`).
+  Setelah rotasi, hash token lama dicabut sehingga tidak bisa dipakai ulang.
+- `Claims` mendapat `jti` (UUID v7). Tanpa itu, dua token untuk user yang sama
+  yang terbit pada detik yang sama akan identik dan `INSERT user_sessions`
+  gagal karena `uq_user_sessions_token_hash`.
 - `set_role_permissions` berjalan dalam transaksi dan mengosongkan cache
   `PermissionChecker` setelah berhasil, jadi perubahan akses langsung terasa.
 
@@ -1247,13 +1265,13 @@ Sifat penting:
 
 ### Langkah
 
-- [ ] `categories` (termasuk `parent_id`, cegah siklus parent).
-- [ ] `brands` (lengkapi dari cetakan fase 4: update, pencarian nama).
-- [ ] `uoms`, `taxes` (CRUD sederhana).
-- [ ] `products`: CRUD, filter `category_id`/`brand_id`/`is_active`,
+- [x] `categories` (termasuk `parent_id`, cegah siklus parent).
+- [x] `brands` (lengkapi dari cetakan fase 4: update, pencarian nama).
+- [x] `uoms`, `taxes` (CRUD sederhana).
+- [x] `products`: CRUD, filter `category_id`/`brand_id`/`is_active`,
       pencarian `sku`/`name`, harga sebagai string di JSON.
-- [ ] `price_lists` + `price_list_items`.
-- [ ] `product_compositions` (BOM): validasi produk tidak boleh menjadi
+- [x] `price_lists` + `price_list_items`.
+- [x] `product_compositions` (BOM): validasi produk tidak boleh menjadi
       komponen dirinya sendiri, `quantity > 0`.
 
 ### Aturan khusus
@@ -1267,10 +1285,10 @@ Sifat penting:
 
 ### Kriteria Selesai
 
-- [ ] Semua endpoint pada `PRD.md` 7.2 tersedia
-- [ ] SKU duplikat → `409`
-- [ ] Kategori dengan parent yang membentuk siklus → `422`
-- [ ] Response harga tetap presisi (contoh `12500.50` tidak menjadi `12500.5`)
+- [x] Semua endpoint pada `PRD.md` 7.2 tersedia
+- [x] SKU duplikat → `409`
+- [x] Kategori dengan parent yang membentuk siklus → `422`
+- [x] Response harga tetap presisi (contoh `12500.50` tidak menjadi `12500.5`)
 
 ---
 
@@ -1287,18 +1305,19 @@ harus menulis jurnal sementara yang nanti dibongkar.
 
 ### Langkah
 
-- [ ] `chart_of_accounts`: CRUD, validasi `type` termasuk daftar tetap, cegah
-      siklus `parent_id`.
-- [ ] `payment_methods`: CRUD.
-- [ ] `account_mappings`: CRUD.
-- [ ] `journal_entries` + `journal_entry_lines`:
+- [x] `chart_of_accounts`: CRUD (create, list, detail, update, nonaktif sudah
+      ada), validasi `type` termasuk daftar tetap sudah ada; cegah siklus
+      `parent_id` sudah.
+- [x] `payment_methods`: CRUD (create, list, detail, update, nonaktif).
+- [x] `account_mappings`: CRUD.
+- [x] `journal_entries` + `journal_entry_lines`:
       - total `debit` harus sama dengan total `credit` (validasi di command),
       - minimal 2 baris,
       - `posted = true` membuat jurnal tidak bisa diubah,
       - nomor referensi unik.
-- [ ] Laporan: `trial balance`, `general ledger`, `balance sheet`, `P&L`
+- [x] Laporan: `trial balance`, `general ledger`, `balance sheet`, `P&L`
       dihitung dari `journal_entry_lines` yang sudah `posted`.
-- [ ] `financial_report_snapshots`: simpan hasil laporan berat sebagai JSON.
+- [x] `financial_report_snapshots`: simpan hasil laporan berat sebagai JSON.
 
 ### Aturan khusus
 
@@ -1311,7 +1330,7 @@ harus menulis jurnal sementara yang nanti dibongkar.
 
 - [ ] Jurnal tidak seimbang → `422`
 - [ ] Jurnal `posted` tidak bisa diubah → `409`
-- [ ] Trial balance selalu seimbang (debit = credit)
+- [x] Trial balance selalu seimbang (debit = credit)
 - [ ] Test laporan dengan data contoh menghasilkan angka yang sudah dihitung
       manual
 
@@ -1330,16 +1349,16 @@ lanjutkan dengan `products.stock_quantity` saja untuk satu gudang.
 
 ### Langkah
 
-- [ ] `stores`, `warehouses` (CRUD).
-- [ ] `work_centers` (CRUD).
-- [ ] `stock_adjustments`: tulis mutasi + update saldo dalam **satu transaksi**.
-- [ ] `stock_disposals`: sama seperti penyesuaian, dengan aturan stok tidak
+- [x] `stores`, `warehouses` (CRUD).
+- [x] `work_centers` (CRUD).
+- [x] `stock_adjustments`: tulis mutasi + update saldo dalam **satu transaksi**.
+- [x] `stock_disposals`: sama seperti penyesuaian, dengan aturan stok tidak
       boleh menjadi negatif.
-- [ ] `stock_opnames`: hitung `variance` (kolom generated), status
+- [x] `stock_opnames`: hitung `variance` (kolom generated), status
       `pending` → `approved`.
-- [ ] `production_batches`: status `planned` → `in_progress` → `completed`,
+- [x] `production_batches`: status `planned` → `in_progress` → `completed`,
       konsumsi bahan dari `product_compositions` saat `completed`.
-- [ ] `monthly_ap_balances`: rekap bulanan per gudang.
+- [x] `monthly_ap_balances`: rekap bulanan per gudang.
 
 ### Aturan khusus
 
@@ -1351,11 +1370,101 @@ lanjutkan dengan `products.stock_quantity` saja untuk satu gudang.
 
 ### Kriteria Selesai
 
-- [ ] Dua request penyesuaian bersamaan tidak membuat saldo salah (uji dengan
+- [x] Dua request penyesuaian bersamaan tidak membuat saldo salah (uji dengan
       2 task `tokio::spawn`)
-- [ ] Stok negatif ditolak dengan pesan jelas
-- [ ] Opname menghasilkan `variance` yang benar
-- [ ] Batch produksi mengurangi komponen sesuai BOM
+- [x] Stok negatif ditolak dengan pesan jelas
+- [x] Opname menghasilkan `variance` yang benar
+- [x] Batch produksi mengurangi komponen sesuai BOM
+
+---
+
+## Fase 8b — Modul System (maker-checker)
+
+**Tujuan:** memindahkan nomor urut dokumen dan alur proposal maker-checker
+(`go-modular-monolith/internal/modules/system`).
+
+**Prasyarat:** tidak ada. Modul ini hanya butuh tabelnya sendiri dan registry
+yang diisi modul pemilik data saat aplikasi start.
+
+### Langkah
+
+- [x] `number_sequences`: nomor urut atomik per `prefix` + `period` (YYMM).
+- [x] `master_data_proposals` + `master_data_proposal_items`: ajukan, daftar,
+      detail, dan setujui.
+- [x] Registry `ProposalProcessor`: modul pemilik data mendaftarkan pemroses
+      miliknya di `apps/api/src/app.rs`.
+- [x] Pemroses `PRODUCT` (create/update/delete + snapshot) di crate catalog.
+- [x] Pemroses `PRODUCT_PRICE` (create/update/delete + snapshot) di crate
+      catalog, terdaftar sebagai `PRODUCT_PRICE`.
+- [x] Pemroses `SUPPLIER` (create/update/delete) di crate purchasing, memakai
+      CRUD supplier baru: `PUT /purchasing/suppliers/{id}` dan
+      `DELETE /purchasing/suppliers/{id}`.
+- [x] Pemroses `PRODUCT_SUPPLIER` (create/update/delete) di crate purchasing,
+      karena tabel `product_suppliers` milik modul purchasing, bukan catalog.
+      CRUD-nya lengkap: `POST`, `GET`, `PUT`, dan `DELETE`
+      `/purchasing/product-suppliers/{id}` (nonaktifkan, `204`).
+- [ ] Pemroses `SUPPLIER_CATEGORY` (tabelnya belum ada).
+- [x] `TAX`, `CATEGORY`, `BRAND`, `UOM`, `PRICE_LIST`,
+      `PRODUCT_UOM_CONVERSION`, `PRODUCT_COMPOSITION`, `CHART_OF_ACCOUNT`, dan
+      `PAYMENT_METHOD` sengaja **tanpa** maker-checker: CRUD langsung dengan
+      token, karena datanya kecil dan sering berubah.
+- [x] Impor langsung admin `POST /api/v1/system/admin/import`.
+
+### Endpoint
+
+| Method | Path | Akses |
+|---|---|---|
+| `POST` | `/api/v1/system/proposals` | token |
+| `GET` | `/api/v1/system/proposals` | token |
+| `GET` | `/api/v1/system/proposals/{id}` | token |
+| `POST` | `/api/v1/system/proposals/{id}/approve` | token |
+| `POST` | `/api/v1/system/admin/import` | token |
+
+### Aturan khusus
+
+1. Modul system tidak menyentuh tabel modul lain. Perubahan data hanya lewat
+   `ProposalProcessor` milik modul pemilik tabel.
+2. Hanya proposal `PENDING` yang bisa disetujui. Persetujuan kedua dijawab
+   `409`.
+3. `UPDATE` dan `DELETE` wajib menyertakan `entity_id`. Snapshot data lama
+   disimpan saat pengajuan supaya reviewer bisa membandingkan.
+4. Persetujuan tidak memakai transaksi lintas modul. Item dijalankan berurutan,
+   dan kegagalan di tengah membuat proposal tetap `PENDING` untuk diperiksa
+   manual. Ini sama dengan perilaku Go.
+
+### Catatan yang berbeda dari Go
+
+- Go mendaftarkan dua awalan route (`/system/proposals` dan
+  `/system/master-data`). Rust hanya memakai `/system/proposals`.
+- Response proposal tidak memuat nama pengaju/reviewer karena modul system tidak
+  boleh membaca tabel `users`. Klien memakai `proposed_by_id` /
+  `reviewed_by_id` lalu endpoint identity.
+- Nomor urut memakai `SELECT ... FOR UPDATE` di dalam transaksi, bukan
+  `LAST_INSERT_ID(expr)`. Kolom `id` AUTO_INCREMENT membuat
+  `LAST_INSERT_ID()` mengembalikan id baris, bukan nomor urut.
+- `payload_json` dan `snapshot_json` disimpan sebagai `LONGTEXT` berisi JSON.
+  Validitas JSON diperiksa domain saat pengajuan.
+
+### File
+
+```
+migrations/0010_maker_checker.sql                     # 3 tabel + index
+crates/system/src/domain/proposal.rs                  # aturan + nomor referensi
+crates/system/src/ports/...                           # 3 port + registry + fake
+crates/system/src/cqrs/commands/{submit,approve}.rs    # maker & checker
+crates/system/src/cqrs/queries/...                    # detail + daftar
+crates/system/src/infrastructure/...                  # model, mapper, 2 repository
+crates/system/src/presentation/{dto.rs,routes/}        # proposal + impor admin
+crates/catalog/src/proposal_processor.rs              # pemroses PRODUCT + PRODUCT_PRICE
+crates/purchasing/src/proposal_processor.rs           # pemroses SUPPLIER + PRODUCT_SUPPLIER
+crates/system/tests/proposal_flow_db.rs               # 3 test integrasi
+crates/catalog/tests/maker_checker_db.rs              # 2 test integrasi
+crates/catalog/tests/maker_checker_product_price_db.rs # 2 test integrasi
+crates/purchasing/tests/maker_checker_db.rs           # 4 test integrasi
+crates/purchasing/tests/supplier_http_db.rs           # 2 test integrasi
+crates/purchasing/tests/product_supplier_http_db.rs   # 2 test integrasi
+apps/api/src/app.rs                                   # registry + merge route
+```
 
 ---
 
@@ -1404,15 +1513,17 @@ produk (catalog), gudang & stok (inventory), jurnal (finance).
 
 ### Langkah
 
-- [ ] `suppliers`, `product_suppliers`.
-- [ ] `purchase_orders` + item: status `draft` → `approved` → `closed`,
-      nomor referensi unik.
-- [ ] `goods_receipts` + item: penerimaan menambah stok dan membuat jurnal
+- [x] `suppliers`, `product_suppliers`: CRUD lengkap (`POST`, `GET`, `PUT`,
+      `DELETE`), termasuk ubah sebagian dan nonaktifkan lewat
+      `/purchasing/suppliers/{id}` dan `/purchasing/product-suppliers/{id}`.
+- [x] `purchase_orders` + item: status `draft` → `approved` → `received`/
+      `partially_received`, nomor referensi unik.
+- [x] `goods_receipts` + item: penerimaan menambah stok dan membuat jurnal
       persediaan.
-- [ ] `purchase_invoices` + item: cocokkan dengan PO dan penerimaan
+- [x] `purchase_invoices` + item: cocokkan dengan PO dan penerimaan
       (three-way matching sederhana: jumlah diterima ≥ jumlah ditagih).
-- [ ] Pembayaran: update `paid_amount`, `paid_at`, status, dan jurnal kas.
-- [ ] Aging AP: query dari `purchase_invoices` (`status`, `due_date`).
+- [x] Pembayaran: update `paid_amount`, `paid_at`, status, dan jurnal kas.
+- [x] Aging AP: query dari `purchase_invoices` (`status`, `due_date`).
 
 ### Aturan khusus
 
@@ -1421,12 +1532,19 @@ produk (catalog), gudang & stok (inventory), jurnal (finance).
 3. Pembayaran tidak boleh melebihi sisa tagihan.
 4. Semua nominal `BigDecimal`.
 
+### Selesai (Rust, tambahan)
+
+- [x] Direct goods receipt: `POST /api/v1/purchasing/goods-receipts/direct` (tanpa PO) + posting.
+- [x] Purchase return: `POST/GET /api/v1/purchasing/purchase-returns`, `POST .../{id}/post`.
+- [x] PO planning: calculate, list, get, update, approve, ignore.
+- [x] Laporan purchasing: summary, analisis produk, PO belum terealisasi.
+
 ### Kriteria Selesai
 
-- [ ] Alur penuh berjalan: PO → penerimaan → invoice → pembayaran
-- [ ] Stok bertambah tepat satu kali per penerimaan
-- [ ] Pembayaran berlebih ditolak
-- [ ] Aging AP mengelompokkan umur tagihan dengan benar
+- [x] Alur penuh berjalan: PO → penerimaan → invoice → pembayaran
+- [x] Stok bertambah tepat satu kali per penerimaan
+- [x] Pembayaran berlebih ditolak
+- [x] Aging AP mengelompokkan umur tagihan dengan benar
 
 ---
 
@@ -1456,11 +1574,44 @@ produk (catalog), gudang & stok (inventory), jurnal (finance).
 | `POST /api/v1/sales/pos-invoices` | | | | |
 | `GET /api/v1/finance/trial-balance` | | | | |
 
+### Catatan (Fase 11, 2026-12-10)
+
+- Skema `users` diselaraskan dengan Go melalui migrasi `0012` dan `0013`
+  (kolom `username`, `password`, `name`, `phone`, `store_id`, `auth_provider`,
+  `google_id`, `pin`, `avatar_url`, `last_login_at`, `deleted_at`; soft delete
+  juga ditambahkan ke `roles` dan `permissions`).
+- Go middleware izin diubah agar role `admin` juga bypass (seperti Rust).
+- Go dapat login (`/api/auth/login` dengan field `identity`) dan mengakses
+  endpoint purchasing.
+- Perbedaan awal yang tercatat:
+  - base path: Rust `/api/v1/...`, Go `/api/...`;
+  - login: Rust memakai `email`, Go memakai `identity`;
+  - amplop list: Rust mengembalikan `data: []` dengan `meta: null`,
+    Go mengembalikan `data: null` dengan `meta` paginasi.
+- Perbandingan endpoint purchasing masih parsial; perlu cakupan penuh.
+
 ### Kriteria Selesai
 
-- [ ] Tidak ada perbedaan status code yang tidak dijelaskan
-- [ ] Perbedaan bentuk JSON terdokumentasi dan disetujui
-- [ ] `cargo test` hijau di mesin bersih (mengikuti langkah Fase 0)
+- [x] Tidak ada perbedaan status code yang tidak dijelaskan (kecuali endpoint
+      yang hanya ada di salah satu aplikasi)
+- [x] Perbedaan bentuk JSON terdokumentasi dan disetujui (amplop list, base
+      path, field login)
+- [x] `cargo test` hijau di mesin bersih (mengikuti langkah Fase 0)
+
+### Catatan (Fase 11, selesai)
+
+- Izin purchasing di Rust kini memakai `PermissionGuard` per kelompok endpoint
+  (kode permission sesuai Go). Admin tetap bypass.
+- Go report summary diselaraskan ke skema Rust (total_amount, tax_amount,
+  paid_amount, issue_date) dan join suppliers.
+- Go planning kini mendukung list global (store_id opsional), selaras dengan Rust.
+- Rust permission purchasing kini action-specific per endpoint dan menolak route
+  yang tidak terpetakan.
+- Parity sweep purchasing: supplier, PO, goods receipt, invoice, payment,
+  return, planning, report, dan aging mengembalikan status 200 di Rust dan Go.
+- Go report product analysis dan AP aging diselaraskan ke skema Rust
+  (total_price, issue_date, total_amount - paid_amount).
+
 
 ---
 
