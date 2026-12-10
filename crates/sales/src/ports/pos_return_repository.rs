@@ -1,4 +1,5 @@
 use crate::domain::pos_return::{PosReturn, PosReturnItem};
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -17,6 +18,12 @@ pub trait PosReturnRepository: Send + Sync {
         invoice_id: Uuid,
         product_id: Uuid,
     ) -> Result<i32, AppError>;
+    /// Jumlah refund yang sudah pernah diretur untuk satu invoice.
+    async fn returned_total(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        invoice_id: Uuid,
+    ) -> Result<BigDecimal, AppError>;
     /// Simpan retur dan barisnya di dalam transaksi pemanggil.
     async fn create(
         &self,

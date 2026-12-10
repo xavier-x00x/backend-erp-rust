@@ -1,6 +1,7 @@
 use crate::domain::pos_return::{PosReturn, PosReturnItem};
 use crate::infrastructure::models::{PosReturnItemRow, PosReturnRow};
 use crate::ports::pos_return_repository::PosReturnRepository;
+use bigdecimal::BigDecimal;
 use shared::{
     error::{AppError, map_foreign_key_violation},
     time_conv::ts_to_sql,
@@ -85,6 +86,21 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         .await?;
 
         Ok(total as i32)
+    }
+
+    async fn returned_total(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        invoice_id: Uuid,
+    ) -> Result<BigDecimal, AppError> {
+        let total: BigDecimal = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(total_amount), 0) FROM pos_returns WHERE pos_invoice_id = ?",
+        )
+        .bind(invoice_id.to_string())
+        .fetch_one(uow.conn())
+        .await?;
+
+        Ok(total)
     }
 
     async fn create(

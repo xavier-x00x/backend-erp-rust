@@ -1,11 +1,12 @@
 use crate::{
+    domain::pos_invoice::PosInvoice,
     domain::pos_return::{NewReturnItem, PosReturn, PosReturnItem},
     ports::{
         pos_invoice_repository::PosInvoiceRepository, pos_return_repository::PosReturnRepository,
         pos_session_repository::PosSessionRepository,
     },
 };
-use bigdecimal::BigDecimal;
+use bigdecimal::{BigDecimal, RoundingMode, Signed, Zero};
 use finance::{
     cqrs::commands::post_journal_entry::{
         JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
@@ -84,6 +85,12 @@ impl<'a> CreatePosReturnHandler<'a> {
             return Err(AppError::conflict("sesi sudah ditutup"));
         }
 
+        if invoice.subtotal.is_zero() {
+            return Err(AppError::validation("subtotal invoice tidak valid"));
+        }
+        let remaining_refund =
+            &invoice.total_amount - self.return_repo.returned_total(uow, invoice.id).await?;
+
         let mut drafts = Vec::with_capacity(cmd.items.len());
         for item in &cmd.items {
             let purchased: i32 = invoice_items
@@ -112,11 +119,27 @@ impl<'a> CreatePosReturnHandler<'a> {
                 ));
             }
 
+            let gross = &unit_price * BigDecimal::from(item.quantity);
+            let refund_amount = allocate_refund(&invoice, &gross)?;
             drafts.push(NewReturnItem {
                 product_id: item.product_id,
                 quantity: item.quantity,
-                unit_price,
+                refund_amount,
             });
+        }
+
+        // Pembulatan per baris tidak boleh membuat total refund melebihi yang
+        // sudah dibayar pelanggan; kelebihan dipotong dari baris terakhir.
+        let total_refund: BigDecimal = drafts.iter().map(|draft| draft.refund_amount.clone()).sum();
+        if total_refund > remaining_refund {
+            let excess = &total_refund - &remaining_refund;
+            let last = drafts
+                .last_mut()
+                .ok_or_else(|| AppError::validation("retur minimal punya satu baris"))?;
+            if last.refund_amount <= excess {
+                return Err(AppError::validation("total retur melebihi total invoice"));
+            }
+            last.refund_amount = &last.refund_amount - &excess;
         }
 
         let (pos_return, lines) = PosReturn::build(
@@ -156,10 +179,26 @@ impl<'a> CreatePosReturnHandler<'a> {
     }
 }
 
+/// Refund satu baris dengan diskon invoice dialokasikan proporsional.
+///
+/// Refund = bruto baris × (subtotal − diskon) ÷ subtotal, dibulatkan ke rupiah.
+fn allocate_refund(invoice: &PosInvoice, gross: &BigDecimal) -> Result<BigDecimal, AppError> {
+    if invoice.discount_amount.is_zero() {
+        return Ok(gross.with_scale_round(2, RoundingMode::HalfUp));
+    }
+    let net = &invoice.subtotal - &invoice.discount_amount;
+    if net.is_negative() {
+        return Err(AppError::validation("diskon invoice tidak valid"));
+    }
+    let refund = (gross * net) / &invoice.subtotal;
+
+    Ok(refund.with_scale_round(2, RoundingMode::HalfUp))
+}
+
 /// Jurnal pembalik retur: debit pendapatan, kredit kas/bank.
 fn journal_command(
     pos_return: &PosReturn,
-    invoice: &crate::domain::pos_invoice::PosInvoice,
+    invoice: &PosInvoice,
 ) -> Result<PostJournalEntryCommand, AppError> {
     let entry_date = pos_return
         .created_at

@@ -24,20 +24,19 @@ pub struct PosReturnItem {
 }
 
 impl PosReturnItem {
-    /// Membuat satu baris retur. `refund_amount` = harga satuan × jumlah.
+    /// Membuat satu baris retur dengan refund yang sudah dialokasikan server.
     pub fn new(
         pos_return_id: Uuid,
         product_id: Uuid,
         quantity: i32,
-        unit_price: BigDecimal,
+        refund_amount: BigDecimal,
     ) -> Result<Self, PosReturnError> {
         if quantity < 1 {
             return Err(PosReturnError::InvalidQuantity);
         }
-        if unit_price.is_negative() {
-            return Err(PosReturnError::NegativeUnitPrice);
+        if refund_amount.is_negative() {
+            return Err(PosReturnError::NegativeRefund);
         }
-        let refund_amount = &unit_price * BigDecimal::from(quantity);
 
         Ok(Self {
             id: Uuid::now_v7(),
@@ -49,12 +48,12 @@ impl PosReturnItem {
     }
 }
 
-/// Baris yang diminta pemanggil: produk, jumlah, dan harga dari invoice.
+/// Baris retur dengan refund yang sudah dihitung handler dari nominal invoice.
 #[derive(Debug, Clone)]
 pub struct NewReturnItem {
     pub product_id: Uuid,
     pub quantity: i32,
-    pub unit_price: BigDecimal,
+    pub refund_amount: BigDecimal,
 }
 
 /// Retur penjualan POS beserta total refund.
@@ -91,7 +90,7 @@ impl PosReturn {
         let mut lines = Vec::with_capacity(items.len());
         let mut total_amount = BigDecimal::from(0);
         for item in items {
-            let line = PosReturnItem::new(id, item.product_id, item.quantity, item.unit_price)?;
+            let line = PosReturnItem::new(id, item.product_id, item.quantity, item.refund_amount)?;
             total_amount += line.refund_amount.clone();
             lines.push(line);
         }
@@ -133,8 +132,8 @@ pub enum PosReturnError {
     EmptyItems,
     #[error("jumlah retur minimal 1")]
     InvalidQuantity,
-    #[error("harga satuan tidak boleh negatif")]
-    NegativeUnitPrice,
+    #[error("nominal refund tidak boleh negatif")]
+    NegativeRefund,
     #[error("total retur harus lebih dari nol")]
     EmptyTotal,
     #[error("alasan retur maksimal {MAX_REASON_LEN} karakter")]
@@ -161,19 +160,19 @@ mod tests {
                 NewReturnItem {
                     product_id: Uuid::now_v7(),
                     quantity: 2,
-                    unit_price: money("10000.00"),
+                    refund_amount: money("18000.00"),
                 },
                 NewReturnItem {
                     product_id: Uuid::now_v7(),
                     quantity: 1,
-                    unit_price: money("5000.00"),
+                    refund_amount: money("4500.00"),
                 },
             ],
         )
         .expect("data valid");
 
         assert_eq!(lines.len(), 2);
-        assert_eq!(retur.total_amount, money("25000.00"));
+        assert_eq!(retur.total_amount, money("22500.00"));
         assert_eq!(retur.reason.as_deref(), Some("rusak"));
         assert_eq!(retur.status, STATUS_POSTED);
     }
@@ -196,7 +195,7 @@ mod tests {
             vec![NewReturnItem {
                 product_id: Uuid::now_v7(),
                 quantity: 0,
-                unit_price: money("10000.00"),
+                refund_amount: money("10000.00"),
             }],
         )
         .expect_err("jumlah nol harus ditolak");

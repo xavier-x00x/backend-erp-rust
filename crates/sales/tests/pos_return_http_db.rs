@@ -293,6 +293,89 @@ async fn retur_tunai_mengembalikan_stok_jurnal_dan_kas() {
 
 #[tokio::test]
 #[serial]
+async fn retur_penuh_invoice_berdiskon_tidak_melebihi_total() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "100000.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "discount_amount": "3000.00",
+            "items": [{ "product_id": product_id, "quantity": 3 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["subtotal"], "30000.00");
+    assert_eq!(response["data"]["total_amount"], "27000.00");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("127000.00").expect("valid")
+    );
+
+    // Dua dari tiga barang: refund ikut dipotong diskon (2/3 × 27000).
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["total_amount"], "18000.00");
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("109000.00").expect("valid")
+    );
+
+    // Sisa satu barang: refund 9000, total retur pas 27000 = total invoice.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["total_amount"], "9000.00");
+
+    assert_eq!(stock_of(&pool, product_id).await, 5, "stok kembali penuh");
+    assert_eq!(
+        expected_cash(&pool, session_id).await,
+        BigDecimal::from_str("100000.00").expect("valid"),
+        "kas sesi kembali ke kas awal"
+    );
+
+    let returned: BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(total_amount), 0) FROM pos_returns WHERE pos_invoice_id = ?",
+    )
+    .bind(&invoice_id)
+    .fetch_one(&pool)
+    .await
+    .expect("baca total retur");
+    assert_eq!(returned, BigDecimal::from_str("27000.00").expect("valid"));
+}
+
+#[tokio::test]
+#[serial]
 async fn retur_menolak_melebihi_pembelian_dan_sesi_tutup() {
     let pool = test_pool().await;
     reset_all(&pool).await;
