@@ -300,4 +300,22 @@ impl PosSessionRepository for FakePosSessionRepository {
             None => Err(AppError::not_found("sesi tidak ditemukan")),
         }
     }
+
+    async fn add_expected_cash(
+        &self,
+        _uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        amount: &bigdecimal::BigDecimal,
+    ) -> Result<(), AppError> {
+        let mut sessions = self.sessions.lock().expect("mutex test tidak poison");
+
+        match sessions.iter_mut().find(|item| item.id == id) {
+            Some(session) if session.status == PosSessionStatus::Open => {
+                session.expected_cash += amount;
+                Ok(())
+            }
+            Some(_) => Err(AppError::conflict("sesi sudah ditutup")),
+            None => Err(AppError::not_found("sesi tidak ditemukan")),
+        }
+    }
 }

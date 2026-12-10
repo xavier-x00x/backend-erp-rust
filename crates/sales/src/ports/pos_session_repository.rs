@@ -1,4 +1,5 @@
 use crate::domain::pos_session::PosSession;
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -25,4 +26,14 @@ pub trait PosSessionRepository: Send + Sync {
     ) -> Result<Option<PosSession>, AppError>;
     /// Simpan perubahan sesi di dalam transaksi pemanggil.
     async fn update(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError>;
+    /// Tambah kas yang diharapkan (penjualan tunai) di dalam transaksi pemanggil.
+    ///
+    /// `409` bila sesi sudah ditutup, supaya uang tidak masuk ke sesi yang
+    /// sudah dihitung selisihnya.
+    async fn add_expected_cash(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        amount: &BigDecimal,
+    ) -> Result<(), AppError>;
 }

@@ -261,6 +261,91 @@ async fn create_invoice_mengurangi_stok_dan_membuat_jurnal() {
 
 #[tokio::test]
 #[serial]
+async fn invoice_tunai_menambah_expected_cash_sesi() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    sqlx::query(
+        "UPDATE pos_sessions SET start_cash = 100000.00, expected_cash = 100000.00 WHERE id = ?",
+    )
+    .bind(session_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("isi kas awal");
+    let product_id = seed_product(&pool, "SKU-UJI-1", "10000.00", 10).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    // Invoice tunai menambah kas yang diharapkan.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "discount_amount": "2000.00",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["total_amount"], "18000.00");
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-sessions/{session_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["expected_cash"], "118000.00");
+
+    // Invoice non-tunai tidak menambah kas laci.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "TRANSFER",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-sessions/{session_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["expected_cash"], "118000.00");
+
+    // Tutup dengan kas aktual sama dengan kas yang diharapkan: selisih nol.
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-sessions/{session_id}/close"),
+        Some(json!({ "actual_cash": "118000.00" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["end_cash"], "118000.00");
+    // Selisih nol ditulis tanpa desimal oleh BigDecimal.
+    assert_eq!(response["data"]["cash_difference"], "0");
+}
+
+#[tokio::test]
+#[serial]
 async fn create_invoice_menolak_stok_kurang_dan_sesi_tutup() {
     let pool = test_pool().await;
     reset_all(&pool).await;

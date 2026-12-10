@@ -1,6 +1,7 @@
 use crate::domain::pos_session::{PosSession, PosSessionStatus};
 use crate::infrastructure::models::PosSessionRow;
 use crate::ports::pos_session_repository::PosSessionRepository;
+use bigdecimal::BigDecimal;
 use shared::{
     error::{AppError, map_foreign_key_violation},
     time_conv::ts_to_sql,
@@ -126,6 +127,30 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("sesi tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
+    async fn add_expected_cash(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        amount: &BigDecimal,
+    ) -> Result<(), AppError> {
+        // Penambahan atomik: dua invoice tunai bersamaan tidak saling menimpa.
+        let result = sqlx::query(
+            "UPDATE pos_sessions SET expected_cash = expected_cash + ? \
+             WHERE id = ? AND status = ?",
+        )
+        .bind(amount)
+        .bind(id.to_string())
+        .bind(PosSessionStatus::Open.as_str())
+        .execute(uow.conn())
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::conflict("sesi sudah ditutup"));
         }
 
         Ok(())
