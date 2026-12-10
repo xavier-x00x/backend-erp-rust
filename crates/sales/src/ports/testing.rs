@@ -276,7 +276,20 @@ impl PosSessionRepository for FakePosSessionRepository {
         Ok(())
     }
 
-    async fn update(&self, session: &PosSession) -> Result<(), AppError> {
+    async fn find_by_id_for_update(
+        &self,
+        _uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<PosSession>, AppError> {
+        // Repository palsu tidak punya transaksi; kunci baris tidak relevan.
+        self.find_by_id(id).await
+    }
+
+    async fn update(
+        &self,
+        _uow: &mut UnitOfWork<'_>,
+        session: &PosSession,
+    ) -> Result<(), AppError> {
         let mut sessions = self.sessions.lock().expect("mutex test tidak poison");
 
         match sessions.iter_mut().find(|item| item.id == session.id) {

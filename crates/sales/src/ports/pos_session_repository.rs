@@ -14,5 +14,15 @@ pub trait PosSessionRepository: Send + Sync {
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosSession>, AppError>;
     /// Simpan sesi baru di dalam transaksi pemanggil.
     async fn create(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError>;
-    async fn update(&self, session: &PosSession) -> Result<(), AppError>;
+    /// Baca di dalam transaksi pemanggil dan kunci barisnya.
+    ///
+    /// Dipakai tutup sesi agar dua request bersamaan tidak sama-sama lolos
+    /// cek status `open`.
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<PosSession>, AppError>;
+    /// Simpan perubahan sesi di dalam transaksi pemanggil.
+    async fn update(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError>;
 }

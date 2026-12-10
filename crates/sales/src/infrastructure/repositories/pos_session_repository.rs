@@ -92,7 +92,24 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         Ok(())
     }
 
-    async fn update(&self, session: &PosSession) -> Result<(), AppError> {
+    async fn find_by_id_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<Option<PosSession>, AppError> {
+        let row = sqlx::query_as::<_, PosSessionRow>(
+            "SELECT id, pos_register_id, user_id, start_time, end_time, start_cash, \
+             expected_cash, end_cash, cash_difference, status, z_report_generated, created_at \
+             FROM pos_sessions WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn update(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE pos_sessions SET end_time = ?, expected_cash = ?, end_cash = ?, \
              cash_difference = ?, status = ?, z_report_generated = ? WHERE id = ?",
@@ -104,7 +121,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         .bind(session.status.as_str())
         .bind(session.z_report_generated)
         .bind(session.id.to_string())
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await?;
 
         if result.rows_affected() == 0 {

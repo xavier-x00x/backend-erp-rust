@@ -369,6 +369,57 @@ async fn open_session_bersamaan_hanya_satu_yang_sukses() {
 
 #[tokio::test]
 #[serial]
+async fn close_session_bersamaan_hanya_satu_yang_sukses() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let register_id = seed_register(&pool, "active").await;
+    let user_id = seed_user(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-sessions",
+        Some(json!({
+            "pos_register_id": register_id,
+            "user_id": user_id,
+            "start_cash": "10000.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let uri = format!("/api/v1/sales/pos-sessions/{id}/close");
+    let body = json!({ "actual_cash": "12000.00" });
+    let first = send(&app, "POST", &uri, Some(body.clone()));
+    let second = send(&app, "POST", &uri, Some(body.clone()));
+    let ((first_status, _), (second_status, _)) = tokio::join!(first, second);
+
+    let mut statuses = [first_status, second_status];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::CONFLICT],
+        "hanya satu request boleh menutup sesi"
+    );
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-sessions/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["status"], "closed");
+    assert_eq!(response["data"]["cash_difference"], "2000.00");
+}
+
+#[tokio::test]
+#[serial]
 async fn open_session_menolak_register_nonaktif() {
     let pool = test_pool().await;
     reset_all(&pool).await;

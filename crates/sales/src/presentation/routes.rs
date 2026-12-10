@@ -325,13 +325,13 @@ async fn close_pos_session(
     Json(req): Json<ClosePosSessionRequest>,
 ) -> Result<Json<ApiResponse<PosSessionResponse>>, AppError> {
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id sesi tidak valid"))?;
+    let actual_cash = parse_money(&req.actual_cash)?;
     let repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
     let session = ClosePosSessionHandler::new(&repo)
-        .handle(ClosePosSessionCommand {
-            id,
-            actual_cash: parse_money(&req.actual_cash)?,
-        })
+        .handle(&mut uow, ClosePosSessionCommand { id, actual_cash })
         .await?;
+    uow.commit().await?;
 
     Ok(Json(ApiResponse::ok(PosSessionResponse::from(&session))))
 }
