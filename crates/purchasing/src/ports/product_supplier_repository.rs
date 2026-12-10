@@ -12,4 +12,6 @@ pub trait ProductSupplierRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<ProductSupplier>, AppError>;
     async fn create(&self, item: &ProductSupplier) -> Result<(), AppError>;
+    async fn update(&self, item: &ProductSupplier) -> Result<(), AppError>;
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

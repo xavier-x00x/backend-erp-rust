@@ -17,6 +17,34 @@ pub struct CreateSupplierRequest {
     pub address: Option<String>,
 }
 
+/// Ubah supplier secara sebagian.
+///
+/// Field yang tidak dikirim memakai nilai lama. Field teks opsional yang
+/// dikirim `null` atau string kosong akan dikosongkan.
+#[derive(Deserialize)]
+pub struct UpdateSupplierRequest {
+    pub code: Option<String>,
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub contact_person: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub email: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub phone: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub address: Option<Option<String>>,
+    pub is_active: Option<bool>,
+}
+
+/// Membedakan field yang tidak dikirim (`None`) dari `null` (`Some(None)`).
+fn double_option<'de, D, T>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Deserialize::deserialize(de).map(Some)
+}
+
 #[derive(serde::Serialize)]
 pub struct SupplierResponse {
     pub id: Uuid,
@@ -51,6 +79,71 @@ pub struct CreateProductSupplierRequest {
     pub lead_time_days: Option<i32>,
     pub min_order_quantity: Option<i32>,
     pub preferred_price: Option<bigdecimal::BigDecimal>,
+}
+
+/// Ubah hubungan produk-supplier secara sebagian.
+///
+/// Field yang tidak dikirim memakai nilai lama. `preferred_price` yang
+/// dikirim `null` akan dikosongkan.
+#[derive(Deserialize)]
+pub struct UpdateProductSupplierRequest {
+    pub product_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub lead_time_days: Option<i32>,
+    pub min_order_quantity: Option<i32>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub preferred_price: Option<Option<bigdecimal::BigDecimal>>,
+    pub is_active: Option<bool>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateDirectGoodsReceiptRequest {
+    pub supplier_id: Uuid,
+    pub warehouse_id: Uuid,
+    pub reference_number: String,
+    pub received_by: Option<Uuid>,
+    pub notes: Option<String>,
+    pub items: Vec<DirectGoodsReceiptItemRequest>,
+}
+
+#[derive(Deserialize)]
+pub struct DirectGoodsReceiptItemRequest {
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseReturnRequest {
+    pub purchase_invoice_id: Uuid,
+    pub return_date: jiff::civil::Date,
+    pub notes: Option<String>,
+    pub created_by: Option<Uuid>,
+    pub items: Vec<CreatePurchaseReturnItemRequest>,
+}
+
+#[derive(Deserialize)]
+pub struct CreatePurchaseReturnItemRequest {
+    pub product_id: Uuid,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+}
+
+#[derive(Deserialize)]
+pub struct CalculatePlanningRequest {
+    pub store_id: Option<Uuid>,
+    pub date: Option<jiff::Timestamp>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdatePlanningRequest {
+    pub order_qty: i32,
+}
+
+#[derive(Deserialize)]
+pub struct ApprovePlanningRequest {
+    pub order_qty: Option<i32>,
+    pub user_id: Option<Uuid>,
 }
 
 #[derive(serde::Serialize)]
@@ -161,7 +254,7 @@ pub struct CreateGoodsReceiptRequest {
 #[derive(serde::Serialize)]
 pub struct GoodsReceiptResponse {
     pub id: Uuid,
-    pub purchase_order_id: Uuid,
+    pub purchase_order_id: Option<Uuid>,
     pub reference_number: String,
     pub warehouse_id: Uuid,
     pub received_by: Option<Uuid>,

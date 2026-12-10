@@ -70,4 +70,45 @@ impl SupplierRepository for SqlxSupplierRepository {
 
         Ok(())
     }
+
+    async fn update(&self, supplier: &Supplier) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE suppliers SET code = ?, name = ?, contact_person = ?, email = ?, phone = ?, \
+             address = ?, is_active = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&supplier.code)
+        .bind(&supplier.name)
+        .bind(&supplier.contact_person)
+        .bind(&supplier.email)
+        .bind(&supplier.phone)
+        .bind(&supplier.address)
+        .bind(supplier.is_active)
+        .bind(ts_to_sql(supplier.updated_at))
+        .bind(supplier.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| map_unique_violation(err, "kode supplier sudah dipakai"))?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("supplier tidak ditemukan"));
+        }
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE suppliers SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+        )
+        .bind(active)
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("supplier tidak ditemukan"));
+        }
+
+        Ok(())
+    }
 }

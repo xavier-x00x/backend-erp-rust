@@ -5,6 +5,7 @@ rust-version.workspace = true
 
 [dependencies]
 shared = { path = "../shared" }
+system = { path = "../system" }
 finance = { path = "../finance" }
 identity = { path = "../identity" }
 inventory = { path = "../inventory" }
@@ -14,6 +15,7 @@ axum.workspace = true
 bigdecimal.workspace = true
 jiff.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
@@ -22,7 +24,6 @@ uuid.workspace = true
 [dev-dependencies]
 tokio.workspace = true
 serial_test.workspace = true
-serde_json.workspace = true
 tower.workspace = true
 
 [lints]

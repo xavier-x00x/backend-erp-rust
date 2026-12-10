@@ -44,9 +44,36 @@ impl Supplier {
             updated_at: now,
         })
     }
+
+    /// Mengubah data supplier. `is_active` ikut diubah agar bisa diaktifkan lagi.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(
+        &mut self,
+        code: impl Into<String>,
+        name: impl Into<String>,
+        contact_person: Option<String>,
+        email: Option<String>,
+        phone: Option<String>,
+        address: Option<String>,
+        is_active: bool,
+    ) -> Result<(), SupplierError> {
+        let code = normalize(code.into(), MAX_CODE_LEN)?;
+        let name = normalize(name.into(), MAX_NAME_LEN)?;
+
+        self.code = code;
+        self.name = name;
+        self.contact_person = optional(contact_person);
+        self.email = optional(email);
+        self.phone = optional(phone);
+        self.address = optional(address);
+        self.is_active = is_active;
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
 }
 
-fn normalize(value: String, max: usize) -> Result<String, SupplierError> {
+pub(crate) fn normalize(value: String, max: usize) -> Result<String, SupplierError> {
     let value = value.trim().to_string();
     if value.is_empty() {
         return Err(SupplierError::Empty);

@@ -1,11 +1,19 @@
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{Method, StatusCode},
+    middleware::Next,
+    response::Response,
     routing::{get, post},
 };
 use serde::Deserialize;
-use shared::{error::AppError, response::ApiResponse, state::AppState};
+use shared::{
+    error::AppError,
+    middleware::AuthUser,
+    permission::PermissionChecker,
+    response::ApiResponse,
+    state::AppState,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -16,6 +24,14 @@ use crate::{
             },
             approve_over_receive::{ApproveOverReceiveCommand, ApproveOverReceiveHandler},
             approve_purchase_order::{ApprovePurchaseOrderCommand, ApprovePurchaseOrderHandler},
+            approve_purchase_order_planning::{ApprovePlanningCommand, ApprovePlanningHandler},
+            calculate_purchase_order_planning::{
+                CalculatePlanningCommand, CalculatePlanningHandler,
+            },
+            create_direct_goods_receipt::{
+                CreateDirectGoodsReceiptCommand, CreateDirectGoodsReceiptHandler,
+                DirectGoodsReceiptItem,
+            },
             create_goods_receipt::{CreateGoodsReceiptCommand, CreateGoodsReceiptHandler},
             create_goods_receipt_item::{
                 CreateGoodsReceiptItemCommand, CreateGoodsReceiptItemHandler,
@@ -29,9 +45,21 @@ use crate::{
             create_purchase_order_item::{
                 CreatePurchaseOrderItemCommand, CreatePurchaseOrderItemHandler,
             },
+            create_purchase_return::{
+                CreatePurchaseReturnCommand, CreatePurchaseReturnHandler, CreatePurchaseReturnItem,
+            },
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
+            deactivate_product_supplier::{
+                DeactivateProductSupplierCommand, DeactivateProductSupplierHandler,
+            },
+            deactivate_supplier::{DeactivateSupplierCommand, DeactivateSupplierHandler},
+            ignore_purchase_order_planning::{IgnorePlanningCommand, IgnorePlanningHandler},
             pay_purchase_invoice::{PayPurchaseInvoiceCommand, PayPurchaseInvoiceHandler},
             post_goods_receipt::{PostGoodsReceiptCommand, PostGoodsReceiptHandler},
+            post_purchase_return::{PostPurchaseReturnCommand, PostPurchaseReturnHandler},
+            update_product_supplier::{UpdateProductSupplierCommand, UpdateProductSupplierHandler},
+            update_purchase_order_planning::{UpdatePlanningCommand, UpdatePlanningHandler},
+            update_supplier::{UpdateSupplierCommand, UpdateSupplierHandler},
         },
         queries::{
             ap_aging::{ApAgingHandler, ApAgingQuery},
@@ -44,6 +72,8 @@ use crate::{
             },
             get_purchase_order::{GetPurchaseOrderHandler, GetPurchaseOrderQuery},
             get_purchase_order_item::{GetPurchaseOrderItemHandler, GetPurchaseOrderItemQuery},
+            get_purchase_order_planning::{GetPlanningHandler, GetPlanningQuery},
+            get_purchase_return::{GetPurchaseReturnHandler, GetPurchaseReturnQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
             list_goods_receipt_items::{
                 DEFAULT_LIMIT as GRI_DEFAULT_LIMIT, ListGoodsReceiptItemsHandler,
@@ -68,12 +98,28 @@ use crate::{
                 DEFAULT_LIMIT as POI_DEFAULT_LIMIT, ListPurchaseOrderItemsHandler,
                 ListPurchaseOrderItemsQuery,
             },
+            list_purchase_order_plannings::{
+                DEFAULT_LIMIT as PLN_DEFAULT_LIMIT, ListPlanningsHandler, ListPlanningsQuery,
+            },
             list_purchase_orders::{
                 DEFAULT_LIMIT as PO_DEFAULT_LIMIT, ListPurchaseOrdersHandler,
                 ListPurchaseOrdersQuery,
             },
+            list_purchase_returns::{
+                DEFAULT_LIMIT as PRT_DEFAULT_LIMIT, ListPurchaseReturnsHandler,
+                ListPurchaseReturnsQuery,
+            },
             list_suppliers::{DEFAULT_LIMIT, ListSuppliersHandler, ListSuppliersQuery},
+            purchasing_reports::{
+                ProductPurchaseAnalysisHandler, PurchasingSummaryHandler, ReportRange,
+                UnfulfilledOrdersHandler,
+            },
         },
+    },
+    domain::{
+        purchase_order_planning::PurchaseOrderPlanning,
+        purchase_return::PurchaseReturn,
+        purchasing_report::{ProductPurchaseAnalysis, PurchasingSummary, UnfulfilledOrders},
     },
     infrastructure::{
         pin_verifier::IdentityPinVerifier,
@@ -84,37 +130,49 @@ use crate::{
             purchase_invoice_item_repository::SqlxPurchaseInvoiceItemRepository,
             purchase_invoice_repository::SqlxPurchaseInvoiceRepository,
             purchase_order_item_repository::SqlxPurchaseOrderItemRepository,
+            purchase_order_planning_repository::SqlxPurchaseOrderPlanningRepository,
             purchase_order_repository::SqlxPurchaseOrderRepository,
+            purchase_return_repository::SqlxPurchaseReturnRepository,
+            purchasing_report_repository::SqlxPurchasingReportRepository,
             supplier_repository::SqlxSupplierRepository,
         },
     },
     presentation::dto::{
         AllocatePurchaseInvoicesRequest, ApAgingBucketResponse, ApAgingResponse,
-        ApproveOverReceiveRequest, CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest,
+        ApproveOverReceiveRequest, ApprovePlanningRequest, CalculatePlanningRequest,
+        CreateDirectGoodsReceiptRequest, CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest,
         CreateProductSupplierRequest, CreatePurchaseInvoiceItemRequest,
         CreatePurchaseInvoiceRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
-        CreateSupplierRequest, GoodsReceiptItemResponse, GoodsReceiptResponse,
-        PayPurchaseInvoiceRequest, ProductSupplierResponse, PurchaseInvoiceItemResponse,
-        PurchaseInvoiceResponse, PurchaseOrderItemResponse, PurchaseOrderResponse,
-        SupplierResponse,
+        CreatePurchaseReturnRequest, CreateSupplierRequest, GoodsReceiptItemResponse,
+        GoodsReceiptResponse, PayPurchaseInvoiceRequest, ProductSupplierResponse,
+        PurchaseInvoiceItemResponse, PurchaseInvoiceResponse, PurchaseOrderItemResponse,
+        PurchaseOrderResponse, SupplierResponse, UpdatePlanningRequest,
+        UpdateProductSupplierRequest, UpdateSupplierRequest,
     },
 };
 
 /// Router resource purchasing. Digabung ke router privat di `apps/api`.
-pub fn router() -> Router<AppState> {
-    Router::new()
+pub fn router(state: &AppState) -> Router<AppState> {
+    let router = Router::new()
         .route(
             "/api/v1/purchasing/suppliers",
             get(list_suppliers).post(create_supplier),
         )
-        .route("/api/v1/purchasing/suppliers/{id}", get(get_supplier))
+        .route(
+            "/api/v1/purchasing/suppliers/{id}",
+            get(get_supplier)
+                .put(update_supplier)
+                .delete(deactivate_supplier),
+        )
         .route(
             "/api/v1/purchasing/product-suppliers",
             get(list_product_suppliers).post(create_product_supplier),
         )
         .route(
             "/api/v1/purchasing/product-suppliers/{id}",
-            get(get_product_supplier),
+            get(get_product_supplier)
+                .put(update_product_supplier)
+                .delete(deactivate_product_supplier),
         )
         .route(
             "/api/v1/purchasing/purchase-orders",
@@ -188,6 +246,165 @@ pub fn router() -> Router<AppState> {
             "/api/v1/purchasing/purchase-invoice-items/{id}",
             get(get_purchase_invoice_item),
         )
+        .route(
+            "/api/v1/purchasing/goods-receipts/direct",
+            post(create_direct_goods_receipt),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-returns",
+            get(list_purchase_returns).post(create_purchase_return),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-returns/{id}",
+            get(get_purchase_return),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-returns/{id}/post",
+            post(post_purchase_return),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-plannings",
+            get(list_purchase_order_plannings),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-plannings/calculate",
+            post(calculate_purchase_order_plannings),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-plannings/{id}",
+            get(get_purchase_order_planning).put(update_purchase_order_planning),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-plannings/{id}/approve",
+            post(approve_purchase_order_planning),
+        )
+        .route(
+            "/api/v1/purchasing/purchase-order-plannings/{id}/ignore",
+            post(ignore_purchase_order_planning),
+        )
+        .route(
+            "/api/v1/purchasing/reports/summary",
+            get(purchasing_report_summary),
+        )
+        .route(
+            "/api/v1/purchasing/reports/product-analysis",
+            get(purchasing_report_product_analysis),
+        )
+        .route(
+            "/api/v1/purchasing/reports/unfulfilled-orders",
+            get(purchasing_report_unfulfilled_orders),
+        );
+
+    router.route_layer(axum::middleware::from_fn_with_state(
+        std::sync::Arc::clone(&state.permissions),
+        purchasing_permission,
+    ))
+}
+
+/// Kode permission Go per aksi endpoint purchasing.
+fn purchasing_permission_code(method: &Method, path: &str) -> Option<&'static str> {
+    if path.starts_with("/api/v1/purchasing/suppliers") {
+        Some("purchasing.suppliers.view")
+    } else if path.starts_with("/api/v1/purchasing/product-suppliers") {
+        Some("purchasing.product_suppliers.view")
+    } else if path == "/api/v1/purchasing/goods-receipts/direct" {
+        Some("goods_receipts.create")
+    } else if path.starts_with("/api/v1/purchasing/goods-receipts") {
+        if method == Method::POST {
+            if path.ends_with("/post") || path.ends_with("/approve-over-receive") {
+                Some("goods_receipts.confirm")
+            } else {
+                Some("goods_receipts.create")
+            }
+        } else {
+            Some("goods_receipts.read")
+        }
+    } else if path.starts_with("/api/v1/purchasing/goods-receipt-items") {
+        if method == Method::POST {
+            Some("goods_receipts.create")
+        } else {
+            Some("goods_receipts.read")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-orders") {
+        if method == Method::POST {
+            if path.ends_with("/approve") {
+                Some("purchasing.po.approve")
+            } else {
+                Some("purchasing.po.create")
+            }
+        } else {
+            Some("purchasing.po.view")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-order-items") {
+        if method == Method::POST {
+            Some("purchasing.po.create")
+        } else {
+            Some("purchasing.po.view")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-invoices") {
+        if path.ends_with("/aging") {
+            Some("purchasing.reports.read")
+        } else if path.ends_with("/allocate") {
+            Some("purchasing.pi.create")
+        } else if path.ends_with("/pay") {
+            Some("purchasing.pp.create")
+        } else if method == Method::POST {
+            Some("purchasing.pi.create")
+        } else {
+            Some("purchasing.pi.view")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-invoice-items") {
+        if method == Method::POST {
+            Some("purchasing.pi.create")
+        } else {
+            Some("purchasing.pi.view")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-returns") {
+        if path.ends_with("/post") {
+            Some("purchasing.pr.post")
+        } else if method == Method::POST {
+            Some("purchasing.pr.create")
+        } else {
+            Some("purchasing.pr.view")
+        }
+    } else if path.starts_with("/api/v1/purchasing/purchase-order-plannings") {
+        if path.ends_with("/calculate") {
+            Some("purchasing.plans.create")
+        } else if path.ends_with("/approve") || path.ends_with("/ignore") {
+            Some("purchasing.plans.approve")
+        } else if method == Method::PUT {
+            Some("purchasing.plans.edit")
+        } else if method == Method::POST {
+            Some("purchasing.plans.create")
+        } else {
+            Some("purchasing.plans.read")
+        }
+    } else if path.starts_with("/api/v1/purchasing/reports") {
+        Some("purchasing.reports.read")
+    } else {
+        None
+    }
+}
+
+async fn purchasing_permission(
+    State(checker): State<std::sync::Arc<PermissionChecker>>,
+    req: axum::extract::Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let user = req
+        .extensions()
+        .get::<AuthUser>()
+        .cloned()
+        .ok_or_else(|| AppError::unauthorized("belum login"))?;
+
+    let Some(code) = purchasing_permission_code(req.method(), req.uri().path()) else {
+        return Err(AppError::forbidden("permission tidak didefinisikan untuk endpoint ini"));
+    };
+    if !checker.has(&user.role, code).await? {
+        return Err(AppError::forbidden(format!("butuh permission {}", code)));
+    }
+
+    Ok(next.run(req).await)
 }
 
 /// `POST /api/v1/purchasing/suppliers` → `201` berisi supplier baru.
@@ -244,6 +461,46 @@ async fn get_supplier(
         .await?;
 
     Ok(Json(ApiResponse::ok(SupplierResponse::from(&supplier))))
+}
+
+/// `PUT /api/v1/purchasing/suppliers/{id}` → `200` berisi supplier terbaru.
+async fn update_supplier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateSupplierRequest>,
+) -> Result<Json<ApiResponse<SupplierResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id supplier tidak valid"))?;
+    let repo = SqlxSupplierRepository::new(state.pool.clone());
+
+    let supplier = UpdateSupplierHandler::new(&repo)
+        .handle(UpdateSupplierCommand {
+            id,
+            code: req.code,
+            name: req.name,
+            contact_person: req.contact_person,
+            email: req.email,
+            phone: req.phone,
+            address: req.address,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(SupplierResponse::from(&supplier))))
+}
+
+/// `DELETE /api/v1/purchasing/suppliers/{id}` → `204` (supplier dinonaktifkan).
+async fn deactivate_supplier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id supplier tidak valid"))?;
+    let repo = SqlxSupplierRepository::new(state.pool.clone());
+
+    DeactivateSupplierHandler::new(&repo)
+        .handle(DeactivateSupplierCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/v1/purchasing/product-suppliers` → `201` berisi hubungan baru.
@@ -303,6 +560,49 @@ async fn get_product_supplier(
         .await?;
 
     Ok(Json(ApiResponse::ok(ProductSupplierResponse::from(&item))))
+}
+
+/// `PUT /api/v1/purchasing/product-suppliers/{id}` → `200` berisi data terbaru.
+///
+/// Ubah sebagian: field yang tidak dikirim memakai nilai lama.
+async fn update_product_supplier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateProductSupplierRequest>,
+) -> Result<Json<ApiResponse<ProductSupplierResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id hubungan produk-supplier tidak valid"))?;
+    let repo = SqlxProductSupplierRepository::new(state.pool.clone());
+
+    let item = UpdateProductSupplierHandler::new(&repo)
+        .handle(UpdateProductSupplierCommand {
+            id,
+            product_id: req.product_id,
+            supplier_id: req.supplier_id,
+            lead_time_days: req.lead_time_days,
+            min_order_quantity: req.min_order_quantity,
+            preferred_price: req.preferred_price,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(ProductSupplierResponse::from(&item))))
+}
+
+/// `DELETE /api/v1/purchasing/product-suppliers/{id}` → `204` (dinonaktifkan).
+async fn deactivate_product_supplier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id hubungan produk-supplier tidak valid"))?;
+    let repo = SqlxProductSupplierRepository::new(state.pool.clone());
+
+    DeactivateProductSupplierHandler::new(&repo)
+        .handle(DeactivateProductSupplierCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -870,4 +1170,252 @@ struct ListProductSuppliersParams {
     product_id: Option<Uuid>,
     limit: Option<u32>,
     offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ReportParams {
+    start_date: jiff::civil::Date,
+    end_date: jiff::civil::Date,
+    supplier_id: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+struct ListPlanningsParams {
+    store_id: Option<Uuid>,
+    status: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_direct_goods_receipt(
+    State(state): State<AppState>,
+    Json(req): Json<CreateDirectGoodsReceiptRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<GoodsReceiptResponse>>), AppError> {
+    let repo = SqlxGoodsReceiptRepository::new(state.pool.clone());
+    let cmd = CreateDirectGoodsReceiptCommand {
+        supplier_id: req.supplier_id,
+        warehouse_id: req.warehouse_id,
+        reference_number: req.reference_number,
+        received_by: req.received_by,
+        notes: req.notes,
+        items: req
+            .items
+            .into_iter()
+            .map(|item| DirectGoodsReceiptItem {
+                product_id: item.product_id,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+            })
+            .collect(),
+    };
+    let receipt = CreateDirectGoodsReceiptHandler::new(&repo)
+        .handle(cmd)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))),
+    ))
+}
+
+async fn list_purchase_returns(
+    State(state): State<AppState>,
+    Query(params): Query<ListPurchaseReturnsQueryParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseReturn>>>, AppError> {
+    let repo = SqlxPurchaseReturnRepository::new(state.pool.clone());
+    let items = ListPurchaseReturnsHandler::new(&repo)
+        .handle(ListPurchaseReturnsQuery {
+            limit: params.limit.unwrap_or(PRT_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(Deserialize)]
+struct ListPurchaseReturnsQueryParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn create_purchase_return(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePurchaseReturnRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PurchaseReturn>>), AppError> {
+    let returns = SqlxPurchaseReturnRepository::new(state.pool.clone());
+    let invoices = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
+    let cmd = CreatePurchaseReturnCommand {
+        purchase_invoice_id: req.purchase_invoice_id,
+        return_date: req.return_date,
+        notes: req.notes,
+        created_by: req.created_by,
+        items: req
+            .items
+            .into_iter()
+            .map(|item| CreatePurchaseReturnItem {
+                product_id: item.product_id,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+            })
+            .collect(),
+    };
+    let ret = CreatePurchaseReturnHandler::new(&returns, &invoices)
+        .handle(cmd)
+        .await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse::ok(ret))))
+}
+
+async fn get_purchase_return(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<
+    Json<ApiResponse<crate::cqrs::queries::get_purchase_return::PurchaseReturnDetail>>,
+    AppError,
+> {
+    let repo = SqlxPurchaseReturnRepository::new(state.pool.clone());
+    let detail = GetPurchaseReturnHandler::new(&repo)
+        .handle(GetPurchaseReturnQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(detail)))
+}
+
+async fn post_purchase_return(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<PurchaseReturn>>, AppError> {
+    let repo = SqlxPurchaseReturnRepository::new(state.pool.clone());
+    let ret = PostPurchaseReturnHandler::new(&repo)
+        .handle(PostPurchaseReturnCommand { id, user_id: None })
+        .await?;
+    Ok(Json(ApiResponse::ok(ret)))
+}
+
+async fn list_purchase_order_plannings(
+    State(state): State<AppState>,
+    Query(params): Query<ListPlanningsParams>,
+) -> Result<Json<ApiResponse<Vec<PurchaseOrderPlanning>>>, AppError> {
+    let repo = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let items = ListPlanningsHandler::new(&repo)
+        .handle(ListPlanningsQuery {
+            store_id: params.store_id,
+            status: params.status,
+            limit: params.limit.unwrap_or(PLN_DEFAULT_LIMIT),
+            offset: params.offset.unwrap_or(0),
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+async fn get_purchase_order_planning(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<PurchaseOrderPlanning>>, AppError> {
+    let repo = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let p = GetPlanningHandler::new(&repo)
+        .handle(GetPlanningQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(p)))
+}
+
+async fn calculate_purchase_order_plannings(
+    State(state): State<AppState>,
+    Json(req): Json<CalculatePlanningRequest>,
+) -> Result<Json<ApiResponse<Vec<PurchaseOrderPlanning>>>, AppError> {
+    let repo = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let items = CalculatePlanningHandler::new(&repo, state.pool.clone())
+        .handle(CalculatePlanningCommand {
+            store_id: req.store_id,
+            date: req.date,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+async fn update_purchase_order_planning(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdatePlanningRequest>,
+) -> Result<Json<ApiResponse<PurchaseOrderPlanning>>, AppError> {
+    let repo = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let p = UpdatePlanningHandler::new(&repo)
+        .handle(UpdatePlanningCommand {
+            id,
+            order_qty: req.order_qty,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(p)))
+}
+
+async fn approve_purchase_order_planning(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ApprovePlanningRequest>,
+) -> Result<Json<ApiResponse<PurchaseOrderPlanning>>, AppError> {
+    let plannings = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let orders = SqlxPurchaseOrderRepository::new(state.pool.clone());
+    let order_items = SqlxPurchaseOrderItemRepository::new(state.pool.clone());
+    let product_suppliers = SqlxProductSupplierRepository::new(state.pool.clone());
+    let p = ApprovePlanningHandler::new(&plannings, &orders, &order_items, &product_suppliers)
+        .handle(ApprovePlanningCommand {
+            id,
+            order_qty: req.order_qty,
+            user_id: req.user_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(p)))
+}
+
+async fn ignore_purchase_order_planning(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<PurchaseOrderPlanning>>, AppError> {
+    let repo = SqlxPurchaseOrderPlanningRepository::new(state.pool.clone());
+    let p = IgnorePlanningHandler::new(&repo)
+        .handle(IgnorePlanningCommand { id, user_id: None })
+        .await?;
+    Ok(Json(ApiResponse::ok(p)))
+}
+
+async fn purchasing_report_summary(
+    State(state): State<AppState>,
+    Query(params): Query<ReportParams>,
+) -> Result<Json<ApiResponse<PurchasingSummary>>, AppError> {
+    let repo = SqlxPurchasingReportRepository::new(state.pool.clone());
+    let report = PurchasingSummaryHandler::new(&repo)
+        .handle(ReportRange {
+            start_date: params.start_date,
+            end_date: params.end_date,
+            supplier_id: params.supplier_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+async fn purchasing_report_product_analysis(
+    State(state): State<AppState>,
+    Query(params): Query<ReportParams>,
+) -> Result<Json<ApiResponse<ProductPurchaseAnalysis>>, AppError> {
+    let repo = SqlxPurchasingReportRepository::new(state.pool.clone());
+    let report = ProductPurchaseAnalysisHandler::new(&repo)
+        .handle(ReportRange {
+            start_date: params.start_date,
+            end_date: params.end_date,
+            supplier_id: params.supplier_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+async fn purchasing_report_unfulfilled_orders(
+    State(state): State<AppState>,
+    Query(params): Query<ReportParams>,
+) -> Result<Json<ApiResponse<UnfulfilledOrders>>, AppError> {
+    let repo = SqlxPurchasingReportRepository::new(state.pool.clone());
+    let report = UnfulfilledOrdersHandler::new(&repo)
+        .handle(ReportRange {
+            start_date: params.start_date,
+            end_date: params.end_date,
+            supplier_id: params.supplier_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
 }

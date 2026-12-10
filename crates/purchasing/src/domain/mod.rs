@@ -5,6 +5,9 @@ pub mod purchase_invoice;
 pub mod purchase_invoice_item;
 pub mod purchase_order;
 pub mod purchase_order_item;
+pub mod purchase_order_planning;
+pub mod purchase_return;
+pub mod purchasing_report;
 pub mod supplier;
 
 pub use goods_receipt::GoodsReceipt;
@@ -14,4 +17,6 @@ pub use purchase_invoice::PurchaseInvoice;
 pub use purchase_invoice_item::PurchaseInvoiceItem;
 pub use purchase_order::PurchaseOrder;
 pub use purchase_order_item::PurchaseOrderItem;
+pub use purchase_order_planning::PurchaseOrderPlanning;
+pub use purchase_return::{PurchaseReturn, PurchaseReturnItem};
 pub use supplier::Supplier;

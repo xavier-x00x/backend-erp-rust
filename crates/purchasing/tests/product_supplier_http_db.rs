@@ -80,7 +80,10 @@ async fn product_supplier_create_list_get_dan_konflik() {
     reset_all(&pool).await;
 
     let state = AppState::new(pool.clone(), config());
-    let app = router().with_state(state.clone());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
 
     // seed supplier lewat HTTP
     let (status, response) = send(
@@ -190,6 +193,141 @@ async fn product_supplier_create_list_get_dan_konflik() {
     let (status, _) = send(
         &app,
         "GET",
+        &format!(
+            "/api/v1/purchasing/product-suppliers/{}",
+            uuid::Uuid::now_v7()
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[serial]
+async fn product_supplier_update_sebagian() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/suppliers",
+        Some(json!({ "code": "SUP-PS-2", "name": "PT Sumber Dua" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let supplier_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let product_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
+        .bind(&product_id)
+        .bind("SKU-PS-2")
+        .bind("Produk Uji Ubah")
+        .execute(&pool)
+        .await
+        .expect("seed produk harus sukses");
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/product-suppliers",
+        Some(json!({
+            "product_id": product_id,
+            "supplier_id": supplier_id,
+            "lead_time_days": 5,
+            "min_order_quantity": 10,
+            "preferred_price": "1500.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    // ubah lead time saja: min order dan harga memakai nilai lama
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/product-suppliers/{id}"),
+        Some(json!({ "lead_time_days": 9 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["lead_time_days"], 9);
+    assert_eq!(response["data"]["min_order_quantity"], 10);
+    assert_eq!(response["data"]["preferred_price"], "1500.00");
+    assert_eq!(response["data"]["product_id"], product_id);
+    assert_eq!(response["data"]["supplier_id"], supplier_id);
+    assert_eq!(response["data"]["is_active"], true);
+
+    // min order tidak valid harus 422
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/product-suppliers/{id}"),
+        Some(json!({ "min_order_quantity": 0 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+
+    // harga null mengosongkan, field lain tetap
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/product-suppliers/{id}"),
+        Some(json!({ "preferred_price": null })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["preferred_price"], Value::Null);
+    assert_eq!(response["data"]["lead_time_days"], 9);
+    assert_eq!(response["data"]["min_order_quantity"], 10);
+
+    // ubah id yang tidak ada harus 404
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!(
+            "/api/v1/purchasing/product-suppliers/{}",
+            uuid::Uuid::now_v7()
+        ),
+        Some(json!({ "lead_time_days": 3 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // nonaktif: baris tetap ada, hanya is_active jadi false
+    let (status, _) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/purchasing/product-suppliers/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/purchasing/product-suppliers/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["is_active"], false);
+    assert_eq!(response["data"]["lead_time_days"], 9);
+
+    // nonaktif id yang tidak ada harus 404
+    let (status, _) = send(
+        &app,
+        "DELETE",
         &format!(
             "/api/v1/purchasing/product-suppliers/{}",
             uuid::Uuid::now_v7()

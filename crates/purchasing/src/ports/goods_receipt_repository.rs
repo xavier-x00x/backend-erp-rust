@@ -13,6 +13,13 @@ pub trait GoodsReceiptRepository: Send + Sync {
     ) -> Result<Vec<GoodsReceipt>, AppError>;
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError>;
 
+    /// Buat penerimaan bersama barisnya dalam satu transaksi.
+    async fn create_with_items(
+        &self,
+        receipt: &GoodsReceipt,
+        items: &[GoodsReceiptItem],
+    ) -> Result<(), AppError>;
+
     /// Izinkan penerimaan ini melebihi jumlah pesanan.
     ///
     /// Hanya untuk penerimaan yang belum diposting; `404` bila tidak ada dan

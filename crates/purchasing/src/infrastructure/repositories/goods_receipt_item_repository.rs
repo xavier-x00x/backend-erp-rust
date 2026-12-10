@@ -94,14 +94,15 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         quantity: i32,
         rejected_quantity: i32,
     ) -> Result<(), AppError> {
-        let receipt: Option<(String, bool)> = sqlx::query_as(
+        let receipt: Option<(Option<String>, bool)> = sqlx::query_as(
             "SELECT purchase_order_id, is_over_received_override FROM goods_receipts WHERE id = ?",
         )
         .bind(goods_receipt_id.to_string())
         .fetch_optional(&self.pool)
         .await?;
 
-        let Some((po_id, override_approved)) = receipt else {
+        // Penerimaan langsung (tanpa PO) tidak dibatasi pesanan.
+        let Some((Some(po_id), override_approved)) = receipt else {
             return Ok(());
         };
 

@@ -1,4 +1,5 @@
-//! Test HTTP supplier: create, list, get, dan kode duplikat (409) pada MySQL lokal `noto_test`.
+//! Test HTTP supplier: create, list, get, update, nonaktif, dan kode duplikat
+//! (409) pada MySQL lokal `noto_test`.
 
 use axum::{
     Router,
@@ -76,7 +77,10 @@ async fn supplier_create_list_get_dan_kode_duplikat() {
     reset_all(&pool).await;
 
     let state = AppState::new(pool.clone(), config());
-    let app = router().with_state(state.clone());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
 
     // create
     let (status, response) = send(
@@ -132,6 +136,114 @@ async fn supplier_create_list_get_dan_kode_duplikat() {
     let (status, _) = send(
         &app,
         "GET",
+        &format!("/api/v1/purchasing/suppliers/{}", uuid::Uuid::now_v7()),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[serial]
+async fn supplier_update_dan_nonaktif() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/suppliers",
+        Some(json!({ "code": "SUP-2", "name": "PT Awal" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    // isi dulu semua field opsional
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/suppliers/{id}"),
+        Some(json!({
+            "email": "awal@supplier.test",
+            "phone": "021-111",
+            "address": "Jl. Awal 1",
+            "contact_person": "Budi"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // update: nama berubah, field yang tidak dikirim memakai nilai lama
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/suppliers/{id}"),
+        Some(json!({ "name": "  PT Baru  " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["name"], "PT Baru");
+    assert_eq!(response["data"]["code"], "SUP-2");
+    assert_eq!(response["data"]["email"], "awal@supplier.test");
+    assert_eq!(response["data"]["phone"], "021-111");
+    assert_eq!(response["data"]["address"], "Jl. Awal 1");
+    assert_eq!(response["data"]["contact_person"], "Budi");
+    assert_eq!(response["data"]["is_active"], true);
+
+    // kirim null berarti kosongkan
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/suppliers/{id}"),
+        Some(json!({ "email": null, "phone": "021-999" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["email"], Value::Null);
+    assert_eq!(response["data"]["phone"], "021-999");
+    assert_eq!(response["data"]["address"], "Jl. Awal 1");
+
+    // update id yang tidak ada harus 404
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/purchasing/suppliers/{}", uuid::Uuid::now_v7()),
+        Some(json!({ "code": "SUP-X", "name": "PT X", "is_active": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // nonaktif
+    let (status, _) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/purchasing/suppliers/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/purchasing/suppliers/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["is_active"], false);
+
+    // nonaktif id yang tidak ada harus 404
+    let (status, _) = send(
+        &app,
+        "DELETE",
         &format!("/api/v1/purchasing/suppliers/{}", uuid::Uuid::now_v7()),
         None,
     )

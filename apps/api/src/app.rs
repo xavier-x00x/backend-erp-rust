@@ -1,7 +1,10 @@
 //! Penyusunan router: route publik, route privat, dan layer bersama.
 
+use std::sync::Arc;
+
 use axum::{Router, extract::State, middleware as axum_middleware, routing::get};
 use shared::{error::AppError, middleware};
+use system::ports::proposal_processor::ProposalRegistry;
 use tower_http::trace::TraceLayer;
 
 pub use shared::state::AppState;
@@ -12,6 +15,16 @@ pub use shared::state::AppState;
 /// Route modul cukup didaftarkan di router `private` agar ikut middleware auth;
 /// permission dicek per kelompok route di dalam modulnya.
 pub fn router(state: AppState) -> Router {
+    // Modul pemilik data mendaftarkan pemroses maker-checker miliknya di sini.
+    // Modul system sendiri tidak pernah menyentuh tabel modul lain.
+    let mut proposals = ProposalRegistry::new();
+    catalog::proposal_processor::register_proposal_processors(&mut proposals, state.pool.clone());
+    purchasing::proposal_processor::register_proposal_processors(
+        &mut proposals,
+        state.pool.clone(),
+    );
+    let proposals = Arc::new(proposals);
+
     let public = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
@@ -23,7 +36,8 @@ pub fn router(state: AppState) -> Router {
         .merge(catalog::presentation::router())
         .merge(finance::router())
         .merge(inventory::router())
-        .merge(purchasing::router())
+        .merge(purchasing::router(&state))
+        .merge(system::router(proposals))
         .route_layer(axum_middleware::from_fn_with_state(
             middleware::AuthGuard::new(state.config.clone(), state.pool.clone()),
             middleware::auth,

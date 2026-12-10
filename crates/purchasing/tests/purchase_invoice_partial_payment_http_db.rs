@@ -100,7 +100,11 @@ async fn pembayaran_parsial_http() {
         .expect("seed akun jurnal harus sukses");
     }
 
-    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let state = AppState::new(pool.clone(), config());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
 
     let (status, response) = send(
         &app,

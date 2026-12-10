@@ -27,6 +27,7 @@ impl ProductSupplierRepository for SqlxProductSupplierRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductSupplier>, AppError> {
         let row = sqlx::query_as::<_, ProductSupplierRow>(
             "SELECT id, product_id, supplier_id, lead_time_days, min_order_quantity, \
+             average_daily_sales, safety_stock_quantity, max_stock_quantity, \
              preferred_price, is_active, created_at, updated_at \
              FROM product_suppliers WHERE id = ?",
         )
@@ -47,6 +48,7 @@ impl ProductSupplierRepository for SqlxProductSupplierRepository {
 
         let rows = sqlx::query_as::<_, ProductSupplierRow>(
             "SELECT id, product_id, supplier_id, lead_time_days, min_order_quantity, \
+             average_daily_sales, safety_stock_quantity, max_stock_quantity, \
              preferred_price, is_active, created_at, updated_at \
              FROM product_suppliers \
              WHERE (? IS NULL OR product_id = ?) \
@@ -86,6 +88,58 @@ impl ProductSupplierRepository for SqlxProductSupplierRepository {
                 "produk atau supplier tidak ditemukan",
             )
         })?;
+
+        Ok(())
+    }
+
+    async fn update(&self, item: &ProductSupplier) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE product_suppliers SET product_id = ?, supplier_id = ?, lead_time_days = ?, \
+             min_order_quantity = ?, preferred_price = ?, is_active = ?, updated_at = ? \
+             WHERE id = ?",
+        )
+        .bind(item.product_id.to_string())
+        .bind(item.supplier_id.to_string())
+        .bind(item.lead_time_days)
+        .bind(item.min_order_quantity)
+        .bind(item.preferred_price.clone())
+        .bind(item.is_active)
+        .bind(ts_to_sql(item.updated_at))
+        .bind(item.id.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            map_write_violation(
+                err,
+                "produk dan supplier itu sudah terhubung",
+                "produk atau supplier tidak ditemukan",
+            )
+        })?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found(
+                "hubungan produk-supplier tidak ditemukan",
+            ));
+        }
+
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE product_suppliers SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ?",
+        )
+        .bind(active)
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found(
+                "hubungan produk-supplier tidak ditemukan",
+            ));
+        }
 
         Ok(())
     }

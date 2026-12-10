@@ -50,8 +50,9 @@ impl SqlxGoodsReceiptRepository {
 impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<GoodsReceipt>, AppError> {
         let row = sqlx::query_as::<_, GoodsReceiptRow>(
-            "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             is_over_received_override, override_approved_by_id, notes, received_at, created_at \
+            "SELECT id, purchase_order_id, supplier_id, reference_number, warehouse_id, \
+             received_by, status, is_over_received_override, override_approved_by_id, notes, \
+             received_at, created_at \
              FROM goods_receipts WHERE id = ?",
         )
         .bind(id.to_string())
@@ -70,8 +71,9 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         let purchase_order_id = purchase_order_id.map(|id| id.to_string());
 
         let rows = sqlx::query_as::<_, GoodsReceiptRow>(
-            "SELECT id, purchase_order_id, reference_number, warehouse_id, received_by, status, \
-             is_over_received_override, override_approved_by_id, notes, received_at, created_at \
+            "SELECT id, purchase_order_id, supplier_id, reference_number, warehouse_id, \
+             received_by, status, is_over_received_override, override_approved_by_id, notes, \
+             received_at, created_at \
              FROM goods_receipts \
              WHERE (? IS NULL OR purchase_order_id = ?) \
              ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
@@ -87,42 +89,46 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     }
 
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError> {
-        let po_status: Option<String> =
-            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
-                .bind(receipt.purchase_order_id.to_string())
-                .fetch_optional(&self.pool)
-                .await?;
-        match po_status.as_deref() {
-            Some("approved") | Some("partially_received") => {}
-            _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
+        let mut uow = UnitOfWork::begin(&self.pool).await?;
+        insert_receipt(&mut uow, receipt).await?;
+        uow.commit().await
+    }
+
+    async fn create_with_items(
+        &self,
+        receipt: &GoodsReceipt,
+        items: &[GoodsReceiptItem],
+    ) -> Result<(), AppError> {
+        let mut uow = UnitOfWork::begin(&self.pool).await?;
+        insert_receipt(&mut uow, receipt).await?;
+
+        for item in items {
+            sqlx::query(
+                "INSERT INTO goods_receipt_items (id, goods_receipt_id, purchase_order_item_id, \
+                 product_id, quantity, rejected_quantity, unit_price, total_price, reject_reason) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(item.id.to_string())
+            .bind(item.goods_receipt_id.to_string())
+            .bind(item.purchase_order_item_id.map(|value| value.to_string()))
+            .bind(item.product_id.to_string())
+            .bind(item.quantity)
+            .bind(item.rejected_quantity)
+            .bind(&item.unit_price)
+            .bind(&item.total_price)
+            .bind(&item.reject_reason)
+            .execute(uow.conn())
+            .await
+            .map_err(|err| {
+                map_write_violation(
+                    err,
+                    "nomor referensi penerimaan sudah dipakai",
+                    "baris PO atau produk tidak ditemukan",
+                )
+            })?;
         }
 
-        sqlx::query(
-            "INSERT INTO goods_receipts (id, purchase_order_id, reference_number, warehouse_id, \
-             received_by, status, is_over_received_override, override_approved_by_id, notes, \
-             created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(receipt.id.to_string())
-        .bind(receipt.purchase_order_id.to_string())
-        .bind(&receipt.reference_number)
-        .bind(receipt.warehouse_id.to_string())
-        .bind(receipt.received_by.map(|value| value.to_string()))
-        .bind(&receipt.status)
-        .bind(receipt.is_over_received_override)
-        .bind(receipt.override_approved_by.map(|value| value.to_string()))
-        .bind(&receipt.notes)
-        .bind(ts_to_sql(receipt.created_at))
-        .execute(&self.pool)
-        .await
-        .map_err(|err| {
-            map_write_violation(
-                err,
-                "nomor referensi penerimaan sudah dipakai",
-                "purchase order, gudang, atau pengguna tidak ditemukan",
-            )
-        })?;
-
-        Ok(())
+        uow.commit().await
     }
 
     async fn approve_over_receive(
@@ -166,14 +172,16 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError> {
-        let po_status: Option<String> =
-            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
-                .bind(receipt.purchase_order_id.to_string())
-                .fetch_optional(&self.pool)
-                .await?;
-        match po_status.as_deref() {
-            Some("approved") | Some("partially_received") => {}
-            _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
+        if let Some(po_id) = receipt.purchase_order_id {
+            let po_status: Option<String> =
+                sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                    .bind(po_id.to_string())
+                    .fetch_optional(&self.pool)
+                    .await?;
+            match po_status.as_deref() {
+                Some("approved") | Some("partially_received") => {}
+                _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
+            }
         }
 
         let received_at = receipt
@@ -184,7 +192,9 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         mark_received(&mut uow, receipt, received_at).await?;
 
-        update_po_status(&mut uow, receipt.purchase_order_id).await?;
+        if let Some(po_id) = receipt.purchase_order_id {
+            update_po_status(&mut uow, po_id).await?;
+        }
 
         let stock = SqlxStockRepository::new();
         for item in items {
@@ -209,6 +219,49 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         uow.commit().await
     }
+}
+
+/// Tulis satu baris penerimaan. PO hanya diperiksa bila penerimaan memakai PO.
+async fn insert_receipt(uow: &mut UnitOfWork<'_>, receipt: &GoodsReceipt) -> Result<(), AppError> {
+    if let Some(po_id) = receipt.purchase_order_id {
+        let po_status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                .bind(po_id.to_string())
+                .fetch_optional(uow.conn())
+                .await?;
+        match po_status.as_deref() {
+            Some("approved") | Some("partially_received") => {}
+            _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
+        }
+    }
+
+    sqlx::query(
+        "INSERT INTO goods_receipts (id, purchase_order_id, supplier_id, reference_number, \
+         warehouse_id, received_by, status, is_over_received_override, override_approved_by_id, \
+         notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(receipt.id.to_string())
+    .bind(receipt.purchase_order_id.map(|value| value.to_string()))
+    .bind(receipt.supplier_id.map(|value| value.to_string()))
+    .bind(&receipt.reference_number)
+    .bind(receipt.warehouse_id.to_string())
+    .bind(receipt.received_by.map(|value| value.to_string()))
+    .bind(&receipt.status)
+    .bind(receipt.is_over_received_override)
+    .bind(receipt.override_approved_by.map(|value| value.to_string()))
+    .bind(&receipt.notes)
+    .bind(ts_to_sql(receipt.created_at))
+    .execute(uow.conn())
+    .await
+    .map_err(|err| {
+        map_write_violation(
+            err,
+            "nomor referensi penerimaan sudah dipakai",
+            "purchase order, supplier, gudang, atau pengguna tidak ditemukan",
+        )
+    })?;
+
+    Ok(())
 }
 
 /// Ubah status hanya bila masih `pending`, agar dua request tidak memposting dua kali.

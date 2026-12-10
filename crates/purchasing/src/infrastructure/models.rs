@@ -47,7 +47,8 @@ pub struct PurchaseOrderItemRow {
 #[derive(Debug, FromRow)]
 pub struct GoodsReceiptRow {
     pub id: String,
-    pub purchase_order_id: String,
+    pub purchase_order_id: Option<String>,
+    pub supplier_id: Option<String>,
     pub reference_number: String,
     pub warehouse_id: String,
     pub received_by: Option<String>,
@@ -108,8 +109,75 @@ pub struct ProductSupplierRow {
     pub supplier_id: String,
     pub lead_time_days: i32,
     pub min_order_quantity: i32,
+    pub average_daily_sales: bigdecimal::BigDecimal,
+    pub safety_stock_quantity: i32,
+    pub max_stock_quantity: i32,
     pub preferred_price: Option<bigdecimal::BigDecimal>,
     pub is_active: bool,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PurchaseReturnRow {
+    pub id: String,
+    pub return_number: String,
+    pub return_date: time::Date,
+    pub purchase_invoice_id: String,
+    pub supplier_id: String,
+    pub status: String,
+    pub subtotal: bigdecimal::BigDecimal,
+    pub tax_amount: bigdecimal::BigDecimal,
+    pub total_amount: bigdecimal::BigDecimal,
+    pub notes: Option<String>,
+    pub created_by: Option<String>,
+    pub posted_by: Option<String>,
+    pub posted_at: Option<PrimitiveDateTime>,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PurchaseReturnItemRow {
+    pub id: String,
+    pub purchase_return_id: String,
+    pub product_id: String,
+    pub quantity: i32,
+    pub unit_price: bigdecimal::BigDecimal,
+    pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PurchaseOrderPlanningRow {
+    pub id: String,
+    pub store_id: Option<String>,
+    pub product_id: String,
+    pub product_supplier_id: String,
+    pub supplier_id: String,
+    pub current_stock: i32,
+    pub safety_stock: i32,
+    pub reorder_point: i32,
+    pub average_daily_sales: bigdecimal::BigDecimal,
+    pub lead_time_days: i32,
+    pub recommended_order_qty: i32,
+    pub order_qty: i32,
+    pub status: String,
+    pub processed_by: Option<String>,
+    pub processed_at: Option<PrimitiveDateTime>,
+    pub purchase_order_id: Option<String>,
+    pub calculated_date: PrimitiveDateTime,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
+/// Parameter perhitungan perencanaan: satu baris per hubungan produk-supplier.
+#[derive(Debug, FromRow)]
+pub struct PlanningCandidateRow {
+    pub product_supplier_id: String,
+    pub product_id: String,
+    pub supplier_id: String,
+    pub lead_time_days: i32,
+    pub average_daily_sales: bigdecimal::BigDecimal,
+    pub safety_stock_quantity: i32,
+    pub max_stock_quantity: i32,
 }
