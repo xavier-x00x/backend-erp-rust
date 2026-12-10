@@ -32,6 +32,25 @@ impl<'a> UpdateCategoryHandler<'a> {
             .await?
             .ok_or_else(|| AppError::not_found("kategori tidak ditemukan"))?;
 
+        // Cegah siklus pada parent: telusuri rantai induk sampai akar.
+        if let Some(mut parent_id) = cmd.parent_id {
+            let mut visited = std::collections::HashSet::new();
+            while visited.insert(parent_id) {
+                if parent_id == cmd.id {
+                    return Err(AppError::validation(
+                        "kategori induk membentuk siklus",
+                    ));
+                }
+                match self.repo.find_by_id(parent_id).await? {
+                    Some(parent) => match parent.parent_id {
+                        Some(next) => parent_id = next,
+                        None => break,
+                    },
+                    None => break,
+                }
+            }
+        }
+
         category
             .update(
                 cmd.name,
