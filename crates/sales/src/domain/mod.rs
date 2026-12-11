@@ -5,3 +5,4 @@ pub mod pos_invoice;
 pub mod pos_register;
 pub mod pos_return;
 pub mod pos_session;
+pub mod promotion;

@@ -13,6 +13,7 @@ use axum::{
 use bigdecimal::BigDecimal;
 use serde::Deserialize;
 use shared::{error::AppError, response::ApiResponse, state::AppState, uow::UnitOfWork};
+use std::str::FromStr;
 use uuid::Uuid;
 
 use crate::{
@@ -27,11 +28,14 @@ use crate::{
             create_pos_return::{
                 CreatePosReturnCommand, CreatePosReturnHandler, PosReturnLineInput,
             },
+            create_promotion::{CreatePromotionCommand, CreatePromotionHandler},
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
+            deactivate_promotion::{DeactivatePromotionCommand, DeactivatePromotionHandler},
             open_pos_session::{OpenPosSessionCommand, OpenPosSessionHandler},
             update_customer::{UpdateCustomerCommand, UpdateCustomerHandler},
             update_pos_register::{UpdatePosRegisterCommand, UpdatePosRegisterHandler},
+            update_promotion::{UpdatePromotionCommand, UpdatePromotionHandler},
         },
         queries::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
@@ -39,6 +43,7 @@ use crate::{
             get_pos_register::{GetPosRegisterHandler, GetPosRegisterQuery},
             get_pos_return::{GetPosReturnHandler, GetPosReturnQuery},
             get_pos_session::{GetPosSessionHandler, GetPosSessionQuery},
+            get_promotion::{GetPromotionHandler, GetPromotionQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
             },
@@ -58,19 +63,26 @@ use crate::{
                 DEFAULT_LIMIT as POS_SESSION_DEFAULT_LIMIT, ListPosSessionsHandler,
                 ListPosSessionsQuery,
             },
+            list_promotions::{
+                DEFAULT_LIMIT as PROMOTION_DEFAULT_LIMIT, ListPromotionsHandler,
+                ListPromotionsQuery,
+            },
         },
     },
     domain::pos_register::PosRegisterStatus,
     infrastructure::repositories::{
         SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
         SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
+        SqlxPromotionRepository,
     },
+    ports::PromotionRepository,
     ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
         ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
-        CreatePosRegisterRequest, CreatePosReturnRequest, CustomerResponse, OpenPosSessionRequest,
-        PosInvoiceResponse, PosRegisterResponse, PosReturnResponse, PosSessionResponse,
-        UpdateCustomerRequest, UpdatePosRegisterRequest,
+        CreatePosRegisterRequest, CreatePosReturnRequest, CreatePromotionRequest, CustomerResponse,
+        OpenPosSessionRequest, PosInvoiceResponse, PosRegisterResponse, PosReturnResponse,
+        PosSessionResponse, PromotionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
+        UpdatePromotionRequest,
     },
 };
 
@@ -115,6 +127,16 @@ pub fn router() -> Router<AppState> {
             get(list_pos_returns).post(create_pos_return),
         )
         .route("/api/v1/sales/pos-returns/{id}", get(get_pos_return))
+        .route(
+            "/api/v1/sales/promotions",
+            get(list_promotions).post(create_promotion),
+        )
+        .route(
+            "/api/v1/sales/promotions/{id}",
+            get(get_promotion)
+                .put(update_promotion)
+                .delete(deactivate_promotion),
+        )
 }
 
 async fn create_customer(
@@ -586,4 +608,125 @@ fn parse_money(value: &str) -> Result<BigDecimal, AppError> {
         .trim()
         .parse::<BigDecimal>()
         .map_err(|_| AppError::validation("nominal bukan angka desimal valid"))
+}
+
+async fn create_promotion(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePromotionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PromotionResponse>>), AppError> {
+    let value = BigDecimal::from_str(&req.value)
+        .map_err(|_| AppError::validation("nilai promo tidak valid"))?;
+    let repo = SqlxPromotionRepository::new(state.pool.clone());
+    let promotion = CreatePromotionHandler::new(&repo)
+        .handle(CreatePromotionCommand {
+            code: req.code,
+            name: req.name,
+            description: req.description,
+            promotion_type: req.promotion_type,
+            value,
+            start_date: req.start_date,
+            end_date: req.end_date,
+            is_active: req.is_active.unwrap_or(true),
+            usage_limit: req.usage_limit,
+            product_ids: req.product_ids.unwrap_or_default(),
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PromotionResponse::from(&promotion))),
+    ))
+}
+
+async fn get_promotion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<PromotionResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id promo tidak valid"))?;
+    let repo = SqlxPromotionRepository::new(state.pool.clone());
+    let promotion = GetPromotionHandler::new(&repo)
+        .handle(GetPromotionQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PromotionResponse::from(&promotion))))
+}
+
+async fn list_promotions(
+    State(state): State<AppState>,
+    Query(params): Query<ListPromotionsParams>,
+) -> Result<Json<ApiResponse<Vec<PromotionResponse>>>, AppError> {
+    let repo = SqlxPromotionRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(PROMOTION_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let promotions = ListPromotionsHandler::new(&repo)
+        .handle(ListPromotionsQuery {
+            search: params.search,
+            limit,
+            offset,
+        })
+        .await?;
+    let data: Vec<PromotionResponse> = promotions.iter().map(PromotionResponse::from).collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn update_promotion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdatePromotionRequest>,
+) -> Result<Json<ApiResponse<PromotionResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id promo tidak valid"))?;
+    let value = BigDecimal::from_str(&req.value)
+        .map_err(|_| AppError::validation("nilai promo tidak valid"))?;
+    let repo = SqlxPromotionRepository::new(state.pool.clone());
+
+    // Ambil times_used lama bila klien tidak mengirimnya.
+    let times_used = match req.times_used {
+        Some(value) => value,
+        None => {
+            repo.find_by_id(id)
+                .await?
+                .ok_or_else(|| AppError::not_found("promo tidak ditemukan"))?
+                .times_used
+        }
+    };
+
+    let promotion = UpdatePromotionHandler::new(&repo)
+        .handle(UpdatePromotionCommand {
+            id,
+            code: req.code,
+            name: req.name,
+            description: req.description,
+            promotion_type: req.promotion_type,
+            value,
+            start_date: req.start_date,
+            end_date: req.end_date,
+            is_active: req.is_active,
+            usage_limit: req.usage_limit,
+            times_used,
+            product_ids: req.product_ids.unwrap_or_default(),
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(PromotionResponse::from(&promotion))))
+}
+
+async fn deactivate_promotion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id promo tidak valid"))?;
+    let repo = SqlxPromotionRepository::new(state.pool.clone());
+    DeactivatePromotionHandler::new(&repo)
+        .handle(DeactivatePromotionCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct ListPromotionsParams {
+    pub search: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
 }

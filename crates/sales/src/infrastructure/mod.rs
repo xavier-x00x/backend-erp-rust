@@ -8,3 +8,4 @@ pub use repositories::pos_register_repository::SqlxPosRegisterRepository;
 pub use repositories::pos_return_repository::SqlxPosReturnRepository;
 pub use repositories::pos_session_repository::SqlxPosSessionRepository;
 pub use repositories::product_catalog_reader::SqlxProductCatalogReader;
+pub use repositories::promotion_repository::SqlxPromotionRepository;

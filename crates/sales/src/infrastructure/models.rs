@@ -80,6 +80,23 @@ pub struct PosReturnItemRow {
 }
 
 #[derive(Debug, FromRow)]
+pub struct PromotionRow {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub r#type: String,
+    pub value: bigdecimal::BigDecimal,
+    pub start_date: PrimitiveDateTime,
+    pub end_date: PrimitiveDateTime,
+    pub is_active: bool,
+    pub usage_limit: Option<i32>,
+    pub times_used: i32,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}
+
+#[derive(Debug, FromRow)]
 pub struct PosInvoiceItemRow {
     pub id: String,
     pub pos_invoice_id: String,

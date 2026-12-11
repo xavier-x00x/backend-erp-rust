@@ -3,6 +3,7 @@ use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::PosRegister;
 use crate::domain::pos_return::{PosReturn, PosReturnItem};
 use crate::domain::pos_session::PosSession;
+use crate::domain::promotion::Promotion;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -280,6 +281,74 @@ impl From<&PosSession> for PosSessionResponse {
             cash_difference: session.cash_difference.as_ref().map(ToString::to_string),
             status: session.status.as_str().to_string(),
             z_report_generated: session.z_report_generated,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePromotionRequest {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub promotion_type: String,
+    pub value: String,
+    pub start_date: jiff::Timestamp,
+    pub end_date: jiff::Timestamp,
+    pub is_active: Option<bool>,
+    pub usage_limit: Option<i32>,
+    pub product_ids: Option<Vec<Uuid>>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdatePromotionRequest {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub promotion_type: String,
+    pub value: String,
+    pub start_date: jiff::Timestamp,
+    pub end_date: jiff::Timestamp,
+    pub is_active: bool,
+    pub usage_limit: Option<i32>,
+    pub times_used: Option<i32>,
+    pub product_ids: Option<Vec<Uuid>>,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PromotionResponse {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub promotion_type: String,
+    pub value: String,
+    pub start_date: jiff::Timestamp,
+    pub end_date: jiff::Timestamp,
+    pub is_active: bool,
+    pub usage_limit: Option<i32>,
+    pub times_used: i32,
+    pub product_ids: Vec<Uuid>,
+    pub created_at: jiff::Timestamp,
+    pub updated_at: jiff::Timestamp,
+}
+
+impl From<&Promotion> for PromotionResponse {
+    fn from(promotion: &Promotion) -> Self {
+        Self {
+            id: promotion.id,
+            code: promotion.code.clone(),
+            name: promotion.name.clone(),
+            description: promotion.description.clone(),
+            promotion_type: promotion.promotion_type.as_str().to_string(),
+            value: promotion.value.to_string(),
+            start_date: promotion.start_date,
+            end_date: promotion.end_date,
+            is_active: promotion.is_active,
+            usage_limit: promotion.usage_limit,
+            times_used: promotion.times_used,
+            product_ids: promotion.product_ids.clone(),
+            created_at: promotion.created_at,
+            updated_at: promotion.updated_at,
         }
     }
 }
