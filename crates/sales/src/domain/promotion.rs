@@ -164,6 +164,11 @@ impl Promotion {
             }
             self.times_used = times_used;
         }
+        if let Some(limit) = usage_limit
+            && self.times_used > limit
+        {
+            return Err(PromotionError::QuotaExceeded);
+        }
 
         // Deduplikasi produk sambil mempertahankan urutan masukan.
         let mut seen = HashSet::new();
@@ -325,6 +330,42 @@ mod tests {
             )
         })
         .expect_err("kuota terlampaui harus ditolak");
+
+        assert_eq!(err, PromotionError::QuotaExceeded);
+    }
+
+    #[test]
+    fn promotion_menolak_penurunan_kuota_di_bawah_pemakaian() {
+        let mut promo = Promotion::new(
+            "P1",
+            "Promo",
+            None,
+            PromotionType::FixedAmount,
+            BigDecimal::from(1000),
+            ts("2026-01-01T00:00:00Z"),
+            ts("2026-12-31T23:59:59Z"),
+            true,
+            Some(5),
+            vec![],
+        )
+        .expect("promo valid");
+        promo.times_used = 3;
+
+        let err = promo
+            .update(
+                promo.code.clone(),
+                promo.name.clone(),
+                None,
+                promo.promotion_type,
+                promo.value.clone(),
+                promo.start_date,
+                promo.end_date,
+                true,
+                Some(2),
+                None,
+                vec![],
+            )
+            .expect_err("kuota turun di bawah pemakaian harus ditolak");
 
         assert_eq!(err, PromotionError::QuotaExceeded);
     }
