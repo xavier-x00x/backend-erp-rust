@@ -238,8 +238,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                     .unwrap_or(Uuid::nil());
                 applied_promotions.push((promotion.id, product_id, discount.clone()));
 
-                let _ = self
-                    .usage_log_repo
+                self.usage_log_repo
                     .create(
                         uow,
                         &PromotionUsageLog::new(
@@ -250,10 +249,10 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                             1,
                         ),
                     )
-                    .await;
+                    .await?;
                 if let Some(mut promo) = self.promotion_repo.find_by_id(promotion.id).await? {
                     promo.times_used += 1;
-                    let _ = self.promotion_repo.update(uow, &promo).await;
+                    self.promotion_repo.update(uow, &promo).await?;
                 }
             }
         }
@@ -293,8 +292,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
 
         for (promotion_id, product_id, discount) in &applied_promotions {
             if let Some(item) = items.iter().find(|item| item.product_id == *product_id) {
-                let _ = self
-                    .sales_item_promo_repo
+                self.sales_item_promo_repo
                     .create(
                         uow,
                         &SalesItemPromotion::new(
@@ -305,7 +303,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                             BigDecimal::from(0),
                         ),
                     )
-                    .await;
+                    .await?;
             }
         }
 
