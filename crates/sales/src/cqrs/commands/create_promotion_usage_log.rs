@@ -1,5 +1,5 @@
 use crate::{domain::promotion_usage_log::PromotionUsageLog, ports::PromotionUsageLogRepository};
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use time::Date;
 use uuid::Uuid;
 
@@ -22,6 +22,7 @@ impl<'a> CreatePromotionUsageLogHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreatePromotionUsageLogCommand,
     ) -> Result<PromotionUsageLog, AppError> {
         let usage_date = Date::parse(
@@ -37,7 +38,7 @@ impl<'a> CreatePromotionUsageLogHandler<'a> {
             usage_date,
             cmd.qty_used,
         );
-        self.repo.create(&log).await?;
+        self.repo.create(uow, &log).await?;
         Ok(log)
     }
 }

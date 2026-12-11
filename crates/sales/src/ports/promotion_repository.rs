@@ -1,5 +1,5 @@
 use crate::domain::promotion::Promotion;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 #[async_trait::async_trait]
@@ -13,6 +13,10 @@ pub trait PromotionRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<Promotion>, AppError>;
     async fn create(&self, promotion: &Promotion) -> Result<(), AppError>;
-    async fn update(&self, promotion: &Promotion) -> Result<(), AppError>;
+    async fn update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        promotion: &Promotion,
+    ) -> Result<(), AppError>;
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

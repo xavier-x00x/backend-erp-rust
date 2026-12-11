@@ -1,7 +1,7 @@
 use crate::domain::sales_item_promotion::SalesItemPromotion;
 use crate::infrastructure::models::SalesItemPromotionRow;
 use crate::ports::SalesItemPromotionRepository;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -69,7 +69,11 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
         rows.into_iter().map(|row| self.to_record(row)).collect()
     }
 
-    async fn create(&self, record: &SalesItemPromotion) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        record: &SalesItemPromotion,
+    ) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO sales_item_promotions (id, pos_invoice_item_id, promotion_id, discount_amount, store_burden, supplier_burden) \
              VALUES (?, ?, ?, ?, ?, ?)",
@@ -80,7 +84,7 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
         .bind(&record.discount_amount)
         .bind(&record.store_burden)
         .bind(&record.supplier_burden)
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await
         .map_err(|err| {
             shared::error::map_foreign_key_violation(err, "item invoice atau promo tidak ditemukan")

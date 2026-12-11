@@ -4,7 +4,7 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct UpdatePromotionCommand {
@@ -31,7 +31,11 @@ impl<'a> UpdatePromotionHandler<'a> {
         Self { repo }
     }
 
-    pub async fn handle(&self, cmd: UpdatePromotionCommand) -> Result<Promotion, AppError> {
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: UpdatePromotionCommand,
+    ) -> Result<Promotion, AppError> {
         let mut promotion = self
             .repo
             .find_by_id(cmd.id)
@@ -64,7 +68,7 @@ impl<'a> UpdatePromotionHandler<'a> {
             return Err(AppError::conflict("kode promo sudah dipakai"));
         }
 
-        self.repo.update(&promotion).await?;
+        self.repo.update(uow, &promotion).await?;
 
         Ok(promotion)
     }

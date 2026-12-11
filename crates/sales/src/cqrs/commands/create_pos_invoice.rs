@@ -11,7 +11,7 @@ use crate::{
         SalesItemPromotionRepository,
     },
 };
-use bigdecimal::{BigDecimal, Signed, Zero};
+use bigdecimal::{BigDecimal, RoundingMode, Signed, Zero};
 use finance::{
     cqrs::commands::post_journal_entry::{
         JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
@@ -221,6 +221,8 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                 if !discount.is_positive() {
                     continue;
                 }
+                let discount = discount.with_scale_round(2, RoundingMode::HalfUp);
+                let discount = discount.with_scale_round(2, RoundingMode::HalfUp);
                 promotion_discount += discount.clone();
                 let product_id = drafts
                     .iter()
@@ -238,17 +240,20 @@ impl<'a> CreatePosInvoiceHandler<'a> {
 
                 let _ = self
                     .usage_log_repo
-                    .create(&PromotionUsageLog::new(
-                        promotion.id,
-                        cmd.customer_id,
-                        None,
-                        time::OffsetDateTime::now_utc().date(),
-                        1,
-                    ))
+                    .create(
+                        uow,
+                        &PromotionUsageLog::new(
+                            promotion.id,
+                            cmd.customer_id,
+                            None,
+                            time::OffsetDateTime::now_utc().date(),
+                            1,
+                        ),
+                    )
                     .await;
                 if let Some(mut promo) = self.promotion_repo.find_by_id(promotion.id).await? {
                     promo.times_used += 1;
-                    let _ = self.promotion_repo.update(&promo).await;
+                    let _ = self.promotion_repo.update(uow, &promo).await;
                 }
             }
         }
@@ -290,13 +295,16 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             if let Some(item) = items.iter().find(|item| item.product_id == *product_id) {
                 let _ = self
                     .sales_item_promo_repo
-                    .create(&SalesItemPromotion::new(
-                        item.id,
-                        *promotion_id,
-                        discount.clone(),
-                        discount.clone(),
-                        BigDecimal::from(0),
-                    ))
+                    .create(
+                        uow,
+                        &SalesItemPromotion::new(
+                            item.id,
+                            *promotion_id,
+                            discount.clone(),
+                            discount.clone(),
+                            BigDecimal::from(0),
+                        ),
+                    )
                     .await;
             }
         }

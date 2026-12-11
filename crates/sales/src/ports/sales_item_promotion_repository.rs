@@ -1,5 +1,5 @@
 use crate::domain::sales_item_promotion::SalesItemPromotion;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 #[async_trait::async_trait]
@@ -12,5 +12,9 @@ pub trait SalesItemPromotionRepository: Send + Sync {
         &self,
         promotion_id: Uuid,
     ) -> Result<Vec<SalesItemPromotion>, AppError>;
-    async fn create(&self, record: &SalesItemPromotion) -> Result<(), AppError>;
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        record: &SalesItemPromotion,
+    ) -> Result<(), AppError>;
 }

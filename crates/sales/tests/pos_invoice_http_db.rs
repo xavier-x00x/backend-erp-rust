@@ -25,6 +25,13 @@ async fn reset_all(pool: &MySqlPool) {
         .await
         .expect("matikan fk");
     for statement in [
+        "DELETE FROM sales_item_promotions",
+        "DELETE FROM promotion_usage_logs",
+        "DELETE FROM promotion_rewards",
+        "DELETE FROM promotion_conditions",
+        "DELETE FROM promotion_target_items",
+        "DELETE FROM promotions_products",
+        "DELETE FROM promotions",
         "DELETE FROM pos_invoices",
         "DELETE FROM pos_sessions",
         "DELETE FROM pos_registers",
@@ -426,4 +433,102 @@ async fn create_invoice_menolak_stok_kurang_dan_sesi_tutup() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
     assert_eq!(stock_of(&pool, product_id).await, 10, "stok tetap utuh");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_menerapkan_promo_dan_mencatat_riwayat() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-PROMO", "10000.00", 10).await;
+
+    // Bersihkan promo lama agar hanya promo uji yang aktif.
+    let mut conn = pool.acquire().await.expect("conn");
+    for statement in [
+        "DELETE FROM sales_item_promotions",
+        "DELETE FROM promotion_usage_logs",
+        "DELETE FROM promotion_rewards",
+        "DELETE FROM promotion_conditions",
+        "DELETE FROM promotion_target_items",
+        "DELETE FROM promotions_products",
+        "DELETE FROM promotions",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect("reset promo");
+    }
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active) \
+         VALUES (?, 'PROMO-UJI', 'Promo Uji', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["subtotal"], "20000.00");
+    assert_eq!(response["data"]["discount_amount"], "2000.00");
+    assert_eq!(response["data"]["total_amount"], "18000.00");
+
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM sales_item_promotions WHERE promotion_id = ?",
+    )
+    .bind(promotion_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("hitung riwayat");
+    assert_eq!(count, 1);
+
+    let times_used: i32 = sqlx::query_scalar(
+        "SELECT times_used FROM promotions WHERE id = ?",
+    )
+    .bind(promotion_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("baca times_used");
+    assert_eq!(times_used, 1);
+
+    let usage_count: i64 = sqlx::query_scalar(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM promotion_usage_logs WHERE promotion_id = ?",
+    )
+    .bind(promotion_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("hitung usage");
+    assert_eq!(usage_count, 1);
+
+    let _ = invoice_id;
 }

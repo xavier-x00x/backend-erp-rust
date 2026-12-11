@@ -2,7 +2,7 @@ use crate::{
     domain::sales_item_promotion::SalesItemPromotion, ports::SalesItemPromotionRepository,
 };
 use bigdecimal::BigDecimal;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct CreateSalesItemPromotionCommand {
@@ -24,6 +24,7 @@ impl<'a> CreateSalesItemPromotionHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreateSalesItemPromotionCommand,
     ) -> Result<SalesItemPromotion, AppError> {
         let record = SalesItemPromotion::new(
@@ -33,7 +34,7 @@ impl<'a> CreateSalesItemPromotionHandler<'a> {
             cmd.store_burden,
             cmd.supplier_burden,
         );
-        self.repo.create(&record).await?;
+        self.repo.create(uow, &record).await?;
         Ok(record)
     }
 }

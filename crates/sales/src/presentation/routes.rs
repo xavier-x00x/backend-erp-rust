@@ -768,9 +768,10 @@ async fn update_promotion(
     let value = BigDecimal::from_str(&req.value)
         .map_err(|_| AppError::validation("nilai promo tidak valid"))?;
     let repo = SqlxPromotionRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
 
     let promotion = UpdatePromotionHandler::new(&repo)
-        .handle(UpdatePromotionCommand {
+        .handle(&mut uow, UpdatePromotionCommand {
             id,
             code: req.code,
             name: req.name,
@@ -785,6 +786,8 @@ async fn update_promotion(
             product_ids: req.product_ids.unwrap_or_default(),
         })
         .await?;
+
+    uow.commit().await?;
 
     Ok(Json(ApiResponse::ok(PromotionResponse::from(&promotion))))
 }
@@ -1047,15 +1050,20 @@ async fn create_promotion_usage_log(
     Json(req): Json<CreatePromotionUsageLogRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<PromotionUsageLogResponse>>), AppError> {
     let repo = SqlxPromotionUsageLogRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
     let log = CreatePromotionUsageLogHandler::new(&repo)
-        .handle(CreatePromotionUsageLogCommand {
-            promotion_id: req.promotion_id,
-            customer_id: req.customer_id,
-            product_id: req.product_id,
-            usage_date: req.usage_date,
-            qty_used: req.qty_used,
-        })
+        .handle(
+            &mut uow,
+            CreatePromotionUsageLogCommand {
+                promotion_id: req.promotion_id,
+                customer_id: req.customer_id,
+                product_id: req.product_id,
+                usage_date: req.usage_date,
+                qty_used: req.qty_used,
+            },
+        )
         .await?;
+    uow.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(PromotionUsageLogResponse::from(&log))),
@@ -1093,15 +1101,20 @@ async fn create_sales_item_promotion(
     let supplier_burden = BigDecimal::from_str(&req.supplier_burden)
         .map_err(|_| AppError::validation("beban supplier tidak valid"))?;
     let repo = SqlxSalesItemPromotionRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
     let record = CreateSalesItemPromotionHandler::new(&repo)
-        .handle(CreateSalesItemPromotionCommand {
-            pos_invoice_item_id: req.pos_invoice_item_id,
-            promotion_id: req.promotion_id,
-            discount_amount,
-            store_burden,
-            supplier_burden,
-        })
+        .handle(
+            &mut uow,
+            CreateSalesItemPromotionCommand {
+                pos_invoice_item_id: req.pos_invoice_item_id,
+                promotion_id: req.promotion_id,
+                discount_amount,
+                store_burden,
+                supplier_burden,
+            },
+        )
         .await?;
+    uow.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(SalesItemPromotionResponse::from(&record))),

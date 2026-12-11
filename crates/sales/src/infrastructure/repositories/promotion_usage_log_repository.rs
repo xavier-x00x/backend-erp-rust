@@ -1,7 +1,7 @@
 use crate::domain::promotion_usage_log::PromotionUsageLog;
 use crate::infrastructure::models::PromotionUsageLogRow;
 use crate::ports::PromotionUsageLogRepository;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -72,7 +72,11 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         rows.into_iter().map(|row| self.to_log(row)).collect()
     }
 
-    async fn create(&self, log: &PromotionUsageLog) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        log: &PromotionUsageLog,
+    ) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO promotion_usage_logs (id, promotion_id, customer_id, product_id, usage_date, qty_used) \
              VALUES (?, ?, ?, ?, ?, ?)",
@@ -83,7 +87,7 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         .bind(log.product_id.map(|id| id.to_string()))
         .bind(log.usage_date)
         .bind(log.qty_used)
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await
         .map_err(|err| {
             shared::error::map_foreign_key_violation(err, "promo, customer, atau produk tidak ditemukan")

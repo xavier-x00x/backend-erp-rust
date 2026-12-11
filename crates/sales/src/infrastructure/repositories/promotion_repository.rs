@@ -4,6 +4,7 @@ use crate::ports::PromotionRepository;
 use shared::{
     error::{AppError, map_unique_violation},
     time_conv::{sql_to_ts, ts_to_sql},
+    uow::UnitOfWork,
 };
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -161,9 +162,11 @@ impl PromotionRepository for SqlxPromotionRepository {
         Ok(())
     }
 
-    async fn update(&self, promotion: &Promotion) -> Result<(), AppError> {
-        let mut tx = self.pool.begin().await?;
-
+    async fn update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        promotion: &Promotion,
+    ) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE promotions SET code = ?, name = ?, description = ?, type = ?, value = ?, \
              start_date = ?, end_date = ?, is_active = ?, usage_limit = ?, times_used = ?, \
@@ -181,7 +184,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.times_used)
         .bind(ts_to_sql(promotion.updated_at))
         .bind(promotion.id.to_string())
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await
         .map_err(|err| map_unique_violation(err, "kode promo sudah dipakai"))?;
 
@@ -191,21 +194,19 @@ impl PromotionRepository for SqlxPromotionRepository {
 
         sqlx::query("DELETE FROM promotions_products WHERE promotion_id = ?")
             .bind(promotion.id.to_string())
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
 
         for product_id in &promotion.product_ids {
             sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
                 .bind(promotion.id.to_string())
                 .bind(product_id.to_string())
-                .execute(&mut *tx)
+                .execute(uow.conn())
                 .await
                 .map_err(|err| {
                     shared::error::map_foreign_key_violation(err, "produk tidak ditemukan")
                 })?;
         }
-
-        tx.commit().await?;
 
         Ok(())
     }
