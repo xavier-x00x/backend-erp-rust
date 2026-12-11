@@ -1,6 +1,6 @@
 //! Entity `PromotionUsageLog`.
 
-use jiff::civil::Date;
+use time::Date;
 use uuid::Uuid;
 
 /// Pencatatan pemakaian kuota promo per pelanggan.
