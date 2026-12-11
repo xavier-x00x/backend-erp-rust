@@ -178,8 +178,10 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                 continue;
             }
 
+
             let rewards = self.reward_repo.list_by_promotion(promotion.id).await?;
             let target_items = self.target_item_repo.list_by_promotion(promotion.id).await?;
+            let mut promotion_used = false;
             for reward in rewards {
                 let applicable_subtotal: BigDecimal = drafts
                     .iter()
@@ -236,7 +238,9 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                     .map(|draft| draft.product_id)
                     .unwrap_or(Uuid::nil());
                 applied_promotions.push((promotion.id, product_id, discount.clone()));
-
+                promotion_used = true;
+            }
+            if promotion_used {
                 self.usage_log_repo
                     .create(
                         uow,

@@ -25,6 +25,13 @@ async fn reset_all(pool: &MySqlPool) {
         .await
         .expect("matikan fk");
     for statement in [
+        "DELETE FROM sales_item_promotions",
+        "DELETE FROM promotion_usage_logs",
+        "DELETE FROM promotion_rewards",
+        "DELETE FROM promotion_conditions",
+        "DELETE FROM promotion_target_items",
+        "DELETE FROM promotions_products",
+        "DELETE FROM promotions",
         "DELETE FROM pos_returns",
         "DELETE FROM pos_invoices",
         "DELETE FROM pos_sessions",
