@@ -18,7 +18,7 @@ pub struct UpdatePromotionCommand {
     pub end_date: Timestamp,
     pub is_active: bool,
     pub usage_limit: Option<i32>,
-    pub times_used: i32,
+    pub times_used: Option<i32>,
     pub product_ids: Vec<Uuid>,
 }
 

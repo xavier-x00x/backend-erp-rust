@@ -75,7 +75,6 @@ use crate::{
         SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
         SqlxPromotionRepository,
     },
-    ports::PromotionRepository,
     ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
         ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
@@ -680,17 +679,6 @@ async fn update_promotion(
         .map_err(|_| AppError::validation("nilai promo tidak valid"))?;
     let repo = SqlxPromotionRepository::new(state.pool.clone());
 
-    // Ambil times_used lama bila klien tidak mengirimnya.
-    let times_used = match req.times_used {
-        Some(value) => value,
-        None => {
-            repo.find_by_id(id)
-                .await?
-                .ok_or_else(|| AppError::not_found("promo tidak ditemukan"))?
-                .times_used
-        }
-    };
-
     let promotion = UpdatePromotionHandler::new(&repo)
         .handle(UpdatePromotionCommand {
             id,
@@ -703,7 +691,7 @@ async fn update_promotion(
             end_date: req.end_date,
             is_active: req.is_active,
             usage_limit: req.usage_limit,
-            times_used,
+            times_used: req.times_used,
             product_ids: req.product_ids.unwrap_or_default(),
         })
         .await?;

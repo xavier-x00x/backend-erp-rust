@@ -102,7 +102,7 @@ impl Promotion {
             end_date,
             is_active,
             usage_limit,
-            0,
+            Some(0),
             product_ids,
         )?;
 
@@ -122,17 +122,17 @@ impl Promotion {
         end_date: Timestamp,
         is_active: bool,
         usage_limit: Option<i32>,
-        times_used: i32,
+        times_used: Option<i32>,
         product_ids: Vec<Uuid>,
     ) -> Result<(), PromotionError> {
         let code = normalize_required(
-            code.into(),
+            code.into().as_str(),
             MAX_CODE_LEN,
             PromotionError::EmptyCode,
             PromotionError::CodeTooLong,
         )?;
         let name = normalize_required(
-            name.into(),
+            name.into().as_str(),
             MAX_NAME_LEN,
             PromotionError::EmptyName,
             PromotionError::NameTooLong,
@@ -153,13 +153,16 @@ impl Promotion {
         {
             return Err(PromotionError::InvalidUsageLimit);
         }
-        if times_used < 0 {
-            return Err(PromotionError::InvalidTimesUsed);
-        }
-        if let Some(limit) = usage_limit
-            && times_used > limit
-        {
-            return Err(PromotionError::QuotaExceeded);
+        if let Some(times_used) = times_used {
+            if times_used < 0 {
+                return Err(PromotionError::InvalidTimesUsed);
+            }
+            if let Some(limit) = usage_limit
+                && times_used > limit
+            {
+                return Err(PromotionError::QuotaExceeded);
+            }
+            self.times_used = times_used;
         }
 
         // Deduplikasi produk sambil mempertahankan urutan masukan.
@@ -178,7 +181,6 @@ impl Promotion {
         self.end_date = end_date;
         self.is_active = is_active;
         self.usage_limit = usage_limit;
-        self.times_used = times_used;
         self.product_ids = product_ids;
         self.updated_at = Timestamp::now();
 
@@ -193,7 +195,7 @@ impl Promotion {
 }
 
 fn normalize_required(
-    value: String,
+    value: &str,
     max: usize,
     empty: PromotionError,
     too_long: PromotionError,
@@ -318,7 +320,7 @@ mod tests {
                 promo.end_date,
                 true,
                 Some(2),
-                3,
+                Some(3),
                 vec![],
             )
         })
