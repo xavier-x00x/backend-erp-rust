@@ -1,5 +1,5 @@
 use sqlx::FromRow;
-use time::PrimitiveDateTime;
+use time::{Date, PrimitiveDateTime};
 
 #[derive(Debug, FromRow)]
 pub struct CustomerRow {
@@ -104,4 +104,54 @@ pub struct PosInvoiceItemRow {
     pub quantity: i32,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PromotionConditionRow {
+    pub id: String,
+    pub promotion_id: String,
+    pub condition_type: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub required_value: bigdecimal::BigDecimal,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PromotionRewardRow {
+    pub id: String,
+    pub promotion_id: String,
+    pub reward_type: String,
+    pub target_type: String,
+    pub target_id: Option<String>,
+    pub reward_value: bigdecimal::BigDecimal,
+    pub max_discount_amount: Option<bigdecimal::BigDecimal>,
+    pub limit_per_customer: Option<i32>,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PromotionTargetItemRow {
+    pub id: String,
+    pub promotion_id: String,
+    pub product_id: String,
+    pub is_condition: bool,
+}
+
+#[derive(Debug, FromRow)]
+pub struct PromotionUsageLogRow {
+    pub id: String,
+    pub promotion_id: String,
+    pub customer_id: Option<String>,
+    pub product_id: Option<String>,
+    pub usage_date: Date,
+    pub qty_used: i32,
+}
+
+#[derive(Debug, FromRow)]
+pub struct SalesItemPromotionRow {
+    pub id: String,
+    pub pos_invoice_item_id: String,
+    pub promotion_id: String,
+    pub discount_amount: bigdecimal::BigDecimal,
+    pub store_burden: bigdecimal::BigDecimal,
+    pub supplier_burden: bigdecimal::BigDecimal,
 }

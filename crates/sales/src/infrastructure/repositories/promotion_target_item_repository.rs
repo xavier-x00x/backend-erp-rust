@@ -1,4 +1,5 @@
 use crate::domain::promotion_target_item::PromotionTargetItem;
+use crate::infrastructure::models::PromotionTargetItemRow;
 use crate::ports::PromotionTargetItemRepository;
 use shared::error::AppError;
 use sqlx::MySqlPool;
@@ -12,6 +13,26 @@ impl SqlxPromotionTargetItemRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }
+
+    fn to_item(&self, row: PromotionTargetItemRow) -> Result<PromotionTargetItem, AppError> {
+        let id = Uuid::parse_str(&row.id)
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id item target promo tidak valid")))?;
+        let promotion_id = Uuid::parse_str(&row.promotion_id).map_err(|_| {
+            AppError::Internal(anyhow::anyhow!(
+                "promotion_id item target promo tidak valid"
+            ))
+        })?;
+        let product_id = Uuid::parse_str(&row.product_id).map_err(|_| {
+            AppError::Internal(anyhow::anyhow!("product_id item target promo tidak valid"))
+        })?;
+
+        Ok(PromotionTargetItem {
+            id,
+            promotion_id,
+            product_id,
+            is_condition: row.is_condition,
+        })
+    }
 }
 
 #[async_trait::async_trait]
@@ -20,35 +41,15 @@ impl PromotionTargetItemRepository for SqlxPromotionTargetItemRepository {
         &self,
         promotion_id: Uuid,
     ) -> Result<Vec<PromotionTargetItem>, AppError> {
-        let rows = sqlx::query_as::<_, (String, String, String, bool)>(
-            "SELECT id, promotion_id, product_id, is_condition FROM promotion_target_items WHERE promotion_id = ?",
+        let rows = sqlx::query_as::<_, PromotionTargetItemRow>(
+            "SELECT id, promotion_id, product_id, is_condition \
+             FROM promotion_target_items WHERE promotion_id = ?",
         )
         .bind(promotion_id.to_string())
         .fetch_all(&self.pool)
         .await?;
 
-        Ok(rows
-            .into_iter()
-            .map(|r| -> Result<PromotionTargetItem, AppError> {
-                let id = Uuid::parse_str(&r.0).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("id item target promo tidak valid"))
-                })?;
-                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!(
-                        "promotion_id item target promo tidak valid"
-                    ))
-                })?;
-                let product_id = Uuid::parse_str(&r.2).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("product_id item target promo tidak valid"))
-                })?;
-                Ok(PromotionTargetItem {
-                    id,
-                    promotion_id,
-                    product_id,
-                    is_condition: r.3,
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?)
+        rows.into_iter().map(|row| self.to_item(row)).collect()
     }
 
     async fn create(&self, item: &PromotionTargetItem) -> Result<(), AppError> {
@@ -61,7 +62,9 @@ impl PromotionTargetItemRepository for SqlxPromotionTargetItemRepository {
         .bind(item.is_condition)
         .execute(&self.pool)
         .await
-        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo atau produk tidak ditemukan"))?;
+        .map_err(|err| {
+            shared::error::map_foreign_key_violation(err, "promo atau produk tidak ditemukan")
+        })?;
         Ok(())
     }
 

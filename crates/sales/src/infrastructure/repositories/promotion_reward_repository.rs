@@ -1,4 +1,5 @@
 use crate::domain::promotion_reward::PromotionReward;
+use crate::infrastructure::models::PromotionRewardRow;
 use crate::ports::PromotionRewardRepository;
 use shared::error::AppError;
 use sqlx::MySqlPool;
@@ -12,12 +13,45 @@ impl SqlxPromotionRewardRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }
+
+    fn to_reward(&self, row: PromotionRewardRow) -> Result<PromotionReward, AppError> {
+        let id = Uuid::parse_str(&row.id)
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id hadiah promo tidak valid")))?;
+        let promotion_id = Uuid::parse_str(&row.promotion_id).map_err(|_| {
+            AppError::Internal(anyhow::anyhow!("promotion_id hadiah promo tidak valid"))
+        })?;
+        let reward_type = crate::domain::promotion_reward::RewardType::parse(&row.reward_type)
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("tipe hadiah promo tidak dikenal")))?;
+        let target_type =
+            crate::domain::promotion_reward::RewardTargetType::parse(&row.target_type).map_err(
+                |_| AppError::Internal(anyhow::anyhow!("tipe target hadiah promo tidak dikenal")),
+            )?;
+        let target_id = row
+            .target_id
+            .as_deref()
+            .map(Uuid::parse_str)
+            .transpose()
+            .map_err(|_| {
+                AppError::Internal(anyhow::anyhow!("target_id hadiah promo tidak valid"))
+            })?;
+
+        Ok(PromotionReward {
+            id,
+            promotion_id,
+            reward_type,
+            target_type,
+            target_id,
+            reward_value: row.reward_value,
+            max_discount_amount: row.max_discount_amount,
+            limit_per_customer: row.limit_per_customer,
+        })
+    }
 }
 
 #[async_trait::async_trait]
 impl PromotionRewardRepository for SqlxPromotionRewardRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PromotionReward>, AppError> {
-        let row = sqlx::query_as::<_, (String, String, String, String, Option<String>, bigdecimal::BigDecimal, Option<bigdecimal::BigDecimal>, Option<i32>)>(
+        let row = sqlx::query_as::<_, PromotionRewardRow>(
             "SELECT id, promotion_id, reward_type, target_type, target_id, reward_value, max_discount_amount, limit_per_customer \
              FROM promotion_rewards WHERE id = ?",
         )
@@ -25,53 +59,17 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row
-            .map(|r| -> Result<PromotionReward, AppError> {
-                let id = Uuid::parse_str(&r.0).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("id hadiah promo tidak valid"))
-                })?;
-                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("promotion_id hadiah promo tidak valid"))
-                })?;
-                let reward_type = crate::domain::promotion_reward::RewardType::parse(&r.2)
-                    .map_err(|_| {
-                        AppError::Internal(anyhow::anyhow!("tipe hadiah promo tidak dikenal"))
-                    })?;
-                let target_type = crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
-                    .map_err(|_| {
-                        AppError::Internal(anyhow::anyhow!(
-                            "tipe target hadiah promo tidak dikenal"
-                        ))
-                    })?;
-                let target_id =
-                    r.4.as_deref()
-                        .map(|s| {
-                            Uuid::parse_str(s).map_err(|_| {
-                                AppError::Internal(anyhow::anyhow!(
-                                    "target_id hadiah promo tidak valid"
-                                ))
-                            })
-                        })
-                        .transpose()?;
-                Ok(PromotionReward {
-                    id,
-                    promotion_id,
-                    reward_type,
-                    target_type,
-                    target_id,
-                    reward_value: r.5,
-                    max_discount_amount: r.6,
-                    limit_per_customer: r.7,
-                })
-            })
-            .transpose()?)
+        match row {
+            Some(row) => Ok(Some(self.to_reward(row)?)),
+            None => Ok(None),
+        }
     }
 
     async fn list_by_promotion(
         &self,
         promotion_id: Uuid,
     ) -> Result<Vec<PromotionReward>, AppError> {
-        let rows = sqlx::query_as::<_, (String, String, String, String, Option<String>, bigdecimal::BigDecimal, Option<bigdecimal::BigDecimal>, Option<i32>)>(
+        let rows = sqlx::query_as::<_, PromotionRewardRow>(
             "SELECT id, promotion_id, reward_type, target_type, target_id, reward_value, max_discount_amount, limit_per_customer \
              FROM promotion_rewards WHERE promotion_id = ?",
         )
@@ -79,47 +77,7 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
         .fetch_all(&self.pool)
         .await?;
 
-        Ok(rows
-            .into_iter()
-            .map(|r| -> Result<PromotionReward, AppError> {
-                let id = Uuid::parse_str(&r.0).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("id hadiah promo tidak valid"))
-                })?;
-                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
-                    AppError::Internal(anyhow::anyhow!("promotion_id hadiah promo tidak valid"))
-                })?;
-                let reward_type = crate::domain::promotion_reward::RewardType::parse(&r.2)
-                    .map_err(|_| {
-                        AppError::Internal(anyhow::anyhow!("tipe hadiah promo tidak dikenal"))
-                    })?;
-                let target_type = crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
-                    .map_err(|_| {
-                        AppError::Internal(anyhow::anyhow!(
-                            "tipe target hadiah promo tidak dikenal"
-                        ))
-                    })?;
-                let target_id =
-                    r.4.as_deref()
-                        .map(|s| {
-                            Uuid::parse_str(s).map_err(|_| {
-                                AppError::Internal(anyhow::anyhow!(
-                                    "target_id hadiah promo tidak valid"
-                                ))
-                            })
-                        })
-                        .transpose()?;
-                Ok(PromotionReward {
-                    id,
-                    promotion_id,
-                    reward_type,
-                    target_type,
-                    target_id,
-                    reward_value: r.5,
-                    max_discount_amount: r.6,
-                    limit_per_customer: r.7,
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?)
+        rows.into_iter().map(|row| self.to_reward(row)).collect()
     }
 
     async fn create(&self, reward: &PromotionReward) -> Result<(), AppError> {
@@ -137,7 +95,9 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
         .bind(reward.limit_per_customer)
         .execute(&self.pool)
         .await
-        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo tidak ditemukan"))?;
+        .map_err(|err| {
+            shared::error::map_foreign_key_violation(err, "promo tidak ditemukan")
+        })?;
         Ok(())
     }
 
