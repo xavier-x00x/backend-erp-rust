@@ -289,3 +289,138 @@ async fn target_item_and_usage_log_http() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{status}");
 }
+
+#[tokio::test]
+#[serial]
+async fn invalid_uuid_and_unknown_enum_http() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    // Invalid UUID in path.
+    let (status, _) = send(&app, "GET", "/api/v1/sales/promotion-conditions/not-a-uuid", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Invalid UUID in request body.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-conditions",
+        Some(json!({
+            "promotion_id": "not-a-uuid",
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "1.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Unknown enum values.
+    let promotion_id = seed_promotion(&pool).await;
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-conditions",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "unknown_condition",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "1.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-rewards",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "unknown_reward",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "1.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+#[serial]
+async fn foreign_key_violations_http() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let promotion_id = seed_promotion(&pool).await;
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    // Non-existent promotion.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-conditions",
+        Some(json!({
+            "promotion_id": Uuid::now_v7().to_string(),
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "1.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Non-existent product.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-target-items",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "product_id": Uuid::now_v7().to_string(),
+            "is_condition": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Non-existent promotion, customer, and product in usage log.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-usage-logs",
+        Some(json!({
+            "promotion_id": Uuid::now_v7().to_string(),
+            "customer_id": Uuid::now_v7().to_string(),
+            "product_id": Uuid::now_v7().to_string(),
+            "usage_date": "2026-01-01",
+            "qty_used": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Non-existent invoice item and promotion in sales item promotion.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/sales-item-promotions",
+        Some(json!({
+            "pos_invoice_item_id": Uuid::now_v7().to_string(),
+            "promotion_id": Uuid::now_v7().to_string(),
+            "discount_amount": "1.00",
+            "store_burden": "0.40",
+            "supplier_burden": "0.60"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
