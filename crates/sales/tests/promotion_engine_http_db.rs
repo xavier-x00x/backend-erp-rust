@@ -287,8 +287,5 @@ async fn target_item_and_usage_log_http() {
         })),
     )
     .await;
-    assert!(
-        status == StatusCode::UNPROCESSABLE_ENTITY || status == StatusCode::INTERNAL_SERVER_ERROR,
-        "{status}"
-    );
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{status}");
 }

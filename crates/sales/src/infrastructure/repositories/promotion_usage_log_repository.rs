@@ -136,7 +136,8 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         .bind(log.usage_date)
         .bind(log.qty_used)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo, customer, atau produk tidak ditemukan"))?;
         Ok(())
     }
 

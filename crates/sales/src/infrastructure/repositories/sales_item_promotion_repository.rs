@@ -139,7 +139,8 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
         .bind(&record.store_burden)
         .bind(&record.supplier_burden)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| shared::error::map_foreign_key_violation(err, "item invoice atau promo tidak ditemukan"))?;
         Ok(())
     }
 }

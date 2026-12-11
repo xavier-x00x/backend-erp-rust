@@ -136,7 +136,8 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
         .bind(&reward.max_discount_amount)
         .bind(reward.limit_per_customer)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo tidak ditemukan"))?;
         Ok(())
     }
 

@@ -150,7 +150,8 @@ impl PromotionConditionRepository for SqlxPromotionConditionRepository {
         .bind(condition.target_id.map(|id| id.to_string()))
         .bind(&condition.required_value)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo tidak ditemukan"))?;
         Ok(())
     }
 

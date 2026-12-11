@@ -60,7 +60,8 @@ impl PromotionTargetItemRepository for SqlxPromotionTargetItemRepository {
         .bind(item.product_id.to_string())
         .bind(item.is_condition)
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(|err| shared::error::map_foreign_key_violation(err, "promo atau produk tidak ditemukan"))?;
         Ok(())
     }
 
