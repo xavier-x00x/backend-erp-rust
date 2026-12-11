@@ -211,6 +211,21 @@ impl PromotionRepository for SqlxPromotionRepository {
         Ok(())
     }
 
+
+    async fn increment_times_used(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<bool, AppError> {
+        let result = sqlx::query(
+            "UPDATE promotions SET times_used = times_used + 1, updated_at = NOW() \n             WHERE id = ? AND (usage_limit IS NULL OR times_used < usage_limit)",
+        )
+        .bind(id.to_string())
+        .execute(uow.conn())
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE promotions SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

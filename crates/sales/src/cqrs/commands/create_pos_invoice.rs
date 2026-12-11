@@ -253,9 +253,12 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                         ),
                     )
                     .await?;
-                if let Some(mut promo) = self.promotion_repo.find_by_id(promotion.id).await? {
-                    promo.times_used += 1;
-                    self.promotion_repo.update(uow, &promo).await?;
+                let incremented = self
+                    .promotion_repo
+                    .increment_times_used(uow, promotion.id)
+                    .await?;
+                if !incremented {
+                    return Err(AppError::validation("kuota promo habis"));
                 }
             }
         }

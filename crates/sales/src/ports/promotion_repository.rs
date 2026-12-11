@@ -18,5 +18,11 @@ pub trait PromotionRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         promotion: &Promotion,
     ) -> Result<(), AppError>;
+
+    async fn increment_times_used(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<bool, AppError>;
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }
