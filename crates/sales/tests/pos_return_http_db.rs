@@ -449,6 +449,75 @@ async fn retur_berulang_membagi_diskon_tanpa_sisa_sen() {
 
 #[tokio::test]
 #[serial]
+async fn detail_invoice_memuat_retur_dan_sisa_yang_bisa_diretur() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "100000.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 3 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let return_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let returns = response["data"]["returns"]
+        .as_array()
+        .expect("daftar retur ada");
+    assert_eq!(returns.len(), 1);
+    assert_eq!(returns[0]["id"], return_id);
+    assert_eq!(returns[0]["items"][0]["product_id"], product_id.to_string());
+    assert_eq!(returns[0]["items"][0]["quantity"], 2);
+
+    let purchased = response["data"]["items"][0]["quantity"]
+        .as_i64()
+        .expect("jumlah beli ada");
+    let returned: i64 = returns
+        .iter()
+        .flat_map(|retur| retur["items"].as_array().expect("baris retur"))
+        .filter(|item| item["product_id"] == product_id.to_string())
+        .map(|item| item["quantity"].as_i64().expect("jumlah retur"))
+        .sum();
+    assert!(returned <= purchased, "retur tidak melebihi pembelian");
+    assert_eq!(purchased - returned, 1, "sisa yang masih bisa diretur");
+}
+
+#[tokio::test]
+#[serial]
 async fn retur_menolak_melebihi_pembelian_dan_sesi_tutup() {
     let pool = test_pool().await;
     reset_all(&pool).await;
