@@ -125,6 +125,10 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         let mut promotion_discount = BigDecimal::from(0);
         let mut applied_promotions: Vec<(Uuid, Uuid, BigDecimal)> = Vec::new();
         let promotions = self.promotion_repo.list(None, 1000, 0).await?;
+        let subtotal: BigDecimal = drafts
+            .iter()
+            .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+            .sum();
         for promotion in promotions {
             if !promotion.is_active {
                 continue;
@@ -142,10 +146,6 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                 .condition_repo
                 .list_by_promotion(promotion.id)
                 .await?;
-            let subtotal: BigDecimal = drafts
-                .iter()
-                .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
-                .sum();
             let mut conditions_met = true;
             for condition in &conditions {
                 let matching_qty: i32 = drafts
@@ -222,7 +222,6 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                     continue;
                 }
                 let discount = discount.with_scale_round(2, RoundingMode::HalfUp);
-                let discount = discount.with_scale_round(2, RoundingMode::HalfUp);
                 promotion_discount += discount.clone();
                 let product_id = drafts
                     .iter()
@@ -257,10 +256,6 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             }
         }
 
-        let subtotal: BigDecimal = drafts
-            .iter()
-            .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
-            .sum();
         let mut total_discount = &cmd.discount_amount + &promotion_discount;
         if total_discount > subtotal {
             total_discount = subtotal.clone();
