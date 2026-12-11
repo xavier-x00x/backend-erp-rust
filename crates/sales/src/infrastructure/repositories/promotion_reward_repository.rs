@@ -25,18 +25,46 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|r| PromotionReward {
-            id: Uuid::parse_str(&r.0).unwrap_or_default(),
-            promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-            reward_type: crate::domain::promotion_reward::RewardType::parse(&r.2)
-                .unwrap_or(crate::domain::promotion_reward::RewardType::DiscountFixed),
-            target_type: crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
-                .unwrap_or(crate::domain::promotion_reward::RewardTargetType::Product),
-            target_id: r.4.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-            reward_value: r.5,
-            max_discount_amount: r.6,
-            limit_per_customer: r.7,
-        }))
+        Ok(row
+            .map(|r| -> Result<PromotionReward, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id hadiah promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id hadiah promo tidak valid"))
+                })?;
+                let reward_type = crate::domain::promotion_reward::RewardType::parse(&r.2)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!("tipe hadiah promo tidak dikenal"))
+                    })?;
+                let target_type = crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!(
+                            "tipe target hadiah promo tidak dikenal"
+                        ))
+                    })?;
+                let target_id =
+                    r.4.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "target_id hadiah promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionReward {
+                    id,
+                    promotion_id,
+                    reward_type,
+                    target_type,
+                    target_id,
+                    reward_value: r.5,
+                    max_discount_amount: r.6,
+                    limit_per_customer: r.7,
+                })
+            })
+            .transpose()?)
     }
 
     async fn list_by_promotion(
@@ -53,19 +81,45 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| PromotionReward {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                reward_type: crate::domain::promotion_reward::RewardType::parse(&r.2)
-                    .unwrap_or(crate::domain::promotion_reward::RewardType::DiscountFixed),
-                target_type: crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
-                    .unwrap_or(crate::domain::promotion_reward::RewardTargetType::Product),
-                target_id: r.4.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-                reward_value: r.5,
-                max_discount_amount: r.6,
-                limit_per_customer: r.7,
+            .map(|r| -> Result<PromotionReward, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id hadiah promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id hadiah promo tidak valid"))
+                })?;
+                let reward_type = crate::domain::promotion_reward::RewardType::parse(&r.2)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!("tipe hadiah promo tidak dikenal"))
+                    })?;
+                let target_type = crate::domain::promotion_reward::RewardTargetType::parse(&r.3)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!(
+                            "tipe target hadiah promo tidak dikenal"
+                        ))
+                    })?;
+                let target_id =
+                    r.4.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "target_id hadiah promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionReward {
+                    id,
+                    promotion_id,
+                    reward_type,
+                    target_type,
+                    target_id,
+                    reward_value: r.5,
+                    max_discount_amount: r.6,
+                    limit_per_customer: r.7,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn create(&self, reward: &PromotionReward) -> Result<(), AppError> {

@@ -26,14 +26,46 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|r| PromotionUsageLog {
-            id: Uuid::parse_str(&r.0).unwrap_or_default(),
-            promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-            customer_id: r.2.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-            product_id: r.3.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-            usage_date: r.4,
-            qty_used: r.5,
-        }))
+        Ok(row
+            .map(|r| -> Result<PromotionUsageLog, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id log pemakaian promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "promotion_id log pemakaian promo tidak valid"
+                    ))
+                })?;
+                let customer_id =
+                    r.2.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "customer_id log pemakaian promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                let product_id =
+                    r.3.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "product_id log pemakaian promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionUsageLog {
+                    id,
+                    promotion_id,
+                    customer_id,
+                    product_id,
+                    usage_date: r.4,
+                    qty_used: r.5,
+                })
+            })
+            .transpose()?)
     }
 
     async fn list_by_promotion(
@@ -51,15 +83,45 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| PromotionUsageLog {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                customer_id: r.2.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-                product_id: r.3.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-                usage_date: r.4,
-                qty_used: r.5,
+            .map(|r| -> Result<PromotionUsageLog, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id log pemakaian promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "promotion_id log pemakaian promo tidak valid"
+                    ))
+                })?;
+                let customer_id =
+                    r.2.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "customer_id log pemakaian promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                let product_id =
+                    r.3.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "product_id log pemakaian promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionUsageLog {
+                    id,
+                    promotion_id,
+                    customer_id,
+                    product_id,
+                    usage_date: r.4,
+                    qty_used: r.5,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn create(&self, log: &PromotionUsageLog) -> Result<(), AppError> {

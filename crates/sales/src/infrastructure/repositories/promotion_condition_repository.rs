@@ -35,16 +35,44 @@ impl PromotionConditionRepository for SqlxPromotionConditionRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|r| PromotionCondition {
-            id: Uuid::parse_str(&r.0).unwrap_or_default(),
-            promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-            condition_type: crate::domain::promotion_condition::ConditionType::parse(&r.2)
-                .unwrap_or(crate::domain::promotion_condition::ConditionType::MinQty),
-            target_type: crate::domain::promotion_condition::TargetType::parse(&r.3)
-                .unwrap_or(crate::domain::promotion_condition::TargetType::Product),
-            target_id: r.4.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-            required_value: r.5,
-        }))
+        Ok(row
+            .map(|r| -> Result<PromotionCondition, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id syarat promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id syarat promo tidak valid"))
+                })?;
+                let condition_type = crate::domain::promotion_condition::ConditionType::parse(&r.2)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!("tipe syarat promo tidak dikenal"))
+                    })?;
+                let target_type = crate::domain::promotion_condition::TargetType::parse(&r.3)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!(
+                            "tipe target syarat promo tidak dikenal"
+                        ))
+                    })?;
+                let target_id =
+                    r.4.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "target_id syarat promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionCondition {
+                    id,
+                    promotion_id,
+                    condition_type,
+                    target_type,
+                    target_id,
+                    required_value: r.5,
+                })
+            })
+            .transpose()?)
     }
 
     async fn list_by_promotion(
@@ -71,17 +99,43 @@ impl PromotionConditionRepository for SqlxPromotionConditionRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| PromotionCondition {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                condition_type: crate::domain::promotion_condition::ConditionType::parse(&r.2)
-                    .unwrap_or(crate::domain::promotion_condition::ConditionType::MinQty),
-                target_type: crate::domain::promotion_condition::TargetType::parse(&r.3)
-                    .unwrap_or(crate::domain::promotion_condition::TargetType::Product),
-                target_id: r.4.as_deref().and_then(|s| Uuid::parse_str(s).ok()),
-                required_value: r.5,
+            .map(|r| -> Result<PromotionCondition, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id syarat promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id syarat promo tidak valid"))
+                })?;
+                let condition_type = crate::domain::promotion_condition::ConditionType::parse(&r.2)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!("tipe syarat promo tidak dikenal"))
+                    })?;
+                let target_type = crate::domain::promotion_condition::TargetType::parse(&r.3)
+                    .map_err(|_| {
+                        AppError::Internal(anyhow::anyhow!(
+                            "tipe target syarat promo tidak dikenal"
+                        ))
+                    })?;
+                let target_id =
+                    r.4.as_deref()
+                        .map(|s| {
+                            Uuid::parse_str(s).map_err(|_| {
+                                AppError::Internal(anyhow::anyhow!(
+                                    "target_id syarat promo tidak valid"
+                                ))
+                            })
+                        })
+                        .transpose()?;
+                Ok(PromotionCondition {
+                    id,
+                    promotion_id,
+                    condition_type,
+                    target_type,
+                    target_id,
+                    required_value: r.5,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn create(&self, condition: &PromotionCondition) -> Result<(), AppError> {

@@ -352,3 +352,165 @@ impl From<&Promotion> for PromotionResponse {
         }
     }
 }
+
+#[derive(Deserialize)]
+pub struct CreatePromotionConditionRequest {
+    pub promotion_id: Uuid,
+    pub condition_type: String,
+    pub target_type: String,
+    pub target_id: Option<Uuid>,
+    pub required_value: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PromotionConditionResponse {
+    pub id: Uuid,
+    pub promotion_id: Uuid,
+    pub condition_type: String,
+    pub target_type: String,
+    pub target_id: Option<Uuid>,
+    pub required_value: String,
+}
+
+impl From<&crate::domain::promotion_condition::PromotionCondition> for PromotionConditionResponse {
+    fn from(value: &crate::domain::promotion_condition::PromotionCondition) -> Self {
+        Self {
+            id: value.id,
+            promotion_id: value.promotion_id,
+            condition_type: value.condition_type.as_str().to_string(),
+            target_type: value.target_type.as_str().to_string(),
+            target_id: value.target_id,
+            required_value: value.required_value.to_string(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePromotionRewardRequest {
+    pub promotion_id: Uuid,
+    pub reward_type: String,
+    pub target_type: String,
+    pub target_id: Option<Uuid>,
+    pub reward_value: String,
+    pub max_discount_amount: Option<String>,
+    pub limit_per_customer: Option<i32>,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PromotionRewardResponse {
+    pub id: Uuid,
+    pub promotion_id: Uuid,
+    pub reward_type: String,
+    pub target_type: String,
+    pub target_id: Option<Uuid>,
+    pub reward_value: String,
+    pub max_discount_amount: Option<String>,
+    pub limit_per_customer: Option<i32>,
+}
+
+impl From<&crate::domain::promotion_reward::PromotionReward> for PromotionRewardResponse {
+    fn from(value: &crate::domain::promotion_reward::PromotionReward) -> Self {
+        Self {
+            id: value.id,
+            promotion_id: value.promotion_id,
+            reward_type: value.reward_type.as_str().to_string(),
+            target_type: value.target_type.as_str().to_string(),
+            target_id: value.target_id,
+            reward_value: value.reward_value.to_string(),
+            max_discount_amount: value.max_discount_amount.as_ref().map(ToString::to_string),
+            limit_per_customer: value.limit_per_customer,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePromotionTargetItemRequest {
+    pub promotion_id: Uuid,
+    pub product_id: Uuid,
+    pub is_condition: bool,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PromotionTargetItemResponse {
+    pub id: Uuid,
+    pub promotion_id: Uuid,
+    pub product_id: Uuid,
+    pub is_condition: bool,
+}
+
+impl From<&crate::domain::promotion_target_item::PromotionTargetItem>
+    for PromotionTargetItemResponse
+{
+    fn from(value: &crate::domain::promotion_target_item::PromotionTargetItem) -> Self {
+        Self {
+            id: value.id,
+            promotion_id: value.promotion_id,
+            product_id: value.product_id,
+            is_condition: value.is_condition,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreatePromotionUsageLogRequest {
+    pub promotion_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub product_id: Option<Uuid>,
+    pub usage_date: String,
+    pub qty_used: i32,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PromotionUsageLogResponse {
+    pub id: Uuid,
+    pub promotion_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    pub product_id: Option<Uuid>,
+    pub usage_date: String,
+    pub qty_used: i32,
+}
+
+impl From<&crate::domain::promotion_usage_log::PromotionUsageLog> for PromotionUsageLogResponse {
+    fn from(value: &crate::domain::promotion_usage_log::PromotionUsageLog) -> Self {
+        Self {
+            id: value.id,
+            promotion_id: value.promotion_id,
+            customer_id: value.customer_id,
+            product_id: value.product_id,
+            usage_date: value.usage_date.to_string(),
+            qty_used: value.qty_used,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreateSalesItemPromotionRequest {
+    pub pos_invoice_item_id: Uuid,
+    pub promotion_id: Uuid,
+    pub discount_amount: String,
+    pub store_burden: String,
+    pub supplier_burden: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct SalesItemPromotionResponse {
+    pub id: Uuid,
+    pub pos_invoice_item_id: Uuid,
+    pub promotion_id: Uuid,
+    pub discount_amount: String,
+    pub store_burden: String,
+    pub supplier_burden: String,
+}
+
+impl From<&crate::domain::sales_item_promotion::SalesItemPromotion> for SalesItemPromotionResponse {
+    fn from(value: &crate::domain::sales_item_promotion::SalesItemPromotion) -> Self {
+        Self {
+            id: value.id,
+            pos_invoice_item_id: value.pos_invoice_item_id,
+            promotion_id: value.promotion_id,
+            discount_amount: value.discount_amount.to_string(),
+            store_burden: value.store_burden.to_string(),
+            supplier_burden: value.supplier_burden.to_string(),
+        }
+    }
+}

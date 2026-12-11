@@ -26,14 +26,29 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|r| SalesItemPromotion {
-            id: Uuid::parse_str(&r.0).unwrap_or_default(),
-            pos_invoice_item_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-            promotion_id: Uuid::parse_str(&r.2).unwrap_or_default(),
-            discount_amount: r.3,
-            store_burden: r.4,
-            supplier_burden: r.5,
-        }))
+        Ok(row
+            .map(|r| -> Result<SalesItemPromotion, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id sales item promo tidak valid"))
+                })?;
+                let pos_invoice_item_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "pos_invoice_item_id sales item promo tidak valid"
+                    ))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.2).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id sales item promo tidak valid"))
+                })?;
+                Ok(SalesItemPromotion {
+                    id,
+                    pos_invoice_item_id,
+                    promotion_id,
+                    discount_amount: r.3,
+                    store_burden: r.4,
+                    supplier_burden: r.5,
+                })
+            })
+            .transpose()?)
     }
 
     async fn list_by_item(
@@ -50,15 +65,28 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| SalesItemPromotion {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                pos_invoice_item_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.2).unwrap_or_default(),
-                discount_amount: r.3,
-                store_burden: r.4,
-                supplier_burden: r.5,
+            .map(|r| -> Result<SalesItemPromotion, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id sales item promo tidak valid"))
+                })?;
+                let pos_invoice_item_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "pos_invoice_item_id sales item promo tidak valid"
+                    ))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.2).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id sales item promo tidak valid"))
+                })?;
+                Ok(SalesItemPromotion {
+                    id,
+                    pos_invoice_item_id,
+                    promotion_id,
+                    discount_amount: r.3,
+                    store_burden: r.4,
+                    supplier_burden: r.5,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn list_by_promotion(
@@ -75,15 +103,28 @@ impl SalesItemPromotionRepository for SqlxSalesItemPromotionRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| SalesItemPromotion {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                pos_invoice_item_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.2).unwrap_or_default(),
-                discount_amount: r.3,
-                store_burden: r.4,
-                supplier_burden: r.5,
+            .map(|r| -> Result<SalesItemPromotion, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id sales item promo tidak valid"))
+                })?;
+                let pos_invoice_item_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "pos_invoice_item_id sales item promo tidak valid"
+                    ))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.2).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("promotion_id sales item promo tidak valid"))
+                })?;
+                Ok(SalesItemPromotion {
+                    id,
+                    pos_invoice_item_id,
+                    promotion_id,
+                    discount_amount: r.3,
+                    store_burden: r.4,
+                    supplier_burden: r.5,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn create(&self, record: &SalesItemPromotion) -> Result<(), AppError> {

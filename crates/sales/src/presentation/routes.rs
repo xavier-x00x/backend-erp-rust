@@ -8,7 +8,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use bigdecimal::BigDecimal;
 use serde::Deserialize;
@@ -29,13 +29,35 @@ use crate::{
                 CreatePosReturnCommand, CreatePosReturnHandler, PosReturnLineInput,
             },
             create_promotion::{CreatePromotionCommand, CreatePromotionHandler},
+            create_promotion_condition::{
+                CreatePromotionConditionCommand, CreatePromotionConditionHandler,
+            },
+            create_promotion_reward::{CreatePromotionRewardCommand, CreatePromotionRewardHandler},
+            create_promotion_target_item::{
+                CreatePromotionTargetItemCommand, CreatePromotionTargetItemHandler,
+                DeletePromotionTargetItemCommand, DeletePromotionTargetItemHandler,
+            },
+            create_promotion_usage_log::{
+                CreatePromotionUsageLogCommand, CreatePromotionUsageLogHandler,
+            },
+            create_sales_item_promotion::{
+                CreateSalesItemPromotionCommand, CreateSalesItemPromotionHandler,
+            },
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
             deactivate_promotion::{DeactivatePromotionCommand, DeactivatePromotionHandler},
+            delete_promotion_condition::{
+                DeletePromotionConditionCommand, DeletePromotionConditionHandler,
+            },
+            delete_promotion_reward::{DeletePromotionRewardCommand, DeletePromotionRewardHandler},
             open_pos_session::{OpenPosSessionCommand, OpenPosSessionHandler},
             update_customer::{UpdateCustomerCommand, UpdateCustomerHandler},
             update_pos_register::{UpdatePosRegisterCommand, UpdatePosRegisterHandler},
             update_promotion::{UpdatePromotionCommand, UpdatePromotionHandler},
+            update_promotion_condition::{
+                UpdatePromotionConditionCommand, UpdatePromotionConditionHandler,
+            },
+            update_promotion_reward::{UpdatePromotionRewardCommand, UpdatePromotionRewardHandler},
         },
         queries::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
@@ -44,6 +66,8 @@ use crate::{
             get_pos_return::{GetPosReturnHandler, GetPosReturnQuery},
             get_pos_session::{GetPosSessionHandler, GetPosSessionQuery},
             get_promotion::{GetPromotionHandler, GetPromotionQuery},
+            get_promotion_condition::{GetPromotionConditionHandler, GetPromotionConditionQuery},
+            get_promotion_reward::{GetPromotionRewardHandler, GetPromotionRewardQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
             },
@@ -63,9 +87,22 @@ use crate::{
                 DEFAULT_LIMIT as POS_SESSION_DEFAULT_LIMIT, ListPosSessionsHandler,
                 ListPosSessionsQuery,
             },
+            list_promotion_conditions::{
+                ListPromotionConditionsHandler, ListPromotionConditionsQuery,
+            },
+            list_promotion_rewards::{ListPromotionRewardsHandler, ListPromotionRewardsQuery},
+            list_promotion_target_items::{
+                ListPromotionTargetItemsHandler, ListPromotionTargetItemsQuery,
+            },
+            list_promotion_usage_logs::{
+                ListPromotionUsageLogsHandler, ListPromotionUsageLogsQuery,
+            },
             list_promotions::{
                 DEFAULT_LIMIT as PROMOTION_DEFAULT_LIMIT, ListPromotionsHandler,
                 ListPromotionsQuery,
+            },
+            list_sales_item_promotions::{
+                ListSalesItemPromotionsHandler, ListSalesItemPromotionsQuery,
             },
         },
     },
@@ -73,15 +110,20 @@ use crate::{
     infrastructure::repositories::{
         SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
         SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
-        SqlxPromotionRepository,
+        SqlxPromotionConditionRepository, SqlxPromotionRepository, SqlxPromotionRewardRepository,
+        SqlxPromotionTargetItemRepository, SqlxPromotionUsageLogRepository,
+        SqlxSalesItemPromotionRepository,
     },
     ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
         ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
-        CreatePosRegisterRequest, CreatePosReturnRequest, CreatePromotionRequest, CustomerResponse,
+        CreatePosRegisterRequest, CreatePosReturnRequest, CreatePromotionConditionRequest,
+        CreatePromotionRequest, CreatePromotionRewardRequest, CreatePromotionTargetItemRequest,
+        CreatePromotionUsageLogRequest, CreateSalesItemPromotionRequest, CustomerResponse,
         OpenPosSessionRequest, PosInvoiceResponse, PosRegisterResponse, PosReturnResponse,
-        PosSessionResponse, PromotionResponse, UpdateCustomerRequest, UpdatePosRegisterRequest,
-        UpdatePromotionRequest,
+        PosSessionResponse, PromotionConditionResponse, PromotionResponse, PromotionRewardResponse,
+        PromotionTargetItemResponse, PromotionUsageLogResponse, SalesItemPromotionResponse,
+        UpdateCustomerRequest, UpdatePosRegisterRequest, UpdatePromotionRequest,
     },
 };
 
@@ -135,6 +177,42 @@ pub fn router() -> Router<AppState> {
             get(get_promotion)
                 .put(update_promotion)
                 .delete(deactivate_promotion),
+        )
+        .route(
+            "/api/v1/sales/promotion-conditions",
+            get(list_promotion_conditions).post(create_promotion_condition),
+        )
+        .route(
+            "/api/v1/sales/promotion-conditions/{id}",
+            get(get_promotion_condition)
+                .put(update_promotion_condition)
+                .delete(delete_promotion_condition),
+        )
+        .route(
+            "/api/v1/sales/promotion-rewards",
+            get(list_promotion_rewards).post(create_promotion_reward),
+        )
+        .route(
+            "/api/v1/sales/promotion-rewards/{id}",
+            get(get_promotion_reward)
+                .put(update_promotion_reward)
+                .delete(delete_promotion_reward),
+        )
+        .route(
+            "/api/v1/sales/promotion-target-items",
+            get(list_promotion_target_items).post(create_promotion_target_item),
+        )
+        .route(
+            "/api/v1/sales/promotion-target-items/{id}",
+            delete(delete_promotion_target_item),
+        )
+        .route(
+            "/api/v1/sales/promotion-usage-logs",
+            get(list_promotion_usage_logs).post(create_promotion_usage_log),
+        )
+        .route(
+            "/api/v1/sales/sales-item-promotions",
+            get(list_sales_item_promotions).post(create_sales_item_promotion),
         )
 }
 
@@ -717,4 +795,318 @@ pub struct ListPromotionsParams {
     pub search: Option<String>,
     pub limit: Option<u32>,
     pub offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct PromotionIdQuery {
+    promotion_id: Uuid,
+}
+
+async fn create_promotion_condition(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePromotionConditionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PromotionConditionResponse>>), AppError> {
+    let required_value = BigDecimal::from_str(&req.required_value)
+        .map_err(|_| AppError::validation("nilai syarat promo tidak valid"))?;
+    let repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    let condition = CreatePromotionConditionHandler::new(&repo)
+        .handle(CreatePromotionConditionCommand {
+            promotion_id: req.promotion_id,
+            condition_type: req.condition_type,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            required_value,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PromotionConditionResponse::from(
+            &condition,
+        ))),
+    ))
+}
+
+async fn get_promotion_condition(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<PromotionConditionResponse>>, AppError> {
+    let repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    let condition = GetPromotionConditionHandler::new(&repo)
+        .handle(GetPromotionConditionQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(PromotionConditionResponse::from(
+        &condition,
+    ))))
+}
+
+async fn list_promotion_conditions(
+    State(state): State<AppState>,
+    Query(q): Query<PromotionIdQuery>,
+) -> Result<Json<ApiResponse<Vec<PromotionConditionResponse>>>, AppError> {
+    let repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    let items = ListPromotionConditionsHandler::new(&repo)
+        .handle(ListPromotionConditionsQuery {
+            promotion_id: q.promotion_id,
+        })
+        .await?;
+    let data = items.iter().map(PromotionConditionResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn update_promotion_condition(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreatePromotionConditionRequest>,
+) -> Result<Json<ApiResponse<PromotionConditionResponse>>, AppError> {
+    let required_value = BigDecimal::from_str(&req.required_value)
+        .map_err(|_| AppError::validation("nilai syarat promo tidak valid"))?;
+    let repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    let condition = UpdatePromotionConditionHandler::new(&repo)
+        .handle(UpdatePromotionConditionCommand {
+            id,
+            condition_type: req.condition_type,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            required_value,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(PromotionConditionResponse::from(
+        &condition,
+    ))))
+}
+
+async fn delete_promotion_condition(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    DeletePromotionConditionHandler::new(&repo)
+        .handle(DeletePromotionConditionCommand { id })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_promotion_reward(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePromotionRewardRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PromotionRewardResponse>>), AppError> {
+    let reward_value = BigDecimal::from_str(&req.reward_value)
+        .map_err(|_| AppError::validation("nilai hadiah promo tidak valid"))?;
+    let max_discount_amount = req
+        .max_discount_amount
+        .as_deref()
+        .map(BigDecimal::from_str)
+        .transpose()
+        .map_err(|_| AppError::validation("batas diskon maksimum tidak valid"))?;
+    let repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    let reward = CreatePromotionRewardHandler::new(&repo)
+        .handle(CreatePromotionRewardCommand {
+            promotion_id: req.promotion_id,
+            reward_type: req.reward_type,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            reward_value,
+            max_discount_amount,
+            limit_per_customer: req.limit_per_customer,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PromotionRewardResponse::from(&reward))),
+    ))
+}
+
+async fn get_promotion_reward(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<PromotionRewardResponse>>, AppError> {
+    let repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    let reward = GetPromotionRewardHandler::new(&repo)
+        .handle(GetPromotionRewardQuery { id })
+        .await?;
+    Ok(Json(ApiResponse::ok(PromotionRewardResponse::from(
+        &reward,
+    ))))
+}
+
+async fn list_promotion_rewards(
+    State(state): State<AppState>,
+    Query(q): Query<PromotionIdQuery>,
+) -> Result<Json<ApiResponse<Vec<PromotionRewardResponse>>>, AppError> {
+    let repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    let items = ListPromotionRewardsHandler::new(&repo)
+        .handle(ListPromotionRewardsQuery {
+            promotion_id: q.promotion_id,
+        })
+        .await?;
+    let data = items.iter().map(PromotionRewardResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn update_promotion_reward(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreatePromotionRewardRequest>,
+) -> Result<Json<ApiResponse<PromotionRewardResponse>>, AppError> {
+    let reward_value = BigDecimal::from_str(&req.reward_value)
+        .map_err(|_| AppError::validation("nilai hadiah promo tidak valid"))?;
+    let max_discount_amount = req
+        .max_discount_amount
+        .as_deref()
+        .map(BigDecimal::from_str)
+        .transpose()
+        .map_err(|_| AppError::validation("batas diskon maksimum tidak valid"))?;
+    let repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    let reward = UpdatePromotionRewardHandler::new(&repo)
+        .handle(UpdatePromotionRewardCommand {
+            id,
+            reward_type: req.reward_type,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            reward_value,
+            max_discount_amount,
+            limit_per_customer: req.limit_per_customer,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(PromotionRewardResponse::from(
+        &reward,
+    ))))
+}
+
+async fn delete_promotion_reward(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    DeletePromotionRewardHandler::new(&repo)
+        .handle(DeletePromotionRewardCommand { id })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_promotion_target_item(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePromotionTargetItemRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PromotionTargetItemResponse>>), AppError> {
+    let repo = SqlxPromotionTargetItemRepository::new(state.pool.clone());
+    let item = CreatePromotionTargetItemHandler::new(&repo)
+        .handle(CreatePromotionTargetItemCommand {
+            promotion_id: req.promotion_id,
+            product_id: req.product_id,
+            is_condition: req.is_condition,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PromotionTargetItemResponse::from(&item))),
+    ))
+}
+
+async fn list_promotion_target_items(
+    State(state): State<AppState>,
+    Query(q): Query<PromotionIdQuery>,
+) -> Result<Json<ApiResponse<Vec<PromotionTargetItemResponse>>>, AppError> {
+    let repo = SqlxPromotionTargetItemRepository::new(state.pool.clone());
+    let items = ListPromotionTargetItemsHandler::new(&repo)
+        .handle(ListPromotionTargetItemsQuery {
+            promotion_id: q.promotion_id,
+        })
+        .await?;
+    let data = items
+        .iter()
+        .map(PromotionTargetItemResponse::from)
+        .collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn delete_promotion_target_item(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let repo = SqlxPromotionTargetItemRepository::new(state.pool.clone());
+    DeletePromotionTargetItemHandler::new(&repo)
+        .handle(DeletePromotionTargetItemCommand { id })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_promotion_usage_log(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePromotionUsageLogRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PromotionUsageLogResponse>>), AppError> {
+    let repo = SqlxPromotionUsageLogRepository::new(state.pool.clone());
+    let log = CreatePromotionUsageLogHandler::new(&repo)
+        .handle(CreatePromotionUsageLogCommand {
+            promotion_id: req.promotion_id,
+            customer_id: req.customer_id,
+            product_id: req.product_id,
+            usage_date: req.usage_date,
+            qty_used: req.qty_used,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PromotionUsageLogResponse::from(&log))),
+    ))
+}
+
+async fn list_promotion_usage_logs(
+    State(state): State<AppState>,
+    Query(q): Query<PromotionIdQuery>,
+) -> Result<Json<ApiResponse<Vec<PromotionUsageLogResponse>>>, AppError> {
+    let repo = SqlxPromotionUsageLogRepository::new(state.pool.clone());
+    let items = ListPromotionUsageLogsHandler::new(&repo)
+        .handle(ListPromotionUsageLogsQuery {
+            promotion_id: q.promotion_id,
+        })
+        .await?;
+    let data = items.iter().map(PromotionUsageLogResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+#[derive(Deserialize)]
+struct SalesItemPromotionListQuery {
+    pos_invoice_item_id: Option<Uuid>,
+    promotion_id: Option<Uuid>,
+}
+
+async fn create_sales_item_promotion(
+    State(state): State<AppState>,
+    Json(req): Json<CreateSalesItemPromotionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<SalesItemPromotionResponse>>), AppError> {
+    let discount_amount = BigDecimal::from_str(&req.discount_amount)
+        .map_err(|_| AppError::validation("nilai diskon tidak valid"))?;
+    let store_burden = BigDecimal::from_str(&req.store_burden)
+        .map_err(|_| AppError::validation("beban toko tidak valid"))?;
+    let supplier_burden = BigDecimal::from_str(&req.supplier_burden)
+        .map_err(|_| AppError::validation("beban supplier tidak valid"))?;
+    let repo = SqlxSalesItemPromotionRepository::new(state.pool.clone());
+    let record = CreateSalesItemPromotionHandler::new(&repo)
+        .handle(CreateSalesItemPromotionCommand {
+            pos_invoice_item_id: req.pos_invoice_item_id,
+            promotion_id: req.promotion_id,
+            discount_amount,
+            store_burden,
+            supplier_burden,
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(SalesItemPromotionResponse::from(&record))),
+    ))
+}
+
+async fn list_sales_item_promotions(
+    State(state): State<AppState>,
+    Query(q): Query<SalesItemPromotionListQuery>,
+) -> Result<Json<ApiResponse<Vec<SalesItemPromotionResponse>>>, AppError> {
+    let repo = SqlxSalesItemPromotionRepository::new(state.pool.clone());
+    let items = ListSalesItemPromotionsHandler::new(&repo)
+        .handle(ListSalesItemPromotionsQuery {
+            pos_invoice_item_id: q.pos_invoice_item_id,
+            promotion_id: q.promotion_id,
+        })
+        .await?;
+    let data = items.iter().map(SalesItemPromotionResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
 }

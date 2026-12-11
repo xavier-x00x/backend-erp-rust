@@ -29,13 +29,26 @@ impl PromotionTargetItemRepository for SqlxPromotionTargetItemRepository {
 
         Ok(rows
             .into_iter()
-            .map(|r| PromotionTargetItem {
-                id: Uuid::parse_str(&r.0).unwrap_or_default(),
-                promotion_id: Uuid::parse_str(&r.1).unwrap_or_default(),
-                product_id: Uuid::parse_str(&r.2).unwrap_or_default(),
-                is_condition: r.3,
+            .map(|r| -> Result<PromotionTargetItem, AppError> {
+                let id = Uuid::parse_str(&r.0).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("id item target promo tidak valid"))
+                })?;
+                let promotion_id = Uuid::parse_str(&r.1).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!(
+                        "promotion_id item target promo tidak valid"
+                    ))
+                })?;
+                let product_id = Uuid::parse_str(&r.2).map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("product_id item target promo tidak valid"))
+                })?;
+                Ok(PromotionTargetItem {
+                    id,
+                    promotion_id,
+                    product_id,
+                    is_condition: r.3,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, _>>()?)
     }
 
     async fn create(&self, item: &PromotionTargetItem) -> Result<(), AppError> {
