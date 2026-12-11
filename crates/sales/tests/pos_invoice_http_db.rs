@@ -532,3 +532,79 @@ async fn invoice_menerapkan_promo_dan_mencatat_riwayat() {
 
     let _ = invoice_id;
 }
+
+#[tokio::test]
+#[serial]
+async fn invoice_menolak_promo_kuota_habis() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-KUOTA", "10000.00", 10).await;
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, usage_limit, times_used) \
+         VALUES (?, 'PROMO-KUOTA', 'Promo Kuota', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 1, 0)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let times_used: i32 = sqlx::query_scalar("SELECT times_used FROM promotions WHERE id = ?")
+        .bind(promotion_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("baca times_used");
+    assert_eq!(times_used, 1);
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_ne!(status, StatusCode::CREATED);
+
+    let times_used: i32 = sqlx::query_scalar("SELECT times_used FROM promotions WHERE id = ?")
+        .bind(promotion_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("baca times_used");
+    assert_eq!(times_used, 1);
+}

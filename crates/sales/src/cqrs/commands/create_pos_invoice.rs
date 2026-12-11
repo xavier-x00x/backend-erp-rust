@@ -136,12 +136,6 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             if now < promotion.start_date || now > promotion.end_date {
                 continue;
             }
-            if let Some(limit) = promotion.usage_limit
-                && promotion.times_used >= limit
-            {
-                continue;
-            }
-
             let conditions = self
                 .condition_repo
                 .list_by_promotion(promotion.id)
