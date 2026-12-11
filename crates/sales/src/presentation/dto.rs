@@ -154,11 +154,16 @@ pub struct PosInvoiceResponse {
     pub is_z_closed: bool,
     pub created_at: jiff::Timestamp,
     pub items: Vec<PosInvoiceItemResponse>,
+    pub returns: Vec<PosReturnResponse>,
 }
 
 impl PosInvoiceResponse {
-    /// Response invoice beserta barisnya; daftar memakai `items` kosong.
-    pub fn from_parts(invoice: &PosInvoice, items: &[PosInvoiceItem]) -> Self {
+    /// Response invoice beserta baris dan retur; daftar memakai kosong.
+    pub fn from_parts(
+        invoice: &PosInvoice,
+        items: &[PosInvoiceItem],
+        returns: &[PosReturnResponse],
+    ) -> Self {
         Self {
             id: invoice.id,
             pos_session_id: invoice.pos_session_id,
@@ -173,6 +178,7 @@ impl PosInvoiceResponse {
             is_z_closed: invoice.is_z_closed,
             created_at: invoice.created_at,
             items: items.iter().map(PosInvoiceItemResponse::from).collect(),
+            returns: returns.to_vec(),
         }
     }
 }
@@ -190,7 +196,7 @@ pub struct CreatePosReturnRequest {
     pub items: Vec<CreatePosReturnItemRequest>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 pub struct PosReturnItemResponse {
     pub id: Uuid,
     pub product_id: Uuid,
@@ -209,7 +215,7 @@ impl From<&PosReturnItem> for PosReturnItemResponse {
     }
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 pub struct PosReturnResponse {
     pub id: Uuid,
     pub pos_session_id: Uuid,

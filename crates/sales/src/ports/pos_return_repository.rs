@@ -11,6 +11,11 @@ pub trait PosReturnRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<(PosReturn, Vec<PosReturnItem>)>, AppError>;
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosReturn>, AppError>;
+    /// Daftar retur (beserta barisnya) untuk satu invoice.
+    async fn list_by_invoice(
+        &self,
+        invoice_id: Uuid,
+    ) -> Result<Vec<(PosReturn, Vec<PosReturnItem>)>, AppError>;
     /// Jumlah yang sudah diretur untuk satu produk pada satu invoice.
     async fn returned_quantity(
         &self,

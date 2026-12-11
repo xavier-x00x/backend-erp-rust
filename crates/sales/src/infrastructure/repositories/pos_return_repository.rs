@@ -54,6 +54,39 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         Ok(Some((pos_return, items)))
     }
 
+    async fn list_by_invoice(
+        &self,
+        invoice_id: Uuid,
+    ) -> Result<Vec<(PosReturn, Vec<PosReturnItem>)>, AppError> {
+        let rows = sqlx::query_as::<_, PosReturnRow>(
+            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+             status, created_at FROM pos_returns WHERE pos_invoice_id = ? \
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(invoice_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut result = Vec::with_capacity(rows.len());
+        for row in rows {
+            let pos_return: PosReturn = row.try_into()?;
+            let item_rows = sqlx::query_as::<_, PosReturnItemRow>(
+                "SELECT id, pos_return_id, product_id, quantity, refund_amount \
+                 FROM pos_return_items WHERE pos_return_id = ? ORDER BY id ASC",
+            )
+            .bind(pos_return.id.to_string())
+            .fetch_all(&self.pool)
+            .await?;
+            let items = item_rows
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<Vec<PosReturnItem>, AppError>>()?;
+            result.push((pos_return, items));
+        }
+
+        Ok(result)
+    }
+
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosReturn>, AppError> {
         let rows = sqlx::query_as::<_, PosReturnRow>(
             "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \

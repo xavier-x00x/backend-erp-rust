@@ -65,6 +65,7 @@ use crate::{
         SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
         SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
     },
+    ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
         ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
         CreatePosRegisterRequest, CreatePosReturnRequest, CustomerResponse, OpenPosSessionRequest,
@@ -432,7 +433,9 @@ async fn create_pos_invoice(
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(PosInvoiceResponse::from_parts(
-            &invoice, &lines,
+            &invoice,
+            &lines,
+            &[],
         ))),
     ))
 }
@@ -442,13 +445,22 @@ async fn get_pos_invoice(
     Path(id): Path<String>,
 ) -> Result<Json<ApiResponse<PosInvoiceResponse>>, AppError> {
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id invoice tidak valid"))?;
-    let repo = SqlxPosInvoiceRepository::new(state.pool.clone());
-    let (invoice, items) = GetPosInvoiceHandler::new(&repo)
+
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let (invoice, items) = GetPosInvoiceHandler::new(&invoice_repo)
         .handle(GetPosInvoiceQuery { id })
         .await?;
+    let returns = return_repo.list_by_invoice(id).await?;
+    let return_responses: Vec<PosReturnResponse> = returns
+        .iter()
+        .map(|(pos_return, items)| PosReturnResponse::from_parts(pos_return, items))
+        .collect();
 
     Ok(Json(ApiResponse::ok(PosInvoiceResponse::from_parts(
-        &invoice, &items,
+        &invoice,
+        &items,
+        &return_responses,
     ))))
 }
 
@@ -464,7 +476,7 @@ async fn list_pos_invoices(
         .await?;
     let data: Vec<PosInvoiceResponse> = invoices
         .iter()
-        .map(|invoice| PosInvoiceResponse::from_parts(invoice, &[]))
+        .map(|invoice| PosInvoiceResponse::from_parts(invoice, &[], &[]))
         .collect();
 
     Ok(Json(ApiResponse::ok(data)))
