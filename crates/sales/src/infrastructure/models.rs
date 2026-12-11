@@ -92,6 +92,7 @@ pub struct PromotionRow {
     pub is_active: bool,
     pub usage_limit: Option<i32>,
     pub times_used: i32,
+    pub limit_per_customer: Option<i32>,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }

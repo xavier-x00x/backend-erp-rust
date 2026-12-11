@@ -24,5 +24,11 @@ pub trait PromotionRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         id: Uuid,
     ) -> Result<bool, AppError>;
+
+    async fn lock(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError>;
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

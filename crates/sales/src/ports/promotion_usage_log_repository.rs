@@ -13,4 +13,11 @@ pub trait PromotionUsageLogRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         log: &PromotionUsageLog,
     ) -> Result<(), AppError>;
+
+    async fn count_by_promotion_customer(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        promotion_id: Uuid,
+        customer_id: Uuid,
+    ) -> Result<i64, AppError>;
 }

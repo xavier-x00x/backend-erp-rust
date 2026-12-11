@@ -173,6 +173,19 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             }
 
 
+            if let (Some(limit), Some(customer_id)) =
+                (promotion.limit_per_customer, cmd.customer_id)
+            {
+                self.promotion_repo.lock(uow, promotion.id).await?;
+                let used = self
+                    .usage_log_repo
+                    .count_by_promotion_customer(uow, promotion.id, customer_id)
+                    .await?;
+                if used >= i64::from(limit) {
+                    continue;
+                }
+            }
+
             let rewards = self.reward_repo.list_by_promotion(promotion.id).await?;
             let target_items = self.target_item_repo.list_by_promotion(promotion.id).await?;
             let mut promotion_used = false;

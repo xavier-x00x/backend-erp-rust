@@ -54,6 +54,7 @@ impl SqlxPromotionRepository {
             is_active: row.is_active,
             usage_limit: row.usage_limit,
             times_used: row.times_used,
+            limit_per_customer: row.limit_per_customer,
             product_ids,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
@@ -66,7 +67,7 @@ impl PromotionRepository for SqlxPromotionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, created_at, updated_at FROM promotions WHERE id = ?",
+             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -81,7 +82,7 @@ impl PromotionRepository for SqlxPromotionRepository {
     async fn find_by_code(&self, code: &str) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, created_at, updated_at FROM promotions WHERE code = ? LIMIT 1",
+             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions WHERE code = ? LIMIT 1",
         )
         .bind(code.trim())
         .fetch_optional(&self.pool)
@@ -102,7 +103,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         let search = search.map(str::trim).filter(|value| !value.is_empty());
         let rows = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, created_at, updated_at FROM promotions \
+             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions \
              WHERE (? IS NULL OR code LIKE CONCAT(?, '%') OR name LIKE CONCAT(?, '%')) \
              ORDER BY name ASC, id ASC LIMIT ? OFFSET ?",
         )
@@ -126,8 +127,8 @@ impl PromotionRepository for SqlxPromotionRepository {
 
         sqlx::query(
             "INSERT INTO promotions (id, code, name, description, type, value, start_date, \
-             end_date, is_active, usage_limit, times_used, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             end_date, is_active, usage_limit, times_used, limit_per_customer, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(promotion.id.to_string())
         .bind(&promotion.code)
@@ -140,6 +141,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.is_active)
         .bind(promotion.usage_limit)
         .bind(promotion.times_used)
+        .bind(promotion.limit_per_customer)
         .bind(ts_to_sql(promotion.created_at))
         .bind(ts_to_sql(promotion.updated_at))
         .execute(&mut *tx)
@@ -224,6 +226,20 @@ impl PromotionRepository for SqlxPromotionRepository {
         .execute(uow.conn())
         .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    async fn lock(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError> {
+        let _ = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM promotions WHERE id = ? FOR UPDATE",
+        )
+        .bind(id.to_string())
+        .fetch_optional(uow.conn())
+        .await?;
+        Ok(())
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {

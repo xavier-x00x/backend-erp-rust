@@ -36,6 +36,7 @@ async fn reset_all(pool: &MySqlPool) {
         "DELETE FROM pos_sessions",
         "DELETE FROM pos_registers",
         "DELETE FROM products WHERE sku LIKE 'SKU-UJI-%'",
+        "DELETE FROM customers WHERE code LIKE 'CUST-UJI%'",
         "DELETE FROM users WHERE email LIKE 'uji-%'",
         "DELETE FROM journal_entry_lines WHERE journal_entry_id IN \
          (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%')",
@@ -672,4 +673,93 @@ async fn invoice_konkuren_promo_kuota_satu() {
         .await
         .expect("hitung invoice");
     assert_eq!(invoice_count, 1);
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_membatasi_promo_per_pelanggan() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-CUST", "10000.00", 10).await;
+
+    let customer_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO customers (id, code, name) VALUES (?, 'CUST-UJI', 'Pelanggan Uji')")
+        .bind(customer_id.to_string())
+        .execute(&pool)
+        .await
+        .expect("seed customer");
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, limit_per_customer) \
+         VALUES (?, 'PROMO-CUST', 'Promo Pelanggan', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 1)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "0");
+
+    let times_used: i32 = sqlx::query_scalar("SELECT times_used FROM promotions WHERE id = ?")
+        .bind(promotion_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("baca times_used");
+    assert_eq!(times_used, 1);
+
+    let usage_count: i64 = sqlx::query_scalar(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM promotion_usage_logs WHERE promotion_id = ? AND customer_id = ?",
+    )
+    .bind(promotion_id.to_string())
+    .bind(customer_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("hitung usage");
+    assert_eq!(usage_count, 1);
 }

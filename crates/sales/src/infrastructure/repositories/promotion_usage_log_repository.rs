@@ -94,4 +94,21 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         })?;
         Ok(())
     }
+
+    async fn count_by_promotion_customer(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        promotion_id: Uuid,
+        customer_id: Uuid,
+    ) -> Result<i64, AppError> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT CAST(COUNT(*) AS SIGNED) FROM promotion_usage_logs \
+             WHERE promotion_id = ? AND customer_id = ?",
+        )
+        .bind(promotion_id.to_string())
+        .bind(customer_id.to_string())
+        .fetch_one(uow.conn())
+        .await?;
+        Ok(count)
+    }
 }
