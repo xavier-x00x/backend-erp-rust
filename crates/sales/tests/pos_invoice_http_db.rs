@@ -608,3 +608,68 @@ async fn invoice_menolak_promo_kuota_habis() {
         .expect("baca times_used");
     assert_eq!(times_used, 1);
 }
+
+#[tokio::test]
+#[serial]
+async fn invoice_konkuren_promo_kuota_satu() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-KONKUREN", "10000.00", 10).await;
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, usage_limit, times_used) \
+         VALUES (?, 'PROMO-KONKUREN', 'Promo Konkuren', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 1, 0)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let app1 = router().with_state(AppState::new(pool.clone(), config()));
+    let app2 = router().with_state(AppState::new(pool.clone(), config()));
+
+    let body = json!({
+        "pos_session_id": session_id,
+        "server_user_id": user_id,
+        "payment_method": "CASH",
+        "items": [{ "product_id": product_id, "quantity": 1 }]
+    });
+
+    let (r1, r2) = tokio::join!(
+        send(&app1, "POST", "/api/v1/sales/pos-invoices", Some(body.clone())),
+        send(&app2, "POST", "/api/v1/sales/pos-invoices", Some(body)),
+    );
+
+    let successes = [r1.0, r2.0]
+        .iter()
+        .filter(|s| **s == StatusCode::CREATED)
+        .count();
+    assert_eq!(successes, 1);
+
+    let times_used: i32 = sqlx::query_scalar("SELECT times_used FROM promotions WHERE id = ?")
+        .bind(promotion_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("baca times_used");
+    assert_eq!(times_used, 1);
+
+    let invoice_count: i64 = sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM pos_invoices")
+        .fetch_one(&pool)
+        .await
+        .expect("hitung invoice");
+    assert_eq!(invoice_count, 1);
+}
