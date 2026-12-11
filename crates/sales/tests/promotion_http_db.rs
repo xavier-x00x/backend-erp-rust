@@ -336,6 +336,79 @@ async fn promotion_menolak_input_tidak_valid() {
 
 #[tokio::test]
 #[serial]
+async fn promotion_rollback_bila_relasi_produk_gagal() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotions",
+        Some(json!({
+            "code": "P-ROLLBACK", "name": "Promo Rollback", "promotion_type": "fixed_amount",
+            "value": "1.00", "start_date": "2026-01-01T00:00:00Z",
+            "end_date": "2026-12-31T23:59:59Z",
+            "product_ids": [Uuid::now_v7().to_string()]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+
+    let (status, response) = send(&app, "GET", "/api/v1/sales/promotions", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"].as_array().expect("array").len(), 0);
+
+    // Buat promo valid dulu, lalu update dengan produk tidak ada harus gagal
+    // tanpa mengubah relasi yang lama.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotions",
+        Some(json!({
+            "code": "P-VALID", "name": "Promo Valid", "promotion_type": "fixed_amount",
+            "value": "1.00", "start_date": "2026-01-01T00:00:00Z",
+            "end_date": "2026-12-31T23:59:59Z",
+            "product_ids": []
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotions/{id}"),
+        Some(json!({
+            "code": "P-VALID", "name": "Promo Valid", "promotion_type": "fixed_amount",
+            "value": "1.00", "start_date": "2026-01-01T00:00:00Z",
+            "end_date": "2026-12-31T23:59:59Z",
+            "is_active": true,
+            "product_ids": [Uuid::now_v7().to_string()]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response["errors"][0]["code"], "ERR_VALIDATION");
+
+    let (status, response) =
+        send(&app, "GET", &format!("/api/v1/sales/promotions/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        response["data"]["product_ids"]
+            .as_array()
+            .expect("daftar produk ada")
+            .len(),
+        0
+    );
+}
+
+#[tokio::test]
+#[serial]
 async fn promotion_menyimpan_relasi_produk() {
     let pool = test_pool().await;
     reset_all(&pool).await;

@@ -58,30 +58,6 @@ impl SqlxPromotionRepository {
             updated_at: sql_to_ts(row.updated_at)?,
         })
     }
-
-    async fn replace_products(
-        &self,
-        promotion_id: Uuid,
-        product_ids: &[Uuid],
-    ) -> Result<(), AppError> {
-        sqlx::query("DELETE FROM promotions_products WHERE promotion_id = ?")
-            .bind(promotion_id.to_string())
-            .execute(&self.pool)
-            .await?;
-
-        for product_id in product_ids {
-            sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
-                .bind(promotion_id.to_string())
-                .bind(product_id.to_string())
-                .execute(&self.pool)
-                .await
-                .map_err(|err| {
-                    shared::error::map_foreign_key_violation(err, "produk tidak ditemukan")
-                })?;
-        }
-
-        Ok(())
-    }
 }
 
 #[async_trait::async_trait]
@@ -145,6 +121,8 @@ impl PromotionRepository for SqlxPromotionRepository {
     }
 
     async fn create(&self, promotion: &Promotion) -> Result<(), AppError> {
+        let mut tx = self.pool.begin().await?;
+
         sqlx::query(
             "INSERT INTO promotions (id, code, name, description, type, value, start_date, \
              end_date, is_active, usage_limit, times_used, created_at, updated_at) \
@@ -163,17 +141,29 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.times_used)
         .bind(ts_to_sql(promotion.created_at))
         .bind(ts_to_sql(promotion.updated_at))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|err| map_unique_violation(err, "kode promo sudah dipakai"))?;
 
-        self.replace_products(promotion.id, &promotion.product_ids)
-            .await?;
+        for product_id in &promotion.product_ids {
+            sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
+                .bind(promotion.id.to_string())
+                .bind(product_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|err| {
+                    shared::error::map_foreign_key_violation(err, "produk tidak ditemukan")
+                })?;
+        }
+
+        tx.commit().await?;
 
         Ok(())
     }
 
     async fn update(&self, promotion: &Promotion) -> Result<(), AppError> {
+        let mut tx = self.pool.begin().await?;
+
         let result = sqlx::query(
             "UPDATE promotions SET code = ?, name = ?, description = ?, type = ?, value = ?, \
              start_date = ?, end_date = ?, is_active = ?, usage_limit = ?, times_used = ?, \
@@ -191,7 +181,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.times_used)
         .bind(ts_to_sql(promotion.updated_at))
         .bind(promotion.id.to_string())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|err| map_unique_violation(err, "kode promo sudah dipakai"))?;
 
@@ -199,8 +189,23 @@ impl PromotionRepository for SqlxPromotionRepository {
             return Err(AppError::not_found("promo tidak ditemukan"));
         }
 
-        self.replace_products(promotion.id, &promotion.product_ids)
+        sqlx::query("DELETE FROM promotions_products WHERE promotion_id = ?")
+            .bind(promotion.id.to_string())
+            .execute(&mut *tx)
             .await?;
+
+        for product_id in &promotion.product_ids {
+            sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
+                .bind(promotion.id.to_string())
+                .bind(product_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|err| {
+                    shared::error::map_foreign_key_violation(err, "produk tidak ditemukan")
+                })?;
+        }
+
+        tx.commit().await?;
 
         Ok(())
     }
