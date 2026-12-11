@@ -505,6 +505,12 @@ async fn create_pos_invoice(
     let price_reader = SqlxProductCatalogReader::new();
     let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
     let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
+    let promotion_repo = SqlxPromotionRepository::new(state.pool.clone());
+    let condition_repo = SqlxPromotionConditionRepository::new(state.pool.clone());
+    let reward_repo = SqlxPromotionRewardRepository::new(state.pool.clone());
+    let target_item_repo = SqlxPromotionTargetItemRepository::new(state.pool.clone());
+    let usage_log_repo = SqlxPromotionUsageLogRepository::new(state.pool.clone());
+    let sales_item_promo_repo = SqlxSalesItemPromotionRepository::new(state.pool.clone());
 
     let mut uow = UnitOfWork::begin(&state.pool).await?;
     let (invoice, lines) = CreatePosInvoiceHandler::new(
@@ -513,6 +519,12 @@ async fn create_pos_invoice(
         &price_reader,
         &stock_repo,
         &journal_repo,
+        &promotion_repo,
+        &condition_repo,
+        &reward_repo,
+        &target_item_repo,
+        &usage_log_repo,
+        &sales_item_promo_repo,
     )
     .handle(
         &mut uow,

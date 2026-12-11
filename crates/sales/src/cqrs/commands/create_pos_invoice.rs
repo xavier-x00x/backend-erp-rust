@@ -1,11 +1,17 @@
 use crate::{
-    domain::pos_invoice::{NewInvoiceItem, PosInvoice, PosInvoiceItem},
+    domain::{
+        pos_invoice::{NewInvoiceItem, PosInvoice, PosInvoiceItem},
+        promotion_usage_log::PromotionUsageLog,
+        sales_item_promotion::SalesItemPromotion,
+    },
     ports::{
         pos_invoice_repository::PosInvoiceRepository, pos_session_repository::PosSessionRepository,
-        product_catalog_reader::ProductCatalogReader,
+        product_catalog_reader::ProductCatalogReader, PromotionConditionRepository, PromotionRepository,
+        PromotionRewardRepository, PromotionTargetItemRepository, PromotionUsageLogRepository,
+        SalesItemPromotionRepository,
     },
 };
-use bigdecimal::BigDecimal;
+use bigdecimal::{BigDecimal, Signed, Zero};
 use finance::{
     cqrs::commands::post_journal_entry::{
         JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
@@ -46,15 +52,28 @@ pub struct CreatePosInvoiceHandler<'a> {
     price_reader: &'a dyn ProductCatalogReader,
     stock_repo: &'a dyn StockRepository,
     journal_repo: &'a dyn JournalPostingRepository,
+    promotion_repo: &'a dyn PromotionRepository,
+    condition_repo: &'a dyn PromotionConditionRepository,
+    reward_repo: &'a dyn PromotionRewardRepository,
+    target_item_repo: &'a dyn PromotionTargetItemRepository,
+    usage_log_repo: &'a dyn PromotionUsageLogRepository,
+    sales_item_promo_repo: &'a dyn SalesItemPromotionRepository,
 }
 
 impl<'a> CreatePosInvoiceHandler<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         session_repo: &'a dyn PosSessionRepository,
         invoice_repo: &'a dyn PosInvoiceRepository,
         price_reader: &'a dyn ProductCatalogReader,
         stock_repo: &'a dyn StockRepository,
         journal_repo: &'a dyn JournalPostingRepository,
+        promotion_repo: &'a dyn PromotionRepository,
+        condition_repo: &'a dyn PromotionConditionRepository,
+        reward_repo: &'a dyn PromotionRewardRepository,
+        target_item_repo: &'a dyn PromotionTargetItemRepository,
+        usage_log_repo: &'a dyn PromotionUsageLogRepository,
+        sales_item_promo_repo: &'a dyn SalesItemPromotionRepository,
     ) -> Self {
         Self {
             session_repo,
@@ -62,6 +81,12 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             price_reader,
             stock_repo,
             journal_repo,
+            promotion_repo,
+            condition_repo,
+            reward_repo,
+            target_item_repo,
+            usage_log_repo,
+            sales_item_promo_repo,
         }
     }
 
@@ -95,12 +120,153 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             });
         }
 
+        // Evaluasi promo aktif dan hitung diskon tambahan.
+        let now = jiff::Timestamp::now();
+        let mut promotion_discount = BigDecimal::from(0);
+        let mut applied_promotions: Vec<(Uuid, Uuid, BigDecimal)> = Vec::new();
+        let promotions = self.promotion_repo.list(None, 1000, 0).await?;
+        for promotion in promotions {
+            if !promotion.is_active {
+                continue;
+            }
+            if now < promotion.start_date || now > promotion.end_date {
+                continue;
+            }
+            if let Some(limit) = promotion.usage_limit
+                && promotion.times_used >= limit
+            {
+                continue;
+            }
+
+            let conditions = self
+                .condition_repo
+                .list_by_promotion(promotion.id)
+                .await?;
+            let subtotal: BigDecimal = drafts
+                .iter()
+                .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+                .sum();
+            let mut conditions_met = true;
+            for condition in &conditions {
+                let matching_qty: i32 = drafts
+                    .iter()
+                    .filter(|draft| {
+                        condition.target_id.is_none()
+                            || condition.target_id == Some(draft.product_id)
+                    })
+                    .map(|draft| draft.quantity)
+                    .sum();
+                #[allow(clippy::cmp_owned)]
+                match condition.condition_type {
+                    crate::domain::promotion_condition::ConditionType::MinQty
+                        if condition.required_value > BigDecimal::from(matching_qty) =>
+                    {
+                        conditions_met = false;
+                    }
+                    crate::domain::promotion_condition::ConditionType::MinSpend
+                        if subtotal < condition.required_value =>
+                    {
+                        conditions_met = false;
+                    }
+                    _ => {}
+                }
+                if !conditions_met {
+                    break;
+                }
+            }
+            if !conditions_met {
+                continue;
+            }
+
+            let rewards = self.reward_repo.list_by_promotion(promotion.id).await?;
+            let target_items = self.target_item_repo.list_by_promotion(promotion.id).await?;
+            for reward in rewards {
+                let applicable_subtotal: BigDecimal = drafts
+                    .iter()
+                    .filter(|draft| {
+                        reward.target_id.is_none()
+                            || reward.target_id == Some(draft.product_id)
+                            || target_items
+                                .iter()
+                                .any(|item| !item.is_condition && item.product_id == draft.product_id)
+                    })
+                    .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+                    .sum();
+                if applicable_subtotal.is_zero()
+                    && reward.target_type
+                        != crate::domain::promotion_reward::RewardTargetType::CartTotal
+                {
+                    continue;
+                }
+                let base = if reward.target_type
+                    == crate::domain::promotion_reward::RewardTargetType::CartTotal
+                {
+                    subtotal.clone()
+                } else {
+                    applicable_subtotal.clone()
+                };
+                let discount = match reward.reward_type {
+                    crate::domain::promotion_reward::RewardType::DiscountPct => {
+                        &base * &reward.reward_value / BigDecimal::from(100)
+                    }
+                    crate::domain::promotion_reward::RewardType::DiscountFixed => {
+                        reward.reward_value.clone()
+                    }
+                    _ => BigDecimal::from(0),
+                };
+                let discount = match &reward.max_discount_amount {
+                    Some(max) => discount.min(max.clone()),
+                    None => discount,
+                };
+                if !discount.is_positive() {
+                    continue;
+                }
+                promotion_discount += discount.clone();
+                let product_id = drafts
+                    .iter()
+                    .find(|draft| {
+                        reward.target_id.is_none()
+                            || reward.target_id == Some(draft.product_id)
+                            || target_items
+                                .iter()
+                                .any(|item| !item.is_condition && item.product_id == draft.product_id)
+                    })
+                    .or_else(|| drafts.first())
+                    .map(|draft| draft.product_id)
+                    .unwrap_or(Uuid::nil());
+                applied_promotions.push((promotion.id, product_id, discount.clone()));
+
+                let _ = self
+                    .usage_log_repo
+                    .create(&PromotionUsageLog::new(
+                        promotion.id,
+                        cmd.customer_id,
+                        None,
+                        time::OffsetDateTime::now_utc().date(),
+                        1,
+                    ))
+                    .await;
+                if let Some(mut promo) = self.promotion_repo.find_by_id(promotion.id).await? {
+                    promo.times_used += 1;
+                    let _ = self.promotion_repo.update(&promo).await;
+                }
+            }
+        }
+
+        let subtotal: BigDecimal = drafts
+            .iter()
+            .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+            .sum();
+        let mut total_discount = &cmd.discount_amount + &promotion_discount;
+        if total_discount > subtotal {
+            total_discount = subtotal.clone();
+        }
         let (invoice, items) = PosInvoice::build(
             cmd.pos_session_id,
             cmd.customer_id,
             cmd.server_user_id,
             cmd.payment_method,
-            cmd.discount_amount,
+            total_discount,
             cmd.tax_amount,
             drafts,
         )
@@ -119,6 +285,21 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         }
 
         self.invoice_repo.create(uow, &invoice, &items).await?;
+
+        for (promotion_id, product_id, discount) in &applied_promotions {
+            if let Some(item) = items.iter().find(|item| item.product_id == *product_id) {
+                let _ = self
+                    .sales_item_promo_repo
+                    .create(&SalesItemPromotion::new(
+                        item.id,
+                        *promotion_id,
+                        discount.clone(),
+                        discount.clone(),
+                        BigDecimal::from(0),
+                    ))
+                    .await;
+            }
+        }
 
         // Penjualan tunai menambah kas yang diharapkan saat sesi ditutup.
         if invoice.is_cash() {
