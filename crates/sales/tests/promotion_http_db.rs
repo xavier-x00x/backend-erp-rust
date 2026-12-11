@@ -409,6 +409,37 @@ async fn promotion_rollback_bila_relasi_produk_gagal() {
 
 #[tokio::test]
 #[serial]
+async fn promotion_semua_tipe_dapat_dibuat() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    for (code, promotion_type, value) in [
+        ("P-PERCENT", "percentage", "10.00"),
+        ("P-FIXED", "fixed_amount", "5000.00"),
+        ("P-BXGY", "buy_x_get_y", "1.00"),
+    ] {
+        let (status, response) = send(
+            &app,
+            "POST",
+            "/api/v1/sales/promotions",
+            Some(json!({
+                "code": code, "name": code, "promotion_type": promotion_type,
+                "value": value, "start_date": "2026-01-01T00:00:00Z",
+                "end_date": "2026-12-31T23:59:59Z"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{response}");
+        assert_eq!(response["data"]["promotion_type"], promotion_type);
+        assert_eq!(response["data"]["value"], value);
+    }
+}
+
+#[tokio::test]
+#[serial]
 async fn promotion_menyimpan_relasi_produk() {
     let pool = test_pool().await;
     reset_all(&pool).await;
