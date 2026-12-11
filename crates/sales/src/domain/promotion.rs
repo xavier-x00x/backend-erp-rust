@@ -190,11 +190,6 @@ impl Promotion {
         self.is_active = false;
         self.updated_at = Timestamp::now();
     }
-
-    /// Mengecek apakah promo berlaku pada waktu tertentu.
-    pub fn is_active_at(&self, now: Timestamp) -> bool {
-        self.is_active && now >= self.start_date && now <= self.end_date
-    }
 }
 
 fn normalize_required(
