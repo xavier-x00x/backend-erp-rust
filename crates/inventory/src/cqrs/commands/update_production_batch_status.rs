@@ -1,8 +1,7 @@
 use crate::{
     domain::production_batch::ProductionBatch,
     ports::{
-        production_batch_repository::ProductionBatchRepository,
-        stock_repository::StockRepository,
+        production_batch_repository::ProductionBatchRepository, stock_repository::StockRepository,
     },
 };
 use shared::{error::AppError, uow::UnitOfWork};
@@ -61,11 +60,16 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
             };
 
             // Konsumsi bahan sesuai BOM.
-            let components = self.batch_repo.list_components(uow, batch.product_id).await?;
+            let components = self
+                .batch_repo
+                .list_components(uow, batch.product_id)
+                .await?;
             for (component_id, comp_qty) in components {
                 let total = comp_qty.saturating_mul(produced);
                 if total > 0 {
-                    self.stock_repo.reduce_stock(uow, component_id, total).await?;
+                    self.stock_repo
+                        .reduce_stock(uow, component_id, total)
+                        .await?;
                 }
             }
 

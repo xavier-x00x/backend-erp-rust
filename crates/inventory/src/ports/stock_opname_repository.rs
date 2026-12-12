@@ -13,9 +13,5 @@ pub trait StockOpnameRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         id: Uuid,
     ) -> Result<Option<StockOpname>, AppError>;
-    async fn update(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        item: &StockOpname,
-    ) -> Result<(), AppError>;
+    async fn update(&self, uow: &mut UnitOfWork<'_>, item: &StockOpname) -> Result<(), AppError>;
 }

@@ -12,7 +12,7 @@ pub mod delete_store;
 pub mod delete_warehouse;
 pub mod delete_work_center;
 pub mod reduce_stock;
+pub mod update_production_batch_status;
 pub mod update_store;
 pub mod update_warehouse;
-pub mod update_production_batch_status;
 pub mod update_work_center;

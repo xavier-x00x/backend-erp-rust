@@ -74,11 +74,7 @@ impl StockOpnameRepository for SqlxStockOpnameRepository {
         row.map(TryInto::try_into).transpose()
     }
 
-    async fn update(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        item: &StockOpname,
-    ) -> Result<(), AppError> {
+    async fn update(&self, uow: &mut UnitOfWork<'_>, item: &StockOpname) -> Result<(), AppError> {
         sqlx::query("UPDATE stock_opnames SET status = ?, checked_by = ? WHERE id = ?")
             .bind(&item.status)
             .bind(item.checked_by.map(|v| v.to_string()))

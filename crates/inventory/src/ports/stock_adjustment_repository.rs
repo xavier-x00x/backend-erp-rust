@@ -6,5 +6,9 @@ use uuid::Uuid;
 pub trait StockAdjustmentRepository: Send + Sync {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<StockAdjustment>, AppError>;
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<StockAdjustment>, AppError>;
-    async fn create(&self, uow: &mut UnitOfWork<'_>, item: &StockAdjustment) -> Result<(), AppError>;
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        item: &StockAdjustment,
+    ) -> Result<(), AppError>;
 }

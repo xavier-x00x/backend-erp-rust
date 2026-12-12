@@ -11,13 +11,13 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            approve_stock_opname::{ApproveStockOpnameCommand, ApproveStockOpnameHandler},
             create_monthly_ap_balance::{
                 CreateMonthlyApBalanceCommand, CreateMonthlyApBalanceHandler,
             },
             create_production_batch::{CreateProductionBatchCommand, CreateProductionBatchHandler},
             create_stock_adjustment::{CreateStockAdjustmentCommand, CreateStockAdjustmentHandler},
             create_stock_disposal::{CreateStockDisposalCommand, CreateStockDisposalHandler},
-            approve_stock_opname::{ApproveStockOpnameCommand, ApproveStockOpnameHandler},
             create_stock_opname::{CreateStockOpnameCommand, CreateStockOpnameHandler},
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
@@ -25,10 +25,10 @@ use crate::{
             delete_store::{DeleteStoreCommand, DeleteStoreHandler},
             delete_warehouse::{DeleteWarehouseCommand, DeleteWarehouseHandler},
             delete_work_center::{DeleteWorkCenterCommand, DeleteWorkCenterHandler},
-            update_store::{UpdateStoreCommand, UpdateStoreHandler},
             update_production_batch_status::{
                 UpdateProductionBatchStatusCommand, UpdateProductionBatchStatusHandler,
             },
+            update_store::{UpdateStoreCommand, UpdateStoreHandler},
             update_warehouse::{UpdateWarehouseCommand, UpdateWarehouseHandler},
             update_work_center::{UpdateWorkCenterCommand, UpdateWorkCenterHandler},
         },
@@ -74,7 +74,8 @@ use crate::{
     infrastructure::repositories::{
         SqlxMonthlyApBalanceRepository, SqlxProductionBatchRepository,
         SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStockOpnameRepository,
-        SqlxStockRepository, SqlxStoreRepository, SqlxWarehouseRepository, SqlxWorkCenterRepository,
+        SqlxStockRepository, SqlxStoreRepository, SqlxWarehouseRepository,
+        SqlxWorkCenterRepository,
     },
     presentation::dto::{
         CreateMonthlyApBalanceRequest, CreateProductionBatchRequest, CreateStockAdjustmentRequest,
@@ -712,8 +713,8 @@ async fn approve_stock_opname(
     Path(id): Path<String>,
     Json(req): Json<ApproveStockOpnameRequest>,
 ) -> Result<Json<ApiResponse<StockOpnameResponse>>, AppError> {
-    let id = Uuid::parse_str(&id)
-        .map_err(|_| AppError::validation("id stock opname tidak valid"))?;
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id stock opname tidak valid"))?;
     let opname_repo = SqlxStockOpnameRepository::new(state.pool.clone());
     let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
@@ -741,8 +742,8 @@ async fn update_production_batch_status(
     Path(id): Path<String>,
     Json(req): Json<UpdateProductionBatchStatusRequest>,
 ) -> Result<Json<ApiResponse<ProductionBatchResponse>>, AppError> {
-    let id = Uuid::parse_str(&id)
-        .map_err(|_| AppError::validation("id batch produksi tidak valid"))?;
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id batch produksi tidak valid"))?;
     let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
     let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;

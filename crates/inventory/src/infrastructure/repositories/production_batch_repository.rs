@@ -88,7 +88,11 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         .await?;
         Ok(rows
             .into_iter()
-            .filter_map(|r| Uuid::parse_str(&r.component_product_id).ok().map(|id| (id, r.quantity)))
+            .filter_map(|r| {
+                Uuid::parse_str(&r.component_product_id)
+                    .ok()
+                    .map(|id| (id, r.quantity))
+            })
             .collect())
     }
 

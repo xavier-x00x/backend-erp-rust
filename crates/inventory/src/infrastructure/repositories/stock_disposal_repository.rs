@@ -30,11 +30,7 @@ impl StockDisposalRepository for SqlxStockDisposalRepository {
             .bind(i64::from(limit)).bind(i64::from(offset)).fetch_all(&self.pool).await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
-    async fn create(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        item: &StockDisposal,
-    ) -> Result<(), AppError> {
+    async fn create(&self, uow: &mut UnitOfWork<'_>, item: &StockDisposal) -> Result<(), AppError> {
         sqlx::query("INSERT INTO stock_disposals (id, warehouse_id, product_id, quantity, reason, reference_number, disposed_by, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(item.id.to_string()).bind(item.warehouse_id.to_string()).bind(item.product_id.to_string())
             .bind(item.quantity).bind(&item.reason).bind(&item.reference_number)

@@ -1,6 +1,8 @@
 use crate::{
     domain::stock_disposal::StockDisposal,
-    ports::{stock_disposal_repository::StockDisposalRepository, stock_repository::StockRepository},
+    ports::{
+        stock_disposal_repository::StockDisposalRepository, stock_repository::StockRepository,
+    },
 };
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;

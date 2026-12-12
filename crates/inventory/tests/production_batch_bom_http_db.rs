@@ -1,4 +1,7 @@
-use axum::{body::Body, http::{Request, StatusCode}};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
 use inventory::presentation::routes::router;
 use serde_json::json;
 use serial_test::serial;
@@ -55,15 +58,17 @@ async fn production_batch_consumes_bom() {
     let component_id = uuid::Uuid::now_v7().to_string();
     let mut conn = pool.acquire().await.expect("conn");
     for (id, sku) in [(&parent_id, "PARENT"), (&component_id, "COMP")] {
-        sqlx::query("INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)")
-            .bind(id)
-            .bind(sku)
-            .bind(sku)
-            .bind(10.0)
-            .bind(if sku == "COMP" { 100 } else { 0 })
-            .execute(&mut *conn)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(sku)
+        .bind(sku)
+        .bind(10.0)
+        .bind(if sku == "COMP" { 100 } else { 0 })
+        .execute(&mut *conn)
+        .await
+        .unwrap();
     }
     sqlx::query("INSERT INTO product_compositions (id, product_id, component_product_id, quantity) VALUES (?, ?, ?, ?)")
         .bind(uuid::Uuid::now_v7().to_string())
@@ -94,15 +99,22 @@ async fn production_batch_consumes_bom() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::CREATED);
-    let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let batch_id = json["data"]["id"].as_str().unwrap();
 
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/inventory/production-batches/{}/status", batch_id))
+        .uri(format!(
+            "/api/v1/inventory/production-batches/{}/status",
+            batch_id
+        ))
         .header("content-type", "application/json")
-        .body(Body::from(json!({"status":"completed","quantity_produced":3}).to_string()))
+        .body(Body::from(
+            json!({"status":"completed","quantity_produced":3}).to_string(),
+        ))
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
@@ -122,4 +134,3 @@ async fn production_batch_consumes_bom() {
     assert_eq!(comp_stock, 100 - 2 * 3);
     assert_eq!(parent_stock, 3);
 }
-

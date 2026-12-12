@@ -33,12 +33,11 @@ impl StockRepository for SqlxStockRepository {
         product_id: Uuid,
         quantity: i32,
     ) -> Result<(), AppError> {
-        let exists: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM products WHERE id = ? FOR UPDATE",
-        )
-        .bind(product_id.to_string())
-        .fetch_optional(uow.conn())
-        .await?;
+        let exists: Option<String> =
+            sqlx::query_scalar("SELECT id FROM products WHERE id = ? FOR UPDATE")
+                .bind(product_id.to_string())
+                .fetch_optional(uow.conn())
+                .await?;
 
         if exists.is_none() {
             return Err(AppError::validation("produk tidak ditemukan"));
@@ -64,12 +63,11 @@ impl StockRepository for SqlxStockRepository {
         }
 
         // Kunci baris stok lebih dulu, lalu periksa saldo.
-        let current: Option<i32> = sqlx::query_scalar(
-            "SELECT stock_quantity FROM products WHERE id = ? FOR UPDATE",
-        )
-        .bind(product_id.to_string())
-        .fetch_optional(uow.conn())
-        .await?;
+        let current: Option<i32> =
+            sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ? FOR UPDATE")
+                .bind(product_id.to_string())
+                .fetch_optional(uow.conn())
+                .await?;
 
         match current {
             None => return Err(AppError::validation("produk tidak ditemukan")),

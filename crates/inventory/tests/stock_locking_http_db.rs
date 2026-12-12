@@ -1,4 +1,7 @@
-use axum::{body::Body, http::{Request, StatusCode}};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
 use inventory::presentation::routes::router;
 use serde_json::json;
 use serial_test::serial;
@@ -55,14 +58,35 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
     let product_id = uuid::Uuid::now_v7().to_string();
     let mut conn = pool.acquire().await.expect("conn");
     sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
-        .bind(&store_id).bind("S1").bind("Store 1").bind(true)
-        .execute(&mut *conn).await.unwrap();
-    sqlx::query("INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)")
-        .bind(&warehouse_id).bind(&store_id).bind("W1").bind("Warehouse 1").bind(true)
-        .execute(&mut *conn).await.unwrap();
-    sqlx::query("INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)")
-        .bind(&product_id).bind("P1").bind("Product 1").bind(10.0).bind(10)
-        .execute(&mut *conn).await.unwrap();
+        .bind(&store_id)
+        .bind("S1")
+        .bind("Store 1")
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&warehouse_id)
+    .bind(&store_id)
+    .bind("W1")
+    .bind("Warehouse 1")
+    .bind(true)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&product_id)
+    .bind("P1")
+    .bind("Product 1")
+    .bind(10.0)
+    .bind(10)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -92,7 +116,10 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
     let s1 = r1.unwrap().status();
     let s2 = r2.unwrap().status();
     // Exactly one succeeds, the other is rejected.
-    let successes = [s1, s2].iter().filter(|s| **s == StatusCode::CREATED).count();
+    let successes = [s1, s2]
+        .iter()
+        .filter(|s| **s == StatusCode::CREATED)
+        .count();
     assert_eq!(successes, 1);
 
     let mut conn = pool.acquire().await.unwrap();
@@ -104,4 +131,3 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
     drop(conn);
     assert_eq!(stock, 4);
 }
-
