@@ -133,15 +133,29 @@ impl UserRepository for SqlxUserRepository {
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
-        let result = sqlx::query(
+        let id = id.to_string();
+
+        // Cek keberadaan tanpa filter status: menonaktifkan user yang sudah
+        // nonaktif tetap sukses, dan `NotFound` hanya untuk ID yang tidak
+        // pernah ada. Dengan begitu hasilnya tidak bergantung pada hitungan
+        // baris yang berubah.
+        let ada: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE id = ?")
+            .bind(&id)
+            .fetch_optional(&self.pool)
+            .await?;
+        if ada.is_none() {
+            return Err(AppError::not_found("user tidak ditemukan"));
+        }
+
+        sqlx::query(
             "UPDATE users SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
         )
         .bind(active)
-        .bind(id.to_string())
+        .bind(&id)
         .execute(&self.pool)
         .await?;
 
-        ensure_affected(result.rows_affected())
+        Ok(())
     }
 }
 

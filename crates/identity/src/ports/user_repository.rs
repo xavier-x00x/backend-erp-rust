@@ -42,5 +42,7 @@ pub trait UserRepository: Send + Sync {
     async fn update_password(&self, user: &User) -> Result<(), AppError>;
 
     /// Mengubah status aktif. Mengembalikan `NotFound` bila ID tidak ada.
+    /// Menyalakan atau mematikan `is_active`. Idempoten: nilai yang sama
+    /// tetap `Ok`; `NotFound` hanya bila ID tidak ada.
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

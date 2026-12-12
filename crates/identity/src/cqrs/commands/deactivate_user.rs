@@ -21,16 +21,10 @@ impl<'a> DeactivateUserHandler<'a> {
     }
 
     /// Baris user dipertahankan karena `user_sessions` dan kolom `*_by`
-    /// di modul lain masih merujuknya lewat foreign key.
+    /// di modul lain masih merujuknya lewat foreign key. Nonaktifkan ulang
+    /// tetap sukses; `NotFound` hanya muncul untuk ID yang tidak pernah ada.
     pub async fn handle(&self, cmd: DeactivateUserCommand) -> Result<(), AppError> {
-        let mut user = self
-            .repo
-            .find_by_id(cmd.id)
-            .await?
-            .ok_or_else(|| AppError::not_found("user tidak ditemukan"))?;
-
-        user.deactivate();
-        self.repo.set_active(user.id, false).await
+        self.repo.set_active(cmd.id, false).await
     }
 }
 
@@ -56,6 +50,21 @@ mod tests {
             .expect("query sukses")
             .expect("user harus ada");
         assert!(!tersimpan.is_active);
+    }
+
+    #[tokio::test]
+    async fn deactivate_user_yang_sudah_nonaktif_tetap_sukses() {
+        let repo = FakeUserRepository::new();
+        let mut user = User::new("budi@contoh.com", "hash", None, None).expect("data valid");
+        user.deactivate();
+        repo.seed(user.clone());
+
+        DeactivateUserHandler::new(&repo)
+            .handle(DeactivateUserCommand { id: user.id })
+            .await
+            .expect("nonaktifkan ulang harus sukses");
+
+        assert!(!user.is_active);
     }
 
     #[tokio::test]
