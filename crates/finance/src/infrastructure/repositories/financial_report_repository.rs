@@ -406,5 +406,4 @@ impl FinancialReportRepository for SqlxFinancialReportRepository {
             is_balanced,
         })
     }
-
 }
