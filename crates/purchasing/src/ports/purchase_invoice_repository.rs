@@ -15,10 +15,14 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
     async fn create(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
 
     /// Tulis pembayaran (penuh atau sebagian) dan jurnal kas dalam satu transaksi.
+    ///
+    /// `amount` adalah kas yang dibayar; `settled_ids` adalah beban promo
+    /// supplier yang diakui saat pembayaran.
     async fn pay(
         &self,
         invoice: &PurchaseInvoice,
         amount: &bigdecimal::BigDecimal,
+        settled_ids: &[Uuid],
     ) -> Result<(), AppError>;
 
     /// Alokasikan pembayaran ke beberapa tagihan dalam satu transaksi.
@@ -32,4 +36,10 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
 
     /// Pastikan tagihan cocok dengan pesanan dan penerimaan sebelum dibayar.
     async fn ensure_three_way_match(&self, invoice: &PurchaseInvoice) -> Result<(), AppError>;
+
+    /// Daftar beban promo supplier yang belum diselesaikan, beserta nominalnya.
+    async fn unsettled_supplier_promotion_burdens(
+        &self,
+        supplier_id: Uuid,
+    ) -> Result<Vec<(Uuid, bigdecimal::BigDecimal)>, AppError>;
 }

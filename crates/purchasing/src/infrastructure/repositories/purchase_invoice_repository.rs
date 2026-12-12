@@ -116,6 +116,7 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         &self,
         invoice: &PurchaseInvoice,
         amount: &bigdecimal::BigDecimal,
+        settled_ids: &[Uuid],
     ) -> Result<(), AppError> {
         let paid_at = invoice
             .paid_at
@@ -140,12 +141,50 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
             return Err(AppError::conflict("tagihan sudah dibayar"));
         }
 
-        let journal = SqlxJournalPostingRepository::new();
-        PostJournalEntryHandler::new(&journal)
-            .handle(&mut uow, journal_command(invoice, amount, paid_at)?)
+        for id in settled_ids {
+            sqlx::query(
+                "UPDATE sales_item_promotions \
+                 SET settled_at = ?, settled_purchase_invoice_id = ? \
+                 WHERE id = ?",
+            )
+            .bind(ts_to_sql(paid_at))
+            .bind(invoice.id.to_string())
+            .bind(id.to_string())
+            .execute(uow.conn())
             .await?;
+        }
+
+        if amount > &bigdecimal::BigDecimal::from(0) {
+            let journal = SqlxJournalPostingRepository::new();
+            PostJournalEntryHandler::new(&journal)
+                .handle(&mut uow, journal_command(invoice, amount, paid_at)?)
+                .await?;
+        }
 
         uow.commit().await
+    }
+
+    async fn unsettled_supplier_promotion_burdens(
+        &self,
+        supplier_id: Uuid,
+    ) -> Result<Vec<(Uuid, bigdecimal::BigDecimal)>, AppError> {
+        let rows: Vec<(String, bigdecimal::BigDecimal)> = sqlx::query_as(
+            "SELECT sip.id, sip.supplier_burden \
+             FROM sales_item_promotions sip \
+             JOIN promotions p ON p.id = sip.promotion_id \
+             WHERE p.sponsor_supplier_id = ? AND sip.settled_at IS NULL \
+             ORDER BY sip.id ASC",
+        )
+        .bind(supplier_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        let mut result = Vec::with_capacity(rows.len());
+        for (id, burden) in rows {
+            let uuid = Uuid::parse_str(&id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("id beban promo tidak valid")))?;
+            result.push((uuid, burden));
+        }
+        Ok(result)
     }
 
     async fn allocate(
