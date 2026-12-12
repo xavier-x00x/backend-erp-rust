@@ -1664,10 +1664,17 @@ tracing_subscriber::fmt()
 
 ### Kriteria Selesai
 
-- [ ] Binary jalan di mesin tanpa Rust toolchain
-- [ ] Proses berhenti rapi saat `Ctrl+C` (tidak ada request terpotong)
-- [ ] Log JSON bisa dibaca alat log
-- [ ] Tidak ada kredensial di dalam repository
+- [x] Binary jalan di mesin tanpa Rust toolchain
+- [x] Proses berhenti rapi saat `Ctrl+C` (tidak ada request terpotong)
+- [x] Log JSON bisa dibaca alat log
+- [x] Tidak ada kredensial di dalam repository
+
+### Catatan (Fase 12, selesai)
+
+- Binary release: `target/release/api.exe` (Windows) berukuran 19 MB.
+- Server mendukung graceful shutdown untuk `Ctrl+C` dan `SIGTERM`.
+- Log produksi berformat JSON.
+- Prosedur deploy dan rollback ada di `docs/deployment.md`.
 
 ---
 
