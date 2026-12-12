@@ -288,3 +288,125 @@ impl From<&crate::domain::monthly_ap_balance::MonthlyApBalance> for MonthlyApBal
         }
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct CreateStockTransferItemRequest {
+    pub product_id: uuid::Uuid,
+    pub product_name: String,
+    pub uom_id: uuid::Uuid,
+    pub uom_code: String,
+    pub qty_requested: i32,
+    pub qty_sent: i32,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct CreateStockTransferRequest {
+    pub from_warehouse_id: uuid::Uuid,
+    pub to_warehouse_id: uuid::Uuid,
+    pub transfer_date: jiff::Timestamp,
+    pub driver_name: Option<String>,
+    pub vehicle_number: Option<String>,
+    pub notes: Option<String>,
+    pub items: Vec<CreateStockTransferItemRequest>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ShipStockTransferItemRequest {
+    pub product_id: uuid::Uuid,
+    pub qty_sent: i32,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ShipStockTransferRequest {
+    pub driver_name: Option<String>,
+    pub vehicle_number: Option<String>,
+    pub notes: Option<String>,
+    pub user_id: Option<uuid::Uuid>,
+    pub items: Option<Vec<ShipStockTransferItemRequest>>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ReceiveStockTransferItemRequest {
+    pub product_id: uuid::Uuid,
+    pub qty_received: i32,
+    pub qty_damaged: Option<i32>,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ReceiveStockTransferRequest {
+    pub user_id: Option<uuid::Uuid>,
+    pub items: Vec<ReceiveStockTransferItemRequest>,
+}
+
+#[derive(serde::Serialize)]
+pub struct StockTransferItemResponse {
+    pub id: uuid::Uuid,
+    pub product_id: uuid::Uuid,
+    pub product_name: String,
+    pub uom_id: uuid::Uuid,
+    pub uom_code: String,
+    pub qty_requested: i32,
+    pub qty_sent: i32,
+    pub qty_received: i32,
+    pub qty_damaged: i32,
+    pub qty_lost: i32,
+    pub qty_over: i32,
+    pub notes: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct StockTransferResponse {
+    pub id: uuid::Uuid,
+    pub transfer_number: String,
+    pub from_warehouse_id: uuid::Uuid,
+    pub to_warehouse_id: uuid::Uuid,
+    pub transfer_date: jiff::Timestamp,
+    pub transfer_type: String,
+    pub status: String,
+    pub driver_name: Option<String>,
+    pub vehicle_number: Option<String>,
+    pub notes: Option<String>,
+    pub shipped_at: Option<jiff::Timestamp>,
+    pub received_at: Option<jiff::Timestamp>,
+    pub items: Vec<StockTransferItemResponse>,
+}
+
+impl From<&crate::domain::stock_transfer::StockTransfer> for StockTransferResponse {
+    fn from(t: &crate::domain::stock_transfer::StockTransfer) -> Self {
+        Self {
+            id: t.id,
+            transfer_number: t.transfer_number.clone(),
+            from_warehouse_id: t.from_warehouse_id,
+            to_warehouse_id: t.to_warehouse_id,
+            transfer_date: t.transfer_date,
+            transfer_type: t.transfer_type.clone(),
+            status: t.status.clone(),
+            driver_name: t.driver_name.clone(),
+            vehicle_number: t.vehicle_number.clone(),
+            notes: t.notes.clone(),
+            shipped_at: t.shipped_at,
+            received_at: t.received_at,
+            items: t
+                .items
+                .iter()
+                .map(|i| StockTransferItemResponse {
+                    id: i.id,
+                    product_id: i.product_id,
+                    product_name: i.product_name.clone(),
+                    uom_id: i.uom_id,
+                    uom_code: i.uom_code.clone(),
+                    qty_requested: i.qty_requested,
+                    qty_sent: i.qty_sent,
+                    qty_received: i.qty_received,
+                    qty_damaged: i.qty_damaged,
+                    qty_lost: i.qty_lost,
+                    qty_over: i.qty_over,
+                    notes: i.notes.clone(),
+                })
+                .collect(),
+        }
+    }
+}

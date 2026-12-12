@@ -1,0 +1,251 @@
+use crate::{
+    domain::production_plan::{ProductionPlan, ProductionPlanningData},
+    infrastructure::models::ProductionPlanRow,
+    ports::production_plan_repository::ProductionPlanRepository,
+};
+use shared::{error::AppError, time_conv::ts_to_sql};
+use sqlx::MySqlPool;
+use std::convert::TryInto;
+use uuid::Uuid;
+
+pub struct SqlxProductionPlanRepository {
+    pool: MySqlPool,
+}
+
+impl SqlxProductionPlanRepository {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait::async_trait]
+impl ProductionPlanRepository for SqlxProductionPlanRepository {
+    async fn find_planning_data(
+        &self,
+        warehouse_id: Uuid,
+    ) -> Result<Vec<ProductionPlanningData>, AppError> {
+        let wc_id_str: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM work_centers WHERE is_active = TRUE ORDER BY created_at ASC LIMIT 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let work_center_id = match wc_id_str {
+            Some(v) => Uuid::parse_str(&v).unwrap_or(Uuid::nil()),
+            None => return Ok(vec![]),
+        };
+        if work_center_id.is_nil() {
+            return Ok(vec![]);
+        }
+
+        let product_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT parent_product_id FROM product_compositions WHERE deleted_at IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut list = Vec::new();
+        for pid_str in product_ids {
+            let product_id = match Uuid::parse_str(&pid_str) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            let prod: Option<(String, Option<String>)> = sqlx::query_as(
+                "SELECT name, uom_id FROM products WHERE id = ? AND is_active = TRUE",
+            )
+            .bind(&pid_str)
+            .fetch_optional(&self.pool)
+            .await?;
+            let (product_name, uom_id_str) = match prod {
+                Some(v) => v,
+                None => continue,
+            };
+            let uom_id = match uom_id_str.and_then(|s| Uuid::parse_str(&s).ok()) {
+                Some(v) => v,
+                None => continue,
+            };
+            let uom_code: Option<String> = sqlx::query_scalar("SELECT code FROM uoms WHERE id = ?")
+                .bind(uom_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+
+            let current_stock: Option<i32> = sqlx::query_scalar(
+                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+            )
+            .bind(warehouse_id.to_string())
+            .bind(product_id.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap_or(None);
+
+            list.push(ProductionPlanningData {
+                warehouse_id,
+                work_center_id,
+                product_id,
+                product_name,
+                uom_id,
+                uom_code: uom_code.unwrap_or_else(|| "PCS".to_string()),
+                default_lead_time_days: 1,
+                average_daily_sales: bigdecimal::BigDecimal::from(0),
+                safety_stock_qty: bigdecimal::BigDecimal::from(0),
+                max_stock_qty: bigdecimal::BigDecimal::from(100),
+                current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
+                pending_transfer_demand: bigdecimal::BigDecimal::from(0),
+            });
+        }
+        Ok(list)
+    }
+
+    async fn save(&self, plan: &ProductionPlan) -> Result<(), AppError> {
+        sqlx::query(
+            "INSERT INTO production_plans (id, warehouse_id, work_center_id, product_id, product_name, \
+             uom_id, uom_code, current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, \
+             reorder_point, average_daily_sales, lead_time_days, lead_time_demand, \
+             recommended_produce_qty, produce_qty, is_selected, calculated_date, status, \
+             processed_by, processed_at, production_batch_id, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(plan.id.to_string())
+        .bind(plan.warehouse_id.to_string())
+        .bind(plan.work_center_id.to_string())
+        .bind(plan.product_id.to_string())
+        .bind(&plan.product_name)
+        .bind(plan.uom_id.to_string())
+        .bind(&plan.uom_code)
+        .bind(&plan.current_stock)
+        .bind(&plan.safety_stock)
+        .bind(&plan.dynamic_safety_stock)
+        .bind(&plan.max_stock_qty)
+        .bind(&plan.reorder_point)
+        .bind(&plan.average_daily_sales)
+        .bind(plan.lead_time_days)
+        .bind(&plan.lead_time_demand)
+        .bind(&plan.recommended_produce_qty)
+        .bind(&plan.produce_qty)
+        .bind(plan.is_selected)
+        .bind(ts_to_sql(plan.calculated_date))
+        .bind(&plan.status)
+        .bind(plan.processed_by.map(|v| v.to_string()))
+        .bind(plan.processed_at.map(ts_to_sql))
+        .bind(plan.production_batch_id.map(|v| v.to_string()))
+        .bind(ts_to_sql(plan.created_at))
+        .bind(ts_to_sql(plan.updated_at))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn save_batch(&self, plans: &[ProductionPlan]) -> Result<(), AppError> {
+        for p in plans {
+            self.save(p).await?;
+        }
+        Ok(())
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductionPlan>, AppError> {
+        let row = sqlx::query_as::<_, ProductionPlanRow>(
+            "SELECT id, warehouse_id, work_center_id, product_id, product_name, uom_id, uom_code, \
+             current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, reorder_point, \
+             average_daily_sales, lead_time_days, lead_time_demand, recommended_produce_qty, \
+             produce_qty, is_selected, calculated_date, status, processed_by, processed_at, \
+             production_batch_id, created_at, updated_at \
+             FROM production_plans WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+
+    async fn find_by_ids(&self, ids: &[Uuid]) -> Result<Vec<ProductionPlan>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            if let Some(p) = self.find_by_id(*id).await? {
+                out.push(p);
+            }
+        }
+        Ok(out)
+    }
+
+    async fn find_pending(
+        &self,
+        warehouse_id: Option<Uuid>,
+        work_center_id: Option<Uuid>,
+    ) -> Result<Vec<ProductionPlan>, AppError> {
+        let rows = sqlx::query_as::<_, ProductionPlanRow>(
+            "SELECT id, warehouse_id, work_center_id, product_id, product_name, uom_id, uom_code, \
+             current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, reorder_point, \
+             average_daily_sales, lead_time_days, lead_time_demand, recommended_produce_qty, \
+             produce_qty, is_selected, calculated_date, status, processed_by, processed_at, \
+             production_batch_id, created_at, updated_at \
+             FROM production_plans WHERE status = 'PENDING' \
+             AND (? IS NULL OR warehouse_id = ?) AND (? IS NULL OR work_center_id = ?) \
+             ORDER BY calculated_date DESC, id ASC",
+        )
+        .bind(warehouse_id.map(|v| v.to_string()))
+        .bind(warehouse_id.map(|v| v.to_string()))
+        .bind(work_center_id.map(|v| v.to_string()))
+        .bind(work_center_id.map(|v| v.to_string()))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn find_all(&self) -> Result<Vec<ProductionPlan>, AppError> {
+        let rows = sqlx::query_as::<_, ProductionPlanRow>(
+            "SELECT id, warehouse_id, work_center_id, product_id, product_name, uom_id, uom_code, \
+             current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, reorder_point, \
+             average_daily_sales, lead_time_days, lead_time_demand, recommended_produce_qty, \
+             produce_qty, is_selected, calculated_date, status, processed_by, processed_at, \
+             production_batch_id, created_at, updated_at \
+             FROM production_plans ORDER BY calculated_date DESC, id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn update(&self, plan: &ProductionPlan) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE production_plans SET product_name=?, uom_code=?, produce_qty=?, is_selected=?, \
+             status=?, processed_by=?, processed_at=?, production_batch_id=?, updated_at=? \
+             WHERE id=?",
+        )
+        .bind(&plan.product_name)
+        .bind(&plan.uom_code)
+        .bind(&plan.produce_qty)
+        .bind(plan.is_selected)
+        .bind(&plan.status)
+        .bind(plan.processed_by.map(|v| v.to_string()))
+        .bind(plan.processed_at.map(ts_to_sql))
+        .bind(plan.production_batch_id.map(|v| v.to_string()))
+        .bind(ts_to_sql(plan.updated_at))
+        .bind(plan.id.to_string())
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("rencana produksi tidak ditemukan"));
+        }
+        Ok(())
+    }
+
+    async fn update_batch(&self, plans: &[ProductionPlan]) -> Result<(), AppError> {
+        for p in plans {
+            self.update(p).await?;
+        }
+        Ok(())
+    }
+
+    async fn delete_by_date(&self, warehouse_id: Uuid, date: &str) -> Result<(), AppError> {
+        sqlx::query(
+            "DELETE FROM production_plans WHERE warehouse_id = ? AND DATE(calculated_date) = ?",
+        )
+        .bind(warehouse_id.to_string())
+        .bind(date)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}

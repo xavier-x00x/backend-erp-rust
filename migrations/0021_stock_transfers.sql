@@ -1,0 +1,46 @@
+-- Tabel surat jalan (stock transfer) antar gudang.
+CREATE TABLE IF NOT EXISTS stock_transfers (
+    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    transfer_number VARCHAR(100) NOT NULL,
+    from_warehouse_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    to_warehouse_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    transfer_date DATETIME(6) NOT NULL,
+    transfer_type VARCHAR(50) NOT NULL DEFAULT 'STANDARD',
+    status VARCHAR(50) NOT NULL DEFAULT 'DRAFT',
+    driver_name VARCHAR(255) NULL,
+    vehicle_number VARCHAR(100) NULL,
+    notes TEXT NULL,
+    parent_transfer_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    shipped_at DATETIME(6) NULL,
+    shipped_by_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    received_at DATETIME(6) NULL,
+    received_by_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CONSTRAINT fk_stock_transfers_from_wh FOREIGN KEY (from_warehouse_id) REFERENCES warehouses (id),
+    CONSTRAINT fk_stock_transfers_to_wh FOREIGN KEY (to_warehouse_id) REFERENCES warehouses (id),
+    CONSTRAINT fk_stock_transfers_parent FOREIGN KEY (parent_transfer_id) REFERENCES stock_transfers (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stock_transfer_items (
+    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    transfer_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    product_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    product_name VARCHAR(255) NOT NULL,
+    uom_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    uom_code VARCHAR(50) NOT NULL,
+    qty_requested INT NOT NULL DEFAULT 0,
+    qty_sent INT NOT NULL DEFAULT 0,
+    qty_received INT NOT NULL DEFAULT 0,
+    qty_damaged INT NOT NULL DEFAULT 0,
+    qty_lost INT NOT NULL DEFAULT 0,
+    qty_over INT NOT NULL DEFAULT 0,
+    expiry_date DATETIME(6) NULL,
+    batch_number VARCHAR(100) NULL,
+    return_reason VARCHAR(100) NULL,
+    notes TEXT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CONSTRAINT fk_sti_transfer FOREIGN KEY (transfer_id) REFERENCES stock_transfers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_sti_product FOREIGN KEY (product_id) REFERENCES products (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

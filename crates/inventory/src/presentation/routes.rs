@@ -11,34 +11,72 @@ use uuid::Uuid;
 use crate::{
     cqrs::{
         commands::{
+            approve_production_plan::{ApproveProductionPlanCommand, ApproveProductionPlanHandler},
             approve_stock_opname::{ApproveStockOpnameCommand, ApproveStockOpnameHandler},
+            approve_stock_transfer_planning::{
+                ApproveStockTransferPlanningCommand, ApproveStockTransferPlanningHandler,
+            },
+            calculate_production_plan::{
+                CalculateProductionPlanCommand, CalculateProductionPlanHandler,
+            },
+            calculate_stock_transfer_planning::{
+                CalculateStockTransferPlanningCommand, CalculateStockTransferPlanningHandler,
+            },
+            cancel_stock_transfer::{CancelStockTransferCommand, CancelStockTransferHandler},
             create_monthly_ap_balance::{
                 CreateMonthlyApBalanceCommand, CreateMonthlyApBalanceHandler,
             },
             create_production_batch::{CreateProductionBatchCommand, CreateProductionBatchHandler},
+            create_return_stock_transfer::{
+                CreateReturnStockTransferCommand, CreateReturnStockTransferHandler,
+                CreateReturnStockTransferItemInput,
+            },
             create_stock_adjustment::{CreateStockAdjustmentCommand, CreateStockAdjustmentHandler},
             create_stock_disposal::{CreateStockDisposalCommand, CreateStockDisposalHandler},
             create_stock_opname::{CreateStockOpnameCommand, CreateStockOpnameHandler},
+            create_stock_transfer::{CreateStockTransferCommand, CreateStockTransferHandler},
             create_store::{CreateStoreCommand, CreateStoreHandler},
             create_warehouse::{CreateWarehouseCommand, CreateWarehouseHandler},
             create_work_center::{CreateWorkCenterCommand, CreateWorkCenterHandler},
             delete_store::{DeleteStoreCommand, DeleteStoreHandler},
             delete_warehouse::{DeleteWarehouseCommand, DeleteWarehouseHandler},
             delete_work_center::{DeleteWorkCenterCommand, DeleteWorkCenterHandler},
+            ignore_production_plan::{IgnoreProductionPlanCommand, IgnoreProductionPlanHandler},
+            ignore_stock_transfer_planning::{
+                IgnoreStockTransferPlanningCommand, IgnoreStockTransferPlanningHandler,
+            },
+            receive_stock_transfer::{ReceiveStockTransferCommand, ReceiveStockTransferHandler},
+            ship_stock_transfer::{ShipStockTransferCommand, ShipStockTransferHandler},
             update_production_batch_status::{
                 UpdateProductionBatchStatusCommand, UpdateProductionBatchStatusHandler,
+            },
+            update_production_plan::{UpdateProductionPlanCommand, UpdateProductionPlanHandler},
+            update_stock_transfer_planning::{
+                UpdateStockTransferPlanningCommand, UpdateStockTransferPlanningHandler,
             },
             update_store::{UpdateStoreCommand, UpdateStoreHandler},
             update_warehouse::{UpdateWarehouseCommand, UpdateWarehouseHandler},
             update_work_center::{UpdateWorkCenterCommand, UpdateWorkCenterHandler},
         },
         queries::{
+            get_dead_stock_report::{GetDeadStockReportHandler, GetDeadStockReportQuery},
+            get_low_stock_alerts::{GetLowStockAlertsHandler, GetLowStockAlertsQuery},
             get_monthly_ap_balance::{GetMonthlyApBalanceHandler, GetMonthlyApBalanceQuery},
             get_production_batch::{GetProductionBatchHandler, GetProductionBatchQuery},
+            get_production_plan::{GetProductionPlanHandler, GetProductionPlanQuery},
             get_stock_adjustment::{GetStockAdjustmentHandler, GetStockAdjustmentQuery},
             get_stock_disposal::{GetStockDisposalHandler, GetStockDisposalQuery},
+            get_stock_movement::{GetStockMovementHandler, GetStockMovementQuery},
             get_stock_opname::{GetStockOpnameHandler, GetStockOpnameQuery},
+            get_stock_transfer::{GetStockTransferHandler, GetStockTransferQuery},
+            get_stock_transfer_planning::{
+                GetStockTransferPlanningHandler, GetStockTransferPlanningQuery,
+            },
+            get_stock_valuation::{GetStockValuationHandler, GetStockValuationQuery},
             get_store::{GetStoreHandler, GetStoreQuery},
+            get_unfulfilled_transfers::{
+                GetUnfulfilledTransfersHandler, GetUnfulfilledTransfersQuery,
+            },
             get_warehouse::{GetWarehouseHandler, GetWarehouseQuery},
             get_work_center::{GetWorkCenterHandler, GetWorkCenterQuery},
             list_monthly_ap_balances::{
@@ -48,6 +86,10 @@ use crate::{
             list_production_batches::{
                 DEFAULT_LIMIT as PB_DEFAULT_LIMIT, ListProductionBatchesHandler,
                 ListProductionBatchesQuery,
+            },
+            list_production_plans::{
+                GetAllProductionPlansHandler, GetAllProductionPlansQuery,
+                GetPendingProductionPlansHandler, GetPendingProductionPlansQuery,
             },
             list_stock_adjustments::{
                 DEFAULT_LIMIT as SA_DEFAULT_LIMIT, ListStockAdjustmentsHandler,
@@ -60,6 +102,11 @@ use crate::{
             list_stock_opnames::{
                 DEFAULT_LIMIT as SO_DEFAULT_LIMIT, ListStockOpnamesHandler, ListStockOpnamesQuery,
             },
+            list_stock_transfer_plannings::{
+                GetAllStockTransferPlanningsHandler, GetAllStockTransferPlanningsQuery,
+                GetPendingStockTransferPlanningsHandler, GetPendingStockTransferPlanningsQuery,
+            },
+            list_stock_transfers::{ListStockTransfersHandler, ListStockTransfersQuery},
             list_stores::{
                 DEFAULT_LIMIT as STORE_DEFAULT_LIMIT, ListStoresHandler, ListStoresQuery,
             },
@@ -72,18 +119,21 @@ use crate::{
         },
     },
     infrastructure::repositories::{
+        SqlxInventoryReportRepository, SqlxInventoryStockRepository,
         SqlxMonthlyApBalanceRepository, SqlxProductionBatchRepository,
-        SqlxStockAdjustmentRepository, SqlxStockDisposalRepository, SqlxStockOpnameRepository,
-        SqlxStockRepository, SqlxStoreRepository, SqlxWarehouseRepository,
+        SqlxProductionPlanRepository, SqlxStockAdjustmentRepository, SqlxStockDisposalRepository,
+        SqlxStockOpnameRepository, SqlxStockRepository, SqlxStockTransferPlanningRepository,
+        SqlxStockTransferRepository, SqlxStoreRepository, SqlxWarehouseRepository,
         SqlxWorkCenterRepository,
     },
     presentation::dto::{
         CreateMonthlyApBalanceRequest, CreateProductionBatchRequest, CreateStockAdjustmentRequest,
-        CreateStockDisposalRequest, CreateStockOpnameRequest, CreateStoreRequest,
-        CreateWarehouseRequest, CreateWorkCenterRequest, MonthlyApBalanceResponse,
-        ProductionBatchResponse, StockAdjustmentResponse, StockDisposalResponse,
-        StockOpnameResponse, StoreResponse, UpdateStoreRequest, UpdateWarehouseRequest,
-        UpdateWorkCenterRequest, WarehouseResponse, WorkCenterResponse,
+        CreateStockDisposalRequest, CreateStockOpnameRequest, CreateStockTransferRequest,
+        CreateStoreRequest, CreateWarehouseRequest, CreateWorkCenterRequest,
+        MonthlyApBalanceResponse, ProductionBatchResponse, ReceiveStockTransferRequest,
+        ShipStockTransferRequest, StockAdjustmentResponse, StockDisposalResponse,
+        StockOpnameResponse, StockTransferResponse, StoreResponse, UpdateStoreRequest,
+        UpdateWarehouseRequest, UpdateWorkCenterRequest, WarehouseResponse, WorkCenterResponse,
     },
 };
 
@@ -120,6 +170,71 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/inventory/production-batches/{id}/status",
             post(update_production_batch_status),
+        )
+        .route(
+            "/api/v1/inventory/production-plans/calculate",
+            post(calculate_production_plan),
+        )
+        .route(
+            "/api/v1/inventory/production-plans/pending",
+            get(list_pending_production_plans),
+        )
+        .route(
+            "/api/v1/inventory/production-plans/approve",
+            post(approve_production_plan),
+        )
+        .route(
+            "/api/v1/inventory/production-plans/ignore",
+            post(ignore_production_plan),
+        )
+        .route(
+            "/api/v1/inventory/production-plans/{id}",
+            get(get_production_plan).put(update_production_plan),
+        )
+        .route(
+            "/api/v1/inventory/production-plans",
+            get(list_production_plans),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans/calculate",
+            post(calculate_stock_transfer_planning),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans/pending",
+            get(list_pending_stock_transfer_plannings),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans/approve",
+            post(approve_stock_transfer_planning),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans/ignore",
+            post(ignore_stock_transfer_planning),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans/{id}",
+            get(get_stock_transfer_planning).put(update_stock_transfer_planning),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfer-plans",
+            get(list_stock_transfer_plannings),
+        )
+        .route(
+            "/api/v1/inventory/reports/stock-valuation",
+            get(report_stock_valuation),
+        )
+        .route(
+            "/api/v1/inventory/reports/stock-movement",
+            get(report_stock_movement),
+        )
+        .route("/api/v1/inventory/reports/low-stock", get(report_low_stock))
+        .route(
+            "/api/v1/inventory/reports/unfulfilled-transfers",
+            get(report_unfulfilled_transfers),
+        )
+        .route(
+            "/api/v1/inventory/reports/dead-stock",
+            get(report_dead_stock),
         )
         .route(
             "/api/v1/inventory/stock-adjustments",
@@ -176,6 +291,30 @@ pub fn router() -> Router<AppState> {
             get(get_work_center)
                 .put(update_work_center)
                 .delete(delete_work_center),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers",
+            get(list_stock_transfers).post(create_stock_transfer),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers/{id}",
+            get(get_stock_transfer),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers/{id}/ship",
+            post(ship_stock_transfer),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers/{id}/receive",
+            post(receive_stock_transfer),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers/{id}/cancel",
+            post(cancel_stock_transfer),
+        )
+        .route(
+            "/api/v1/inventory/stock-transfers/{id}/create-return",
+            post(create_return_stock_transfer),
         )
 }
 
@@ -759,4 +898,682 @@ async fn update_production_batch_status(
         .await?;
     uow.commit().await?;
     Ok(Json(ApiResponse::ok(ProductionBatchResponse::from(&item))))
+}
+
+async fn create_stock_transfer(
+    State(state): State<AppState>,
+    Json(req): Json<CreateStockTransferRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<StockTransferResponse>>), AppError> {
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let warehouse_repo = SqlxWarehouseRepository::new(state.pool.clone());
+    let number_seq_repo = system::infrastructure::repositories::number_sequence_repository::SqlxNumberSequenceRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let items: Vec<crate::cqrs::commands::create_stock_transfer::CreateStockTransferItemInput> =
+        req.items
+            .into_iter()
+            .map(
+                |i| crate::cqrs::commands::create_stock_transfer::CreateStockTransferItemInput {
+                    product_id: i.product_id,
+                    product_name: i.product_name,
+                    uom_id: i.uom_id,
+                    uom_code: i.uom_code,
+                    qty_requested: i.qty_requested,
+                    qty_sent: i.qty_sent,
+                    notes: i.notes,
+                },
+            )
+            .collect();
+    let transfer =
+        CreateStockTransferHandler::new(&transfer_repo, &warehouse_repo, &number_seq_repo)
+            .handle(
+                &mut uow,
+                CreateStockTransferCommand {
+                    from_warehouse_id: req.from_warehouse_id,
+                    to_warehouse_id: req.to_warehouse_id,
+                    transfer_date: req.transfer_date,
+                    driver_name: req.driver_name,
+                    vehicle_number: req.vehicle_number,
+                    notes: req.notes,
+                    items,
+                },
+            )
+            .await?;
+    uow.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(StockTransferResponse::from(&transfer))),
+    ))
+}
+
+async fn get_stock_transfer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<StockTransferResponse>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
+    let repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let item = GetStockTransferHandler::new(&repo)
+        .handle(GetStockTransferQuery { id })
+        .await?
+        .ok_or_else(|| AppError::not_found("surat jalan tidak ditemukan"))?;
+    Ok(Json(ApiResponse::ok(StockTransferResponse::from(&item))))
+}
+
+async fn list_stock_transfers(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<Vec<StockTransferResponse>>>, AppError> {
+    let repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let items = ListStockTransfersHandler::new(&repo)
+        .handle(ListStockTransfersQuery)
+        .await?;
+    let data: Vec<StockTransferResponse> = items.iter().map(StockTransferResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn ship_stock_transfer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ShipStockTransferRequest>,
+) -> Result<Json<ApiResponse<StockTransferResponse>>, AppError> {
+    let transfer_id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let stock_repo = SqlxInventoryStockRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let items = req
+        .items
+        .unwrap_or_default()
+        .into_iter()
+        .map(
+            |i| crate::cqrs::commands::ship_stock_transfer::ShipStockTransferItemInput {
+                product_id: i.product_id,
+                qty_sent: i.qty_sent,
+                notes: i.notes,
+            },
+        )
+        .collect();
+    let transfer = ShipStockTransferHandler::new(&transfer_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            ShipStockTransferCommand {
+                transfer_id,
+                driver_name: req.driver_name,
+                vehicle_number: req.vehicle_number,
+                notes: req.notes,
+                user_id: req.user_id,
+                items,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(Json(ApiResponse::ok(StockTransferResponse::from(
+        &transfer,
+    ))))
+}
+
+async fn receive_stock_transfer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ReceiveStockTransferRequest>,
+) -> Result<Json<ApiResponse<StockTransferResponse>>, AppError> {
+    let transfer_id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let stock_repo = SqlxInventoryStockRepository::new(state.pool.clone());
+    let number_seq_repo = system::infrastructure::repositories::number_sequence_repository::SqlxNumberSequenceRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let items = req
+        .items
+        .into_iter()
+        .map(
+            |i| crate::cqrs::commands::receive_stock_transfer::ReceiveStockTransferItemInput {
+                product_id: i.product_id,
+                qty_received: i.qty_received,
+                qty_damaged: i.qty_damaged.unwrap_or(0),
+                notes: i.notes,
+            },
+        )
+        .collect();
+    let result = ReceiveStockTransferHandler::new(&transfer_repo, &stock_repo, &number_seq_repo)
+        .handle(
+            &mut uow,
+            ReceiveStockTransferCommand {
+                transfer_id,
+                user_id: req.user_id,
+                items,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(Json(ApiResponse::ok(StockTransferResponse::from(
+        &result.transfer,
+    ))))
+}
+
+async fn cancel_stock_transfer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let transfer_id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let stock_repo = SqlxInventoryStockRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    CancelStockTransferHandler::new(&transfer_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            CancelStockTransferCommand {
+                transfer_id,
+                user_id: None,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct CreateReturnStockTransferRequest {
+    transfer_type: Option<String>,
+    driver_name: Option<String>,
+    vehicle_number: Option<String>,
+    notes: Option<String>,
+    items: Option<Vec<CreateReturnStockTransferItemRequest>>,
+}
+
+#[derive(serde::Deserialize)]
+struct CreateReturnStockTransferItemRequest {
+    product_id: Uuid,
+    qty_return: i32,
+    expiry_date: Option<String>,
+    batch_number: Option<String>,
+    return_reason: Option<String>,
+    notes: Option<String>,
+}
+
+async fn create_return_stock_transfer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<CreateReturnStockTransferRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<StockTransferResponse>>), AppError> {
+    let original_transfer_id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let number_seq_repo = system::infrastructure::repositories::number_sequence_repository::SqlxNumberSequenceRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let items = req
+        .items
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| CreateReturnStockTransferItemInput {
+            product_id: i.product_id,
+            qty_return: i.qty_return,
+            expiry_date: i.expiry_date.and_then(|s| {
+                use std::str::FromStr;
+                jiff::Timestamp::from_str(&s).ok()
+            }),
+            batch_number: i.batch_number,
+            return_reason: i.return_reason,
+            notes: i.notes,
+        })
+        .collect();
+    let transfer = CreateReturnStockTransferHandler::new(&transfer_repo, &number_seq_repo)
+        .handle(
+            &mut uow,
+            CreateReturnStockTransferCommand {
+                original_transfer_id,
+                transfer_type: req.transfer_type,
+                driver_name: req.driver_name,
+                vehicle_number: req.vehicle_number,
+                notes: req.notes,
+                items,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(StockTransferResponse::from(&transfer))),
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct CalculateProductionPlanRequest {
+    warehouse_id: Uuid,
+    date: Option<String>,
+    force_recal: Option<bool>,
+}
+
+async fn calculate_production_plan(
+    State(state): State<AppState>,
+    Json(req): Json<CalculateProductionPlanRequest>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    CalculateProductionPlanHandler::new(&repo)
+        .handle(CalculateProductionPlanCommand {
+            warehouse_id: req.warehouse_id,
+            date: req.date,
+            force_recal: req.force_recal.unwrap_or(false),
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(())))
+}
+
+#[derive(serde::Deserialize)]
+struct ListPendingProductionPlansParams {
+    warehouse_id: Option<Uuid>,
+    work_center_id: Option<Uuid>,
+}
+
+async fn list_pending_production_plans(
+    State(state): State<AppState>,
+    Query(params): Query<ListPendingProductionPlansParams>,
+) -> Result<Json<ApiResponse<Vec<crate::domain::production_plan::ProductionPlan>>>, AppError> {
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let items = GetPendingProductionPlansHandler::new(&repo)
+        .handle(GetPendingProductionPlansQuery {
+            warehouse_id: params.warehouse_id,
+            work_center_id: params.work_center_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(serde::Deserialize)]
+struct ApproveProductionPlanRequest {
+    plan_ids: Vec<Uuid>,
+    user_id: Option<Uuid>,
+}
+
+async fn approve_production_plan(
+    State(state): State<AppState>,
+    Json(req): Json<ApproveProductionPlanRequest>,
+) -> Result<Json<ApiResponse<Vec<Uuid>>>, AppError> {
+    let plan_repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
+    let ids = ApproveProductionPlanHandler::new(&plan_repo, &batch_repo)
+        .handle(ApproveProductionPlanCommand {
+            plan_ids: req.plan_ids,
+            user_id: req.user_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(ids)))
+}
+
+#[derive(serde::Deserialize)]
+struct IgnoreProductionPlanRequest {
+    id: Uuid,
+    user_id: Option<Uuid>,
+}
+
+async fn ignore_production_plan(
+    State(state): State<AppState>,
+    Json(req): Json<IgnoreProductionPlanRequest>,
+) -> Result<Json<ApiResponse<crate::domain::production_plan::ProductionPlan>>, AppError> {
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let item = IgnoreProductionPlanHandler::new(&repo)
+        .handle(IgnoreProductionPlanCommand {
+            id: req.id,
+            user_id: req.user_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+async fn get_production_plan(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<crate::domain::production_plan::ProductionPlan>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tidak valid"))?;
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let item = GetProductionPlanHandler::new(&repo)
+        .handle(GetProductionPlanQuery { id })
+        .await?
+        .ok_or_else(|| AppError::not_found("rencana produksi tidak ditemukan"))?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateProductionPlanRequest {
+    produce_qty: Option<bigdecimal::BigDecimal>,
+    is_selected: Option<bool>,
+}
+
+async fn update_production_plan(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateProductionPlanRequest>,
+) -> Result<Json<ApiResponse<crate::domain::production_plan::ProductionPlan>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tidak valid"))?;
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let item = UpdateProductionPlanHandler::new(&repo)
+        .handle(UpdateProductionPlanCommand {
+            id,
+            produce_qty: req.produce_qty,
+            is_selected: req.is_selected,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+async fn list_production_plans(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<Vec<crate::domain::production_plan::ProductionPlan>>>, AppError> {
+    let repo = SqlxProductionPlanRepository::new(state.pool.clone());
+    let items = GetAllProductionPlansHandler::new(&repo)
+        .handle(GetAllProductionPlansQuery)
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(serde::Deserialize)]
+struct CalculateStockTransferPlanningRequest {
+    store_id: Uuid,
+    date: Option<String>,
+    force_recal: Option<bool>,
+}
+
+async fn calculate_stock_transfer_planning(
+    State(state): State<AppState>,
+    Json(req): Json<CalculateStockTransferPlanningRequest>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    CalculateStockTransferPlanningHandler::new(&repo)
+        .handle(CalculateStockTransferPlanningCommand {
+            store_id: req.store_id,
+            date: req.date,
+            force_recal: req.force_recal.unwrap_or(false),
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(())))
+}
+
+#[derive(serde::Deserialize)]
+struct ListPendingStockTransferPlanningsParams {
+    store_id: Option<Uuid>,
+    source_warehouse_id: Option<Uuid>,
+}
+
+async fn list_pending_stock_transfer_plannings(
+    State(state): State<AppState>,
+    Query(params): Query<ListPendingStockTransferPlanningsParams>,
+) -> Result<
+    Json<ApiResponse<Vec<crate::domain::stock_transfer_planning::StockTransferPlanning>>>,
+    AppError,
+> {
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let items = GetPendingStockTransferPlanningsHandler::new(&repo)
+        .handle(GetPendingStockTransferPlanningsQuery {
+            store_id: params.store_id,
+            source_warehouse_id: params.source_warehouse_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(serde::Deserialize)]
+struct ApproveStockTransferPlanningRequest {
+    plan_ids: Vec<Uuid>,
+    user_id: Option<Uuid>,
+}
+
+async fn approve_stock_transfer_planning(
+    State(state): State<AppState>,
+    Json(req): Json<ApproveStockTransferPlanningRequest>,
+) -> Result<Json<ApiResponse<Vec<Uuid>>>, AppError> {
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let ids = ApproveStockTransferPlanningHandler::new(&repo)
+        .handle(ApproveStockTransferPlanningCommand {
+            plan_ids: req.plan_ids,
+            user_id: req.user_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(ids)))
+}
+
+#[derive(serde::Deserialize)]
+struct IgnoreStockTransferPlanningRequest {
+    id: Uuid,
+    user_id: Option<Uuid>,
+}
+
+async fn ignore_stock_transfer_planning(
+    State(state): State<AppState>,
+    Json(req): Json<IgnoreStockTransferPlanningRequest>,
+) -> Result<
+    Json<ApiResponse<crate::domain::stock_transfer_planning::StockTransferPlanning>>,
+    AppError,
+> {
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let item = IgnoreStockTransferPlanningHandler::new(&repo)
+        .handle(IgnoreStockTransferPlanningCommand {
+            id: req.id,
+            user_id: req.user_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+async fn get_stock_transfer_planning(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<
+    Json<ApiResponse<crate::domain::stock_transfer_planning::StockTransferPlanning>>,
+    AppError,
+> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tidak valid"))?;
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let item = GetStockTransferPlanningHandler::new(&repo)
+        .handle(GetStockTransferPlanningQuery { id })
+        .await?
+        .ok_or_else(|| AppError::not_found("rencana mutasi DC tidak ditemukan"))?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateStockTransferPlanningRequest {
+    transfer_qty: Option<bigdecimal::BigDecimal>,
+    is_selected: Option<bool>,
+}
+
+async fn update_stock_transfer_planning(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateStockTransferPlanningRequest>,
+) -> Result<
+    Json<ApiResponse<crate::domain::stock_transfer_planning::StockTransferPlanning>>,
+    AppError,
+> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id tidak valid"))?;
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let item = UpdateStockTransferPlanningHandler::new(&repo)
+        .handle(UpdateStockTransferPlanningCommand {
+            id,
+            transfer_qty: req.transfer_qty,
+            is_selected: req.is_selected,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(item)))
+}
+
+async fn list_stock_transfer_plannings(
+    State(state): State<AppState>,
+) -> Result<
+    Json<ApiResponse<Vec<crate::domain::stock_transfer_planning::StockTransferPlanning>>>,
+    AppError,
+> {
+    let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
+    let items = GetAllStockTransferPlanningsHandler::new(&repo)
+        .handle(GetAllStockTransferPlanningsQuery)
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(serde::Deserialize)]
+struct StockValuationParams {
+    warehouse_id: Option<Uuid>,
+}
+
+async fn report_stock_valuation(
+    State(state): State<AppState>,
+    Query(params): Query<StockValuationParams>,
+) -> Result<Json<ApiResponse<crate::domain::inventory_report::StockValuationReport>>, AppError> {
+    let repo = SqlxInventoryReportRepository::new(state.pool.clone());
+    let report = GetStockValuationHandler::new(&repo)
+        .handle(GetStockValuationQuery {
+            warehouse_id: params.warehouse_id,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+#[derive(serde::Deserialize)]
+struct StockMovementParams {
+    warehouse_id: Uuid,
+    product_id: Uuid,
+    start_date: Option<String>,
+    end_date: Option<String>,
+}
+
+async fn report_stock_movement(
+    State(state): State<AppState>,
+    Query(params): Query<StockMovementParams>,
+) -> Result<Json<ApiResponse<crate::domain::inventory_report::StockMovementReport>>, AppError> {
+    let now = jiff::Timestamp::now();
+    let utc_now = time::OffsetDateTime::from_unix_timestamp(now.as_second()).unwrap();
+    let first_date = time::Date::from_calendar_date(utc_now.year(), utc_now.month(), 1).unwrap();
+    let start_default =
+        jiff::Timestamp::from_second(first_date.midnight().assume_utc().unix_timestamp()).unwrap();
+    let end_default =
+        jiff::Timestamp::from_second(start_default.as_second() + 31 * 86400 - 1).unwrap_or(now);
+
+    let start = if let Some(s) = &params.start_date {
+        parse_date_start(s).unwrap_or(start_default)
+    } else {
+        start_default
+    };
+    let end = if let Some(e) = &params.end_date {
+        parse_date_end(e).unwrap_or(end_default)
+    } else {
+        end_default
+    };
+
+    let repo = SqlxInventoryReportRepository::new(state.pool.clone());
+    let report = GetStockMovementHandler::new(&repo)
+        .handle(GetStockMovementQuery {
+            warehouse_id: params.warehouse_id,
+            product_id: params.product_id,
+            start_date: start,
+            end_date: end,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+#[derive(serde::Deserialize)]
+struct LowStockParams {
+    warehouse_id: Option<Uuid>,
+    threshold: Option<String>,
+}
+
+async fn report_low_stock(
+    State(state): State<AppState>,
+    Query(params): Query<LowStockParams>,
+) -> Result<Json<ApiResponse<Vec<crate::domain::inventory_report::LowStockAlertItem>>>, AppError> {
+    let threshold = params
+        .threshold
+        .and_then(|t| <bigdecimal::BigDecimal as std::str::FromStr>::from_str(&t).ok());
+    let repo = SqlxInventoryReportRepository::new(state.pool.clone());
+    let items = GetLowStockAlertsHandler::new(&repo)
+        .handle(GetLowStockAlertsQuery {
+            warehouse_id: params.warehouse_id,
+            threshold,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(items)))
+}
+
+#[derive(serde::Deserialize)]
+struct UnfulfilledParams {
+    source_warehouse_id: Option<Uuid>,
+    destination_warehouse_id: Option<Uuid>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+}
+
+async fn report_unfulfilled_transfers(
+    State(state): State<AppState>,
+    Query(params): Query<UnfulfilledParams>,
+) -> Result<Json<ApiResponse<crate::domain::inventory_report::UnfulfilledTransferReport>>, AppError>
+{
+    let now = jiff::Timestamp::now();
+    let utc_now = time::OffsetDateTime::from_unix_timestamp(now.as_second()).unwrap();
+    let first_date = time::Date::from_calendar_date(utc_now.year(), utc_now.month(), 1).unwrap();
+    let start_default =
+        jiff::Timestamp::from_second(first_date.midnight().assume_utc().unix_timestamp()).unwrap();
+    let end_default =
+        jiff::Timestamp::from_second(start_default.as_second() + 31 * 86400 - 1).unwrap_or(now);
+
+    let start = if let Some(s) = &params.start_date {
+        parse_date_start(s).unwrap_or(start_default)
+    } else {
+        start_default
+    };
+    let end = if let Some(e) = &params.end_date {
+        parse_date_end(e).unwrap_or(end_default)
+    } else {
+        end_default
+    };
+
+    let repo = SqlxInventoryReportRepository::new(state.pool.clone());
+    let report = GetUnfulfilledTransfersHandler::new(&repo)
+        .handle(GetUnfulfilledTransfersQuery {
+            source_warehouse_id: params.source_warehouse_id,
+            destination_warehouse_id: params.destination_warehouse_id,
+            start_date: start,
+            end_date: end,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+#[derive(serde::Deserialize)]
+struct DeadStockParams {
+    warehouse_id: Option<Uuid>,
+    category_id: Option<Uuid>,
+    inactive_days: Option<i64>,
+    classification: Option<String>,
+}
+
+async fn report_dead_stock(
+    State(state): State<AppState>,
+    Query(params): Query<DeadStockParams>,
+) -> Result<Json<ApiResponse<crate::domain::inventory_report::DeadStockReport>>, AppError> {
+    let repo = SqlxInventoryReportRepository::new(state.pool.clone());
+    let report = GetDeadStockReportHandler::new(&repo)
+        .handle(GetDeadStockReportQuery {
+            warehouse_id: params.warehouse_id,
+            category_id: params.category_id,
+            inactive_days: params.inactive_days.unwrap_or(30),
+            classification: params.classification.unwrap_or_else(|| "ALL".to_string()),
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+fn parse_date_start(s: &str) -> Option<jiff::Timestamp> {
+    let parts: Vec<&str> = s.split('-').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let y: i32 = parts[0].parse().ok()?;
+    let m: u8 = parts[1].parse().ok()?;
+    let d: u8 = parts[2].parse().ok()?;
+    let month = time::Month::try_from(m).ok()?;
+    let date = time::Date::from_calendar_date(y, month, d).ok()?;
+    jiff::Timestamp::from_second(date.midnight().assume_utc().unix_timestamp()).ok()
+}
+
+fn parse_date_end(s: &str) -> Option<jiff::Timestamp> {
+    let ts = parse_date_start(s)?;
+    jiff::Timestamp::from_second(ts.as_second() + 86399).ok()
 }
