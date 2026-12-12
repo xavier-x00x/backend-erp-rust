@@ -243,3 +243,48 @@ async fn customer_update_dan_nonaktif() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+#[serial]
+async fn hapus_customer_dua_kali_tetap_204_dan_id_asing_404() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/customers",
+        Some(json!({ "code": "CUST-001", "name": "Budi" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    for _ in 0..2 {
+        let (status, _) = send(
+            &app,
+            "DELETE",
+            &format!("/api/v1/sales/customers/{id}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    let (status, response) =
+        send(&app, "GET", &format!("/api/v1/sales/customers/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["is_active"], false);
+
+    let (status, _) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/sales/customers/{}", uuid::Uuid::now_v7()),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
