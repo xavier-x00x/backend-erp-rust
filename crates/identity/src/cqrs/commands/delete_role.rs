@@ -21,12 +21,9 @@ impl<'a> DeleteRoleHandler<'a> {
     }
 
     /// Role tidak dihapus fisik; kolom `deleted_at` diisi dan pemetaan
-    /// permission-nya dibuang.
+    /// permission-nya dibuang. Menghapus role yang sudah terhapus tetap
+    /// sukses; `NotFound` hanya muncul untuk ID yang tidak pernah ada.
     pub async fn handle(&self, cmd: DeleteRoleCommand) -> Result<(), AppError> {
-        if self.repo.find_role_by_id(cmd.id).await?.is_none() {
-            return Err(AppError::not_found("role tidak ditemukan"));
-        }
-
         self.repo.delete_role(cmd.id).await
     }
 }

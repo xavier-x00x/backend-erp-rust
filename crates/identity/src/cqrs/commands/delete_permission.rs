@@ -21,12 +21,10 @@ impl<'a> DeletePermissionHandler<'a> {
     }
 
     /// Permission tidak dihapus fisik; kolom `deleted_at` diisi dan pemetaan
-    /// `role_permissions`-nya dibuang agar akses langsung hilang.
+    /// `role_permissions`-nya dibuang agar akses langsung hilang. Menghapus
+    /// permission yang sudah terhapus tetap sukses; `NotFound` hanya untuk ID
+    /// yang tidak pernah ada.
     pub async fn handle(&self, cmd: DeletePermissionCommand) -> Result<(), AppError> {
-        if self.repo.find_permission_by_id(cmd.id).await?.is_none() {
-            return Err(AppError::not_found("permission tidak ditemukan"));
-        }
-
         self.repo.delete_permission(cmd.id).await
     }
 }

@@ -269,10 +269,33 @@ async fn role_bisa_diupdate_dan_dihapus_lewat_http() {
         "role terhapus tidak boleh muncul lagi"
     );
 
+    // Hapus ulang idempoten: role sudah tidak aktif, tetapi tetap 204.
     let (status, _) = kirim(
         &app,
         "DELETE",
         &format!("/api/v1/identity/roles/{id}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Update role terhapus tetap 404 karena datanya sudah tidak ada.
+    let (status, _) = kirim(
+        &app,
+        "PUT",
+        &format!("/api/v1/identity/roles/{id}"),
+        &token,
+        Some(serde_json::json!({ "name": format!("uji-hapus-{}", Uuid::now_v7()) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // ID yang tidak pernah ada tetap 404.
+    let (status, _) = kirim(
+        &app,
+        "DELETE",
+        &format!("/api/v1/identity/roles/{}", Uuid::now_v7()),
         &token,
         None,
     )
@@ -454,10 +477,36 @@ async fn permission_bisa_diupdate_dan_dihapus_lewat_http() {
         "permission terhapus tidak boleh muncul lagi"
     );
 
+    // Hapus ulang idempoten: permission sudah tidak aktif, tetapi tetap 204.
     let (status, _) = kirim(
         &app,
         "DELETE",
         &format!("/api/v1/identity/permissions/{id}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Update permission terhapus tetap 404 karena datanya sudah tidak ada.
+    let (status, _) = kirim(
+        &app,
+        "PUT",
+        &format!("/api/v1/identity/permissions/{id}"),
+        &token,
+        Some(serde_json::json!({
+            "name": "Uji hapus",
+            "code": format!("uji.hapus.{}", Uuid::now_v7()),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // ID yang tidak pernah ada tetap 404.
+    let (status, _) = kirim(
+        &app,
+        "DELETE",
+        &format!("/api/v1/identity/permissions/{}", Uuid::now_v7()),
         &token,
         None,
     )

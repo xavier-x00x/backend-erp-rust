@@ -23,7 +23,9 @@ pub trait RoleRepository: Send + Sync {
     async fn update_role(&self, role: &Role) -> Result<(), AppError>;
 
     /// Menandai role terhapus (`deleted_at`) dan membuang pemetaannya.
-    /// `Conflict` bila masih ada user yang memakai role ini.
+    /// `Conflict` bila masih ada user yang memakai role ini. Idempoten:
+    /// menghapus role yang sudah terhapus tetap `Ok`; `NotFound` hanya bila
+    /// ID tidak pernah ada.
     async fn delete_role(&self, id: Uuid) -> Result<(), AppError>;
 
     /// Mengganti seluruh pemetaan `role_permissions` milik satu role.
@@ -47,5 +49,7 @@ pub trait RoleRepository: Send + Sync {
     async fn update_permission(&self, permission: &Permission) -> Result<(), AppError>;
 
     /// Menandai permission terhapus (`deleted_at`) dan membuang pemetaannya.
+    /// Idempoten: menghapus permission yang sudah terhapus tetap `Ok`;
+    /// `NotFound` hanya bila ID tidak pernah ada.
     async fn delete_permission(&self, id: Uuid) -> Result<(), AppError>;
 }

@@ -128,20 +128,33 @@ impl RoleRepository for SqlxRoleRepository {
         let role_id = id.to_string();
         let mut tx = self.pool.begin().await?;
 
-        // User menyimpan nama role sebagai teks, bukan foreign key, jadi role
-        // yang masih dipakai harus ditolak agar user tidak kehilangan akses.
-        let dipakai: i64 = sqlx::query_scalar(
-            "SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = (\
-             SELECT name FROM roles WHERE id = ? AND deleted_at IS NULL)",
+        // `deleted_at` ikut dibaca agar hapus ulang tetap sukses: baris yang
+        // sudah tidak aktif tidak perlu diubah lagi. `NotFound` hanya untuk ID
+        // yang tidak pernah ada, jadi tidak ada 404 palsu.
+        let baris: Option<(String, Option<time::PrimitiveDateTime>)> = sqlx::query_as(
+            "SELECT name, deleted_at FROM roles WHERE id = ? FOR UPDATE",
         )
         .bind(&role_id)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if dipakai > 0 {
-            return Err(AppError::conflict("role masih dipakai user"));
+        let Some((nama, deleted_at)) = baris else {
+            return Err(AppError::not_found("role tidak ditemukan"));
+        };
+
+        // User menyimpan nama role sebagai teks, bukan foreign key, jadi role
+        // yang masih dipakai harus ditolak agar user tidak kehilangan akses.
+        if deleted_at.is_none() {
+            let dipakai: i64 =
+                sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
+                    .bind(&nama)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if dipakai > 0 {
+                return Err(AppError::conflict("role masih dipakai user"));
+            }
         }
 
-        let result = sqlx::query(
+        sqlx::query(
             "UPDATE roles SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(shared::time_conv::ts_to_sql(jiff::Timestamp::now()))
@@ -149,9 +162,6 @@ impl RoleRepository for SqlxRoleRepository {
         .bind(&role_id)
         .execute(&mut *tx)
         .await?;
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("role tidak ditemukan"));
-        }
 
         sqlx::query("DELETE FROM role_permissions WHERE role_id = ?")
             .bind(&role_id)
@@ -253,7 +263,17 @@ impl RoleRepository for SqlxRoleRepository {
         let now = shared::time_conv::ts_to_sql(jiff::Timestamp::now());
         let mut tx = self.pool.begin().await?;
 
-        let result = sqlx::query(
+        // Cek keberadaan tanpa filter `deleted_at` agar hapus ulang tetap
+        // sukses; `NotFound` hanya untuk ID yang tidak pernah ada.
+        let ada: Option<String> = sqlx::query_scalar("SELECT id FROM permissions WHERE id = ?")
+            .bind(&permission_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if ada.is_none() {
+            return Err(AppError::not_found("permission tidak ditemukan"));
+        }
+
+        sqlx::query(
             "UPDATE permissions SET deleted_at = ?, updated_at = ? \
              WHERE id = ? AND deleted_at IS NULL",
         )
@@ -262,9 +282,6 @@ impl RoleRepository for SqlxRoleRepository {
         .bind(&permission_id)
         .execute(&mut *tx)
         .await?;
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("permission tidak ditemukan"));
-        }
 
         sqlx::query("DELETE FROM role_permissions WHERE permission_id = ?")
             .bind(&permission_id)
