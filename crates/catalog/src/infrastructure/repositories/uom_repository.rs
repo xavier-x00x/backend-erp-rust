@@ -127,8 +127,7 @@ impl UomRepository for SqlxUomRepository {
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let id = id.to_string();
 
-        shared::database::ensure_exists(&self.pool, "uoms", &id, "satuan tidak ditemukan")
-            .await?;
+        shared::database::ensure_exists(&self.pool, "uoms", &id, "satuan tidak ditemukan").await?;
 
         sqlx::query(
             "UPDATE uoms SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

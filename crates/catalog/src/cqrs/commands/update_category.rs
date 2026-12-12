@@ -37,9 +37,7 @@ impl<'a> UpdateCategoryHandler<'a> {
             let mut visited = std::collections::HashSet::new();
             while visited.insert(parent_id) {
                 if parent_id == cmd.id {
-                    return Err(AppError::validation(
-                        "kategori induk membentuk siklus",
-                    ));
+                    return Err(AppError::validation("kategori induk membentuk siklus"));
                 }
                 match self.repo.find_by_id(parent_id).await? {
                     Some(parent) => match parent.parent_id {

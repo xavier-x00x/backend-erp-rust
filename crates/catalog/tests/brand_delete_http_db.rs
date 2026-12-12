@@ -6,10 +6,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use catalog::{
-    domain::brand::Brand,
-    infrastructure::repositories::brand_repository::SqlxBrandRepository,
-    ports::brand_repository::BrandRepository,
-    presentation::routes::router,
+    domain::brand::Brand, infrastructure::repositories::brand_repository::SqlxBrandRepository,
+    ports::brand_repository::BrandRepository, presentation::routes::router,
 };
 use serial_test::serial;
 use shared::{config::Config, state::AppState};
