@@ -261,9 +261,7 @@ async fn update_permission(
         .await?
         .ok_or_else(|| AppError::not_found("permission tidak ditemukan"))?;
 
-    Ok(Json(ApiResponse::ok(PermissionResponse::from(
-        &permission,
-    ))))
+    Ok(Json(ApiResponse::ok(PermissionResponse::from(&permission))))
 }
 
 /// `DELETE /api/v1/identity/permissions/{id}` → `204`, permission dihapus lunak.

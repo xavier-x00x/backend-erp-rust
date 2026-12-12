@@ -40,10 +40,7 @@ impl<'a> UpdateRoleHandler<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        domain::role::Role,
-        ports::testing::FakeRoleRepository,
-    };
+    use crate::{domain::role::Role, ports::testing::FakeRoleRepository};
 
     #[tokio::test]
     async fn update_role_mengganti_nama_dan_deskripsi() {

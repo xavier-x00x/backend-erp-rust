@@ -39,9 +39,8 @@ impl SqlxRoleRepository {
 #[async_trait::async_trait]
 impl RoleRepository for SqlxRoleRepository {
     async fn list_roles(&self) -> Result<Vec<Role>, AppError> {
-        let query = format!(
-            "{ROLE_QUERY} WHERE r.deleted_at IS NULL ORDER BY r.name ASC, p.code ASC"
-        );
+        let query =
+            format!("{ROLE_QUERY} WHERE r.deleted_at IS NULL ORDER BY r.name ASC, p.code ASC");
         let rows = sqlx::query_as::<_, RoleRow>(sqlx::AssertSqlSafe(query))
             .fetch_all(&self.pool)
             .await?;
@@ -50,9 +49,8 @@ impl RoleRepository for SqlxRoleRepository {
     }
 
     async fn find_role_by_id(&self, id: Uuid) -> Result<Option<Role>, AppError> {
-        let query = format!(
-            "{ROLE_QUERY} WHERE r.id = ? AND r.deleted_at IS NULL ORDER BY p.code ASC"
-        );
+        let query =
+            format!("{ROLE_QUERY} WHERE r.id = ? AND r.deleted_at IS NULL ORDER BY p.code ASC");
         let rows = sqlx::query_as::<_, RoleRow>(sqlx::AssertSqlSafe(query))
             .bind(id.to_string())
             .fetch_all(&self.pool)
@@ -131,12 +129,11 @@ impl RoleRepository for SqlxRoleRepository {
         // `deleted_at` ikut dibaca agar hapus ulang tetap sukses: baris yang
         // sudah tidak aktif tidak perlu diubah lagi. `NotFound` hanya untuk ID
         // yang tidak pernah ada, jadi tidak ada 404 palsu.
-        let baris: Option<(String, Option<time::PrimitiveDateTime>)> = sqlx::query_as(
-            "SELECT name, deleted_at FROM roles WHERE id = ? FOR UPDATE",
-        )
-        .bind(&role_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let baris: Option<(String, Option<time::PrimitiveDateTime>)> =
+            sqlx::query_as("SELECT name, deleted_at FROM roles WHERE id = ? FOR UPDATE")
+                .bind(&role_id)
+                .fetch_optional(&mut *tx)
+                .await?;
         let Some((nama, deleted_at)) = baris else {
             return Err(AppError::not_found("role tidak ditemukan"));
         };

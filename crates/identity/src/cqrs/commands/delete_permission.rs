@@ -41,9 +41,7 @@ mod tests {
         repo.seed_permission(permission.clone());
 
         DeletePermissionHandler::new(&repo)
-            .handle(DeletePermissionCommand {
-                id: permission.id,
-            })
+            .handle(DeletePermissionCommand { id: permission.id })
             .await
             .expect("hapus sukses");
 
