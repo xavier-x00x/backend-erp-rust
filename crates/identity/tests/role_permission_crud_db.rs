@@ -467,6 +467,48 @@ async fn permission_bisa_diupdate_dan_dihapus_lewat_http() {
 
 #[tokio::test]
 #[serial]
+async fn permission_dengan_data_yang_sama_tetap_ok() {
+    let (app, state) = app().await;
+    bersihkan(&state.pool).await;
+    let token = token_admin(&state).await;
+
+    let kode = format!("uji.sama.{}", Uuid::now_v7());
+    let (status, body) = kirim(
+        &app,
+        "POST",
+        "/api/v1/identity/permissions",
+        &token,
+        Some(serde_json::json!({
+            "name": "Uji sama",
+            "code": kode,
+            "description": "catatan",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {body}");
+    let id = body["data"]["id"].as_str().expect("id ada").to_string();
+
+    // PUT dengan nilai yang sama tidak mengubah baris, tetapi tetap sukses.
+    let (status, body) = kirim(
+        &app,
+        "PUT",
+        &format!("/api/v1/identity/permissions/{id}"),
+        &token,
+        Some(serde_json::json!({
+            "name": "Uji sama",
+            "code": kode,
+            "description": "catatan",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["data"]["id"], id.as_str());
+    assert_eq!(body["data"]["code"], kode.as_str());
+    assert_eq!(body["data"]["description"], "catatan");
+}
+
+#[tokio::test]
+#[serial]
 async fn hapus_permission_mencabut_akses_role() {
     let (app, state) = app().await;
     bersihkan(&state.pool).await;

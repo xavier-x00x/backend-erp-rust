@@ -42,7 +42,8 @@ pub trait RoleRepository: Send + Sync {
     async fn create_permission(&self, permission: &Permission) -> Result<(), AppError>;
 
     /// Mengganti nama, kode, dan deskripsi permission. `Conflict` bila nama
-    /// atau kode sudah dipakai permission lain.
+    /// atau kode sudah dipakai permission lain, `NotFound` bila permission
+    /// tidak ada atau sudah dihapus.
     async fn update_permission(&self, permission: &Permission) -> Result<(), AppError>;
 
     /// Menandai permission terhapus (`deleted_at`) dan membuang pemetaannya.
