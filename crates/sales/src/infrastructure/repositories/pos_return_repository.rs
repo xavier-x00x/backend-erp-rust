@@ -67,22 +67,44 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         .fetch_all(&self.pool)
         .await?;
 
-        let mut result = Vec::with_capacity(rows.len());
-        for row in rows {
-            let pos_return: PosReturn = row.try_into()?;
-            let item_rows = sqlx::query_as::<_, PosReturnItemRow>(
-                "SELECT id, pos_return_id, product_id, quantity, refund_amount \
-                 FROM pos_return_items WHERE pos_return_id = ? ORDER BY id ASC",
-            )
-            .bind(pos_return.id.to_string())
-            .fetch_all(&self.pool)
-            .await?;
-            let items = item_rows
-                .into_iter()
-                .map(TryInto::try_into)
-                .collect::<Result<Vec<PosReturnItem>, AppError>>()?;
-            result.push((pos_return, items));
+        let returns: Vec<PosReturn> = rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<Result<Vec<PosReturn>, AppError>>()?;
+
+        if returns.is_empty() {
+            return Ok(Vec::new());
         }
+
+        // Ambil semua item retur dalam satu query (hindari N+1).
+        let placeholders = returns.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT id, pos_return_id, product_id, quantity, refund_amount \
+             FROM pos_return_items WHERE pos_return_id IN ({placeholders}) \
+             ORDER BY pos_return_id ASC, id ASC"
+        );
+        let mut query = sqlx::query_as::<_, PosReturnItemRow>(sqlx::AssertSqlSafe(sql));
+        for pos_return in &returns {
+            query = query.bind(pos_return.id.to_string());
+        }
+        let item_rows = query.fetch_all(&self.pool).await?;
+        let mut items_by_return: std::collections::BTreeMap<Uuid, Vec<PosReturnItem>> =
+            std::collections::BTreeMap::new();
+        for row in item_rows {
+            let item: PosReturnItem = row.try_into()?;
+            items_by_return
+                .entry(item.pos_return_id)
+                .or_default()
+                .push(item);
+        }
+
+        let result = returns
+            .into_iter()
+            .map(|pos_return| {
+                let items = items_by_return.remove(&pos_return.id).unwrap_or_default();
+                (pos_return, items)
+            })
+            .collect();
 
         Ok(result)
     }

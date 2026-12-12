@@ -31,7 +31,8 @@ impl SalesReportRepository for SqlxSalesReportRepository {
         end_date: Date,
     ) -> Result<SalesSummaryReport, AppError> {
         let row: SummaryRow = sqlx::query_as(
-            "SELECT COALESCE(SUM(total_amount), 0) AS total_sales, COALESCE(SUM(tax_amount), 0) AS total_tax, CAST(COUNT(*) AS SIGNED) AS total_transactions FROM pos_invoices WHERE DATE(created_at) >= ? AND DATE(created_at) <= ?",
+            "SELECT COALESCE(SUM(total_amount), 0) AS total_sales, COALESCE(SUM(tax_amount), 0) AS total_tax, CAST(COUNT(*) AS SIGNED) AS total_transactions \
+             FROM pos_invoices WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)",
         )
         .bind(date_to_sql(start_date))
         .bind(date_to_sql(end_date))
@@ -39,7 +40,8 @@ impl SalesReportRepository for SqlxSalesReportRepository {
         .await?;
 
         let total_refunds: BigDecimal = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(total_amount), 0) FROM pos_returns WHERE DATE(created_at) >= ? AND DATE(created_at) <= ?",
+            "SELECT COALESCE(SUM(total_amount), 0) FROM pos_returns \
+             WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY)",
         )
         .bind(date_to_sql(start_date))
         .bind(date_to_sql(end_date))
