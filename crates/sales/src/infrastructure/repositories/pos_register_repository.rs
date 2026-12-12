@@ -78,7 +78,7 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
     }
 
     async fn update(&self, register: &PosRegister) -> Result<(), AppError> {
-        let result = sqlx::query(
+        sqlx::query(
             "UPDATE pos_registers SET name = ?, code = ?, status = ?, starting_cash = ?, \
              updated_at = ? WHERE id = ?",
         )
@@ -92,10 +92,8 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
         .await
         .map_err(|err| map_unique_violation(err, "kode register sudah dipakai"))?;
 
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("register tidak ditemukan"));
-        }
-
+        // Pemanggil sudah memuat baris lewat `find_by_id`, jadi 0 baris berubah
+        // bukan tanda "tidak ditemukan". Nilai yang sama tetap sukses.
         Ok(())
     }
 

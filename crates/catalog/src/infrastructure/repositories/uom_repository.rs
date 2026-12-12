@@ -125,17 +125,26 @@ impl UomRepository for SqlxUomRepository {
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
-        let result = sqlx::query(
+        let id = id.to_string();
+
+        // Cek keberadaan tanpa filter status: nonaktifkan ulang tetap sukses,
+        // dan `NotFound` hanya untuk ID yang tidak ada. Jadi hasilnya tidak
+        // bergantung pada hitungan baris yang berubah.
+        let ada: Option<String> = sqlx::query_scalar("SELECT id FROM uoms WHERE id = ?")
+            .bind(&id)
+            .fetch_optional(&self.pool)
+            .await?;
+        if ada.is_none() {
+            return Err(AppError::not_found("satuan tidak ditemukan"));
+        }
+
+        sqlx::query(
             "UPDATE uoms SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
         )
         .bind(active)
-        .bind(id.to_string())
+        .bind(&id)
         .execute(&self.pool)
         .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("satuan tidak ditemukan"));
-        }
 
         Ok(())
     }

@@ -126,20 +126,30 @@ impl ProductSupplierRepository for SqlxProductSupplierRepository {
     }
 
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
-        let result = sqlx::query(
-            "UPDATE product_suppliers SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
-             WHERE id = ?",
-        )
-        .bind(active)
-        .bind(id.to_string())
-        .execute(&self.pool)
-        .await?;
+        let id = id.to_string();
 
-        if result.rows_affected() == 0 {
+        // Cek keberadaan tanpa filter status: nonaktifkan ulang tetap sukses,
+        // dan `NotFound` hanya untuk ID yang tidak ada. Jadi hasilnya tidak
+        // bergantung pada hitungan baris yang berubah.
+        let ada: Option<String> =
+            sqlx::query_scalar("SELECT id FROM product_suppliers WHERE id = ?")
+                .bind(&id)
+                .fetch_optional(&self.pool)
+                .await?;
+        if ada.is_none() {
             return Err(AppError::not_found(
                 "hubungan produk-supplier tidak ditemukan",
             ));
         }
+
+        sqlx::query(
+            "UPDATE product_suppliers SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ?",
+        )
+        .bind(active)
+        .bind(&id)
+        .execute(&self.pool)
+        .await?;
 
         Ok(())
     }
