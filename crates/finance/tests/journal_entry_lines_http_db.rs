@@ -154,3 +154,61 @@ async fn journal_entry_line_crud() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["errors"][0]["code"], "ERR_VALIDATION");
 }
+
+#[tokio::test]
+#[serial]
+async fn posted_journal_entry_rejects_new_line() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let (status, account) = send(
+        &app,
+        "POST",
+        "/api/v1/finance/chart-of-accounts",
+        Some(json!({
+            "code": "1110",
+            "name": "Kas",
+            "account_type": "asset"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let account_id = account["data"]["id"].as_str().unwrap().to_string();
+
+    let (status, entry) = send(
+        &app,
+        "POST",
+        "/api/v1/finance/journal-entries",
+        Some(json!({
+            "reference_number": "JE/POSTED/1",
+            "entry_date": "2026-01-15"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let journal_entry_id = entry["data"]["id"].as_str().unwrap().to_string();
+
+    sqlx::query("UPDATE journal_entries SET posted = TRUE, posted_at = NOW() WHERE id = ?")
+        .bind(&journal_entry_id)
+        .execute(&pool)
+        .await
+        .expect("mark posted");
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/finance/journal-entry-lines",
+        Some(json!({
+            "journal_entry_id": journal_entry_id,
+            "account_id": account_id,
+            "debit": "10.00",
+            "credit": "0.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["errors"][0]["code"], "ERR_CONFLICT");
+}

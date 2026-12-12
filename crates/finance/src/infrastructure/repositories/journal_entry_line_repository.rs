@@ -36,6 +36,17 @@ impl JournalEntryLineRepository for SqlxJournalEntryLineRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
     async fn create(&self, item: &JournalEntryLine) -> Result<(), AppError> {
+        let posted: Option<bool> =
+            sqlx::query_scalar("SELECT posted FROM journal_entries WHERE id = ?")
+                .bind(item.journal_entry_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+        if posted.unwrap_or(false) {
+            return Err(AppError::conflict(
+                "jurnal yang sudah posted tidak bisa diubah",
+            ));
+        }
+
         sqlx::query(
             "INSERT INTO journal_entry_lines (id, journal_entry_id, account_id, debit, credit, description, line_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
