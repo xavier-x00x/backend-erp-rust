@@ -26,8 +26,12 @@ pub fn routes() -> Router<AppState> {
 async fn import(
     State(_state): State<AppState>,
     Extension(registry): Extension<Arc<ProposalRegistry>>,
+    user: shared::middleware::AuthUser,
     Json(req): Json<DirectImportRequest>,
 ) -> Result<Json<ApiResponse<DirectImportResponse>>, AppError> {
+    if user.role != "admin" {
+        return Err(AppError::forbidden("butuh role admin"));
+    }
     req.validate()
         .map_err(|err| AppError::validation(err.to_string()))?;
 

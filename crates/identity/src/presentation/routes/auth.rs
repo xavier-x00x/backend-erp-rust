@@ -80,6 +80,9 @@ pub async fn refresh(
     State(state): State<AppState>,
     Json(req): Json<RefreshRequest>,
 ) -> Result<Json<ApiResponse<RefreshResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
     let sessions = SqlxSessionRepository::new(state.pool.clone());
     let users = SqlxUserRepository::new(state.pool.clone());
 

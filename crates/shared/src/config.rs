@@ -33,11 +33,23 @@ impl Config {
         Ok(Self {
             app_port,
             database_url: required("DATABASE_URL")?,
-            jwt_secret: required("JWT_SECRET")?,
-            jwt_expiry_seconds: std::env::var("JWT_EXPIRY_SECONDS")
-                .unwrap_or_else(|_| "3600".to_string())
-                .parse()
-                .map_err(|_| ConfigError::Invalid("JWT_EXPIRY_SECONDS"))?,
+            jwt_secret: {
+                let secret = required("JWT_SECRET")?;
+                if secret.len() < 32 {
+                    return Err(ConfigError::Invalid("JWT_SECRET"));
+                }
+                secret
+            },
+            jwt_expiry_seconds: {
+                let ttl = std::env::var("JWT_EXPIRY_SECONDS")
+                    .unwrap_or_else(|_| "3600".to_string())
+                    .parse::<i64>()
+                    .map_err(|_| ConfigError::Invalid("JWT_EXPIRY_SECONDS"))?;
+                if ttl <= 0 {
+                    return Err(ConfigError::Invalid("JWT_EXPIRY_SECONDS"));
+                }
+                ttl
+            },
         })
     }
 }

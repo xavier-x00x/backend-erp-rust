@@ -30,10 +30,12 @@ impl SessionChecker {
         // pada jenis BIGINT UNSIGNED dari COUNT.
         let total: i64 = sqlx::query_scalar(
             "SELECT CAST(COUNT(*) AS SIGNED) \
-             FROM user_sessions \
-             WHERE token_hash = ? \
-               AND revoked_at IS NULL \
-               AND expires_at > CURRENT_TIMESTAMP(6)",
+             FROM user_sessions us \
+             JOIN users u ON u.id = us.user_id \
+             WHERE us.token_hash = ? \
+               AND us.revoked_at IS NULL \
+               AND us.expires_at > CURRENT_TIMESTAMP(6) \
+               AND u.is_active = TRUE",
         )
         .bind(token_hash)
         .fetch_one(&self.pool)

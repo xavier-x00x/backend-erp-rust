@@ -199,6 +199,9 @@ async fn set_pin(
 ) -> Result<StatusCode, AppError> {
     req.validate()
         .map_err(|err| AppError::validation(err.to_string()))?;
+    if !req.pin.chars().all(|c| c.is_ascii_digit()) {
+        return Err(AppError::validation("PIN harus 6 angka"));
+    }
 
     let id = parse_id(&id)?;
     let repo = SqlxPinRepository::new(state.pool.clone());
