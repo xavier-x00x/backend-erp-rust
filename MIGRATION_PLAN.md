@@ -1332,10 +1332,10 @@ harus menulis jurnal sementara yang nanti dibongkar.
 
 ### Kriteria Selesai
 
-- [ ] Jurnal tidak seimbang → `422`
-- [ ] Jurnal `posted` tidak bisa diubah → `409`
+- [x] Jurnal tidak seimbang → `422`
+- [x] Jurnal `posted` tidak bisa diubah → `409`
 - [x] Trial balance selalu seimbang (debit = credit)
-- [ ] Test laporan dengan data contoh menghasilkan angka yang sudah dihitung
+- [x] Test laporan dengan data contoh menghasilkan angka yang sudah dihitung
       manual
 
 ---
