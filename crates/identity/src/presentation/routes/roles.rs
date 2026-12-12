@@ -24,7 +24,11 @@ use crate::{
         commands::{
             create_permission::{CreatePermissionCommand, CreatePermissionHandler},
             create_role::{CreateRoleCommand, CreateRoleHandler},
+            delete_permission::{DeletePermissionCommand, DeletePermissionHandler},
+            delete_role::{DeleteRoleCommand, DeleteRoleHandler},
             set_role_permissions::{SetRolePermissionsCommand, SetRolePermissionsHandler},
+            update_permission::{UpdatePermissionCommand, UpdatePermissionHandler},
+            update_role::{UpdateRoleCommand, UpdateRoleHandler},
         },
         queries::{
             list_permissions::{ListPermissionsHandler, ListPermissionsQuery},
@@ -35,7 +39,7 @@ use crate::{
     ports::role_repository::RoleRepository,
     presentation::dto::{
         CreatePermissionRequest, CreateRoleRequest, PermissionResponse, RoleResponse,
-        SetRolePermissionsRequest,
+        SetRolePermissionsRequest, UpdatePermissionRequest, UpdateRoleRequest,
     },
 };
 
@@ -47,12 +51,20 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route("/api/v1/identity/roles", get(list_roles).post(create_role))
         .route(
+            "/api/v1/identity/roles/{id}",
+            put(update_role).delete(delete_role),
+        )
+        .route(
             "/api/v1/identity/roles/{id}/permissions",
             put(set_role_permissions),
         )
         .route(
             "/api/v1/identity/permissions",
             get(list_permissions).post(create_permission),
+        )
+        .route(
+            "/api/v1/identity/permissions/{id}",
+            put(update_permission).delete(delete_permission),
         )
         .route_layer(axum_middleware::from_fn_with_state(
             PermissionGuard::new(std::sync::Arc::clone(&state.permissions), PERMISSION_MANAGE),
@@ -99,6 +111,51 @@ async fn create_role(
         StatusCode::CREATED,
         Json(ApiResponse::ok(RoleResponse::from(&role))),
     ))
+}
+
+/// `PUT /api/v1/identity/roles/{id}` → role dengan nama dan deskripsi baru.
+async fn update_role(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateRoleRequest>,
+) -> Result<Json<ApiResponse<RoleResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_id(&id)?;
+    let repo = SqlxRoleRepository::new(state.pool.clone());
+
+    UpdateRoleHandler::new(&repo)
+        .handle(UpdateRoleCommand {
+            id,
+            name: req.name,
+            description: req.description,
+        })
+        .await?;
+
+    let role = repo
+        .find_role_by_id(id)
+        .await?
+        .ok_or_else(|| AppError::not_found("role tidak ditemukan"))?;
+
+    Ok(Json(ApiResponse::ok(RoleResponse::from(&role))))
+}
+
+/// `DELETE /api/v1/identity/roles/{id}` → `204`, role dihapus lunak.
+async fn delete_role(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_id(&id)?;
+    let repo = SqlxRoleRepository::new(state.pool.clone());
+
+    DeleteRoleHandler::new(&repo)
+        .handle(DeleteRoleCommand { id })
+        .await?;
+
+    state.permissions.clear().await;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `PUT /api/v1/identity/roles/{id}/permissions` → role dengan daftar baru.
@@ -176,7 +233,62 @@ async fn create_permission(
     ))
 }
 
-/// Mengubah path parameter menjadi UUID dengan pesan berbahasa Indonesia.
+/// `PUT /api/v1/identity/permissions/{id}` → permission terbaru.
+async fn update_permission(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdatePermissionRequest>,
+) -> Result<Json<ApiResponse<PermissionResponse>>, AppError> {
+    req.validate()
+        .map_err(|err| AppError::validation(err.to_string()))?;
+
+    let id = parse_uuid(&id, "id permission")?;
+    let repo = SqlxRoleRepository::new(state.pool.clone());
+
+    UpdatePermissionHandler::new(&repo)
+        .handle(UpdatePermissionCommand {
+            id,
+            name: req.name,
+            code: req.code,
+            description: req.description,
+        })
+        .await?;
+
+    state.permissions.clear().await;
+
+    let permission = repo
+        .find_permission_by_id(id)
+        .await?
+        .ok_or_else(|| AppError::not_found("permission tidak ditemukan"))?;
+
+    Ok(Json(ApiResponse::ok(PermissionResponse::from(
+        &permission,
+    ))))
+}
+
+/// `DELETE /api/v1/identity/permissions/{id}` → `204`, permission dihapus lunak.
+async fn delete_permission(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = parse_uuid(&id, "id permission")?;
+    let repo = SqlxRoleRepository::new(state.pool.clone());
+
+    DeletePermissionHandler::new(&repo)
+        .handle(DeletePermissionCommand { id })
+        .await?;
+
+    state.permissions.clear().await;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Mengubah path parameter role menjadi UUID dengan pesan berbahasa Indonesia.
 fn parse_id(raw: &str) -> Result<Uuid, AppError> {
-    Uuid::parse_str(raw).map_err(|_| AppError::validation("id role bukan UUID yang valid"))
+    parse_uuid(raw, "id role")
+}
+
+/// Mengubah path parameter menjadi UUID dengan nama field pada pesan error.
+fn parse_uuid(raw: &str, field: &str) -> Result<Uuid, AppError> {
+    Uuid::parse_str(raw).map_err(|_| AppError::validation(format!("{field} bukan UUID yang valid")))
 }

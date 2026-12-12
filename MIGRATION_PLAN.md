@@ -1143,9 +1143,13 @@ Endpoint yang tersedia:
 | `DELETE` | `/api/v1/identity/users/{id}` | `identity.user.manage` |
 | `GET` | `/api/v1/identity/roles` | `identity.role.manage` |
 | `POST` | `/api/v1/identity/roles` | `identity.role.manage` |
+| `PUT` | `/api/v1/identity/roles/{id}` | `identity.role.manage` |
+| `DELETE` | `/api/v1/identity/roles/{id}` | `identity.role.manage` |
 | `PUT` | `/api/v1/identity/roles/{id}/permissions` | `identity.role.manage` |
 | `GET` | `/api/v1/identity/permissions` | `identity.role.manage` |
 | `POST` | `/api/v1/identity/permissions` | `identity.role.manage` |
+| `PUT` | `/api/v1/identity/permissions/{id}` | `identity.role.manage` |
+| `DELETE` | `/api/v1/identity/permissions/{id}` | `identity.role.manage` |
 
 File yang dibuat/diubah:
 
@@ -1403,7 +1407,7 @@ yang diisi modul pemilik data saat aplikasi start.
       karena tabel `product_suppliers` milik modul purchasing, bukan catalog.
       CRUD-nya lengkap: `POST`, `GET`, `PUT`, dan `DELETE`
       `/purchasing/product-suppliers/{id}` (nonaktifkan, `204`).
-- [ ] Pemroses `SUPPLIER_CATEGORY` (tabelnya belum ada).
+- [x] Pemroses `SUPPLIER_CATEGORY` (tabel `supplier_categories` + CRUD + processor).
 - [x] `TAX`, `CATEGORY`, `BRAND`, `UOM`, `PRICE_LIST`,
       `PRODUCT_UOM_CONVERSION`, `PRODUCT_COMPOSITION`, `CHART_OF_ACCOUNT`, dan
       `PAYMENT_METHOD` sengaja **tanpa** maker-checker: CRUD langsung dengan

@@ -35,13 +35,28 @@ impl Role {
         Ok(Self {
             id: Uuid::now_v7(),
             name,
-            description: description
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty()),
+            description: normalize_description(description),
             permissions: Vec::new(),
             created_at: now,
             updated_at: now,
         })
+    }
+
+    /// Mengganti nama dan deskripsi role. Daftar permission tidak berubah.
+    pub fn update(
+        &mut self,
+        name: impl Into<String>,
+        description: Option<String>,
+    ) -> Result<(), RoleError> {
+        let name = normalize_text(name.into(), MAX_ROLE_NAME_LEN)
+            .map_err(|_| RoleError::NameTooLong)?
+            .ok_or(RoleError::EmptyName)?;
+
+        self.name = name;
+        self.description = normalize_description(description);
+        self.updated_at = Timestamp::now();
+
+        Ok(())
     }
 }
 
@@ -74,13 +89,37 @@ impl Permission {
             id: Uuid::now_v7(),
             name,
             code,
-            description: description
-                .map(|value| value.trim().to_string())
-                .filter(|value| !value.is_empty()),
+            description: normalize_description(description),
             created_at: now,
             updated_at: now,
         })
     }
+
+    /// Mengganti nama, kode, dan deskripsi permission.
+    pub fn update(
+        &mut self,
+        name: impl Into<String>,
+        code: impl AsRef<str>,
+        description: Option<String>,
+    ) -> Result<(), RoleError> {
+        let name = normalize_text(name.into(), MAX_PERMISSION_NAME_LEN)
+            .map_err(|_| RoleError::PermissionNameTooLong)?
+            .ok_or(RoleError::EmptyPermissionName)?;
+
+        self.name = name;
+        self.code = normalize_code(code.as_ref())?;
+        self.description = normalize_description(description);
+        self.updated_at = Timestamp::now();
+
+        Ok(())
+    }
+}
+
+/// Trim deskripsi; teks kosong disimpan sebagai `NULL`.
+fn normalize_description(description: Option<String>) -> Option<String> {
+    description
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 /// Merapikan daftar kode permission: trim, huruf kecil, buang kosong, dan
@@ -157,6 +196,17 @@ mod tests {
 
         assert_eq!(role.name, "kasir");
         assert!(role.permissions.is_empty());
+    }
+
+    #[test]
+    fn update_role_mengganti_nama_dan_deskripsi() {
+        let mut role = Role::new("kasir", Some("operator POS".into())).expect("nama valid");
+
+        role.update("  supervisor ", Some("   ".into()))
+            .expect("update valid");
+
+        assert_eq!(role.name, "supervisor");
+        assert_eq!(role.description, None);
     }
 
     #[test]

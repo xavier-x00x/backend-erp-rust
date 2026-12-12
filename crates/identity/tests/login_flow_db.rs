@@ -32,16 +32,23 @@ async fn test_pool() -> MySqlPool {
         .expect("database noto_test harus bisa diakses")
 }
 
+// Baris user lain tidak disentuh agar test modul lain tetap utuh.
 async fn reset_users(pool: &MySqlPool) {
     // Sesi lebih dulu karena foreign key ke users.
-    sqlx::query("DELETE FROM user_sessions")
-        .execute(pool)
-        .await
-        .expect("reset user_sessions sukses");
-    sqlx::query("DELETE FROM users")
-        .execute(pool)
-        .await
-        .expect("reset users sukses");
+    sqlx::query(
+        "DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users \
+         WHERE email IN ('budi@contoh.com', 'nonaktif@contoh.com', 'purge@contoh.com'))",
+    )
+    .execute(pool)
+    .await
+    .expect("reset user_sessions sukses");
+    sqlx::query(
+        "DELETE FROM users WHERE email IN \
+         ('budi@contoh.com', 'nonaktif@contoh.com', 'purge@contoh.com')",
+    )
+    .execute(pool)
+    .await
+    .expect("reset users sukses");
 }
 
 async fn seed_user(pool: &MySqlPool, email: &str, password: &str, active: bool) -> User {
@@ -145,7 +152,7 @@ async fn login_menolak_password_salah_dan_user_nonaktif() {
         .expect_err("user nonaktif harus ditolak");
     assert!(matches!(nonaktif, AppError::Unauthorized(_)));
 
-    assert_eq!(sessions_revoked_count(&pool).await, 0);
+    assert_eq!(sessions_count(&pool).await, 0);
 }
 
 async fn buat_sesi(
@@ -187,7 +194,18 @@ async fn purge_menghapus_sesi_dicabut_dan_kedaluwarsa_saja() {
 
     let dihapus = sessions.purge_inactive().await.expect("purge harus sukses");
 
-    assert_eq!(dihapus, 2);
+    // Sesi test ini saja yang diperiksa agar baris test lain tidak ikut dinilai.
+    assert!(dihapus >= 2, "purge harus menghapus sesi test ini");
+    for hash in ["hash-kedaluwarsa", "hash-dicabut"] {
+        assert!(
+            sessions
+                .find_by_token_hash(hash)
+                .await
+                .expect("select sukses")
+                .is_none(),
+            "sesi tidak aktif harus terhapus"
+        );
+    }
     assert!(
         sessions
             .find_by_token_hash("hash-aktif")
@@ -200,15 +218,12 @@ async fn purge_menghapus_sesi_dicabut_dan_kedaluwarsa_saja() {
 }
 
 async fn sessions_count(pool: &MySqlPool) -> i64 {
-    sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM user_sessions")
-        .fetch_one(pool)
-        .await
-        .expect("hitung sesi sukses")
-}
-
-async fn sessions_revoked_count(pool: &MySqlPool) -> i64 {
-    sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM user_sessions")
-        .fetch_one(pool)
-        .await
-        .expect("hitung sesi sukses")
+    sqlx::query_scalar(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM user_sessions WHERE user_id IN \
+         (SELECT id FROM users WHERE email IN \
+         ('budi@contoh.com', 'nonaktif@contoh.com', 'purge@contoh.com'))",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("hitung sesi sukses")
 }

@@ -175,6 +175,19 @@ pub struct CreateRoleRequest {
     pub description: Option<String>,
 }
 
+/// Body `PUT /api/v1/identity/roles/{id}`. Nama wajib; deskripsi diganti utuh.
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdateRoleRequest {
+    #[validate(length(
+        min = 1,
+        max = 50,
+        message = "nama role wajib diisi, maksimal 50 karakter"
+    ))]
+    pub name: String,
+    #[validate(length(max = 5000, message = "deskripsi maksimal 5000 karakter"))]
+    pub description: Option<String>,
+}
+
 /// Body `PUT /api/v1/identity/roles/{id}/permissions`.
 #[derive(Debug, Default, Deserialize)]
 pub struct SetRolePermissionsRequest {
@@ -210,6 +223,25 @@ impl From<&Role> for RoleResponse {
 /// Body `POST /api/v1/identity/permissions`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreatePermissionRequest {
+    #[validate(length(
+        min = 1,
+        max = 100,
+        message = "nama permission wajib diisi, maksimal 100 karakter"
+    ))]
+    pub name: String,
+    #[validate(length(
+        min = 1,
+        max = 100,
+        message = "kode permission wajib diisi, maksimal 100 karakter"
+    ))]
+    pub code: String,
+    #[validate(length(max = 5000, message = "deskripsi maksimal 5000 karakter"))]
+    pub description: Option<String>,
+}
+
+/// Body `PUT /api/v1/identity/permissions/{id}`.
+#[derive(Debug, Deserialize, Validate)]
+pub struct UpdatePermissionRequest {
     #[validate(length(
         min = 1,
         max = 100,

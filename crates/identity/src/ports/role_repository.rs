@@ -17,6 +17,14 @@ pub trait RoleRepository: Send + Sync {
     /// Menyimpan role baru. `Conflict` bila namanya sudah ada.
     async fn create_role(&self, role: &Role) -> Result<(), AppError>;
 
+    /// Mengganti nama dan deskripsi role. `Conflict` bila nama sudah dipakai
+    /// role lain, `NotFound` bila role tidak ada atau sudah dihapus.
+    async fn update_role(&self, role: &Role) -> Result<(), AppError>;
+
+    /// Menandai role terhapus (`deleted_at`) dan membuang pemetaannya.
+    /// `Conflict` bila masih ada user yang memakai role ini.
+    async fn delete_role(&self, id: Uuid) -> Result<(), AppError>;
+
     /// Mengganti seluruh pemetaan `role_permissions` milik satu role.
     ///
     /// Harus atomik: bila ada kode permission yang tidak dikenal, tidak boleh
@@ -26,6 +34,16 @@ pub trait RoleRepository: Send + Sync {
     /// Semua permission, diurutkan berdasarkan kode.
     async fn list_permissions(&self) -> Result<Vec<Permission>, AppError>;
 
+    /// Satu permission yang belum dihapus.
+    async fn find_permission_by_id(&self, id: Uuid) -> Result<Option<Permission>, AppError>;
+
     /// Menyimpan permission baru. `Conflict` bila nama atau kodenya sudah ada.
     async fn create_permission(&self, permission: &Permission) -> Result<(), AppError>;
+
+    /// Mengganti nama, kode, dan deskripsi permission. `Conflict` bila nama
+    /// atau kode sudah dipakai permission lain.
+    async fn update_permission(&self, permission: &Permission) -> Result<(), AppError>;
+
+    /// Menandai permission terhapus (`deleted_at`) dan membuang pemetaannya.
+    async fn delete_permission(&self, id: Uuid) -> Result<(), AppError>;
 }

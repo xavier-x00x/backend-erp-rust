@@ -330,6 +330,36 @@ impl RoleRepository for FakeRoleRepository {
         Ok(())
     }
 
+    async fn update_role(&self, role: &Role) -> Result<(), AppError> {
+        let mut roles = self.roles.lock().expect("mutex test tidak poison");
+
+        if roles
+            .iter()
+            .any(|lain| lain.id != role.id && lain.name == role.name)
+        {
+            return Err(AppError::conflict("nama role sudah dipakai"));
+        }
+
+        let slot = roles
+            .iter_mut()
+            .find(|lain| lain.id == role.id)
+            .ok_or_else(|| AppError::not_found("role tidak ditemukan"))?;
+
+        *slot = role.clone();
+        Ok(())
+    }
+
+    async fn delete_role(&self, id: Uuid) -> Result<(), AppError> {
+        let mut roles = self.roles.lock().expect("mutex test tidak poison");
+        let posisi = roles
+            .iter()
+            .position(|role| role.id == id)
+            .ok_or_else(|| AppError::not_found("role tidak ditemukan"))?;
+
+        roles.remove(posisi);
+        Ok(())
+    }
+
     async fn set_role_permissions(&self, role_id: Uuid, codes: &[String]) -> Result<(), AppError> {
         let permissions = self
             .permissions
@@ -370,6 +400,15 @@ impl RoleRepository for FakeRoleRepository {
         Ok(permissions)
     }
 
+    async fn find_permission_by_id(&self, id: Uuid) -> Result<Option<Permission>, AppError> {
+        let permissions = self.permissions.lock().expect("mutex test tidak poison");
+
+        Ok(permissions
+            .iter()
+            .find(|permission| permission.id == id)
+            .cloned())
+    }
+
     async fn create_permission(&self, permission: &Permission) -> Result<(), AppError> {
         let mut permissions = self.permissions.lock().expect("mutex test tidak poison");
 
@@ -381,6 +420,38 @@ impl RoleRepository for FakeRoleRepository {
         }
 
         permissions.push(permission.clone());
+        Ok(())
+    }
+
+    async fn update_permission(&self, permission: &Permission) -> Result<(), AppError> {
+        let mut permissions = self.permissions.lock().expect("mutex test tidak poison");
+
+        if permissions.iter().any(|lain| {
+            lain.id != permission.id
+                && (lain.code == permission.code || lain.name == permission.name)
+        }) {
+            return Err(AppError::conflict(
+                "nama atau kode permission sudah dipakai",
+            ));
+        }
+
+        let slot = permissions
+            .iter_mut()
+            .find(|lain| lain.id == permission.id)
+            .ok_or_else(|| AppError::not_found("permission tidak ditemukan"))?;
+
+        *slot = permission.clone();
+        Ok(())
+    }
+
+    async fn delete_permission(&self, id: Uuid) -> Result<(), AppError> {
+        let mut permissions = self.permissions.lock().expect("mutex test tidak poison");
+        let posisi = permissions
+            .iter()
+            .position(|permission| permission.id == id)
+            .ok_or_else(|| AppError::not_found("permission tidak ditemukan"))?;
+
+        permissions.remove(posisi);
         Ok(())
     }
 }
