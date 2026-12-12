@@ -79,22 +79,48 @@ impl RoleRepository for SqlxRoleRepository {
     }
 
     async fn update_role(&self, role: &Role) -> Result<(), AppError> {
-        let result = sqlx::query(
+        let role_id = role.id.to_string();
+        let mut tx = self.pool.begin().await?;
+
+        // `FOR UPDATE` mengunci baris agar nama lama tidak berubah di tengah jalan.
+        let lama: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM roles WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
+        )
+        .bind(&role_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(lama) = lama else {
+            return Err(AppError::not_found("role tidak ditemukan"));
+        };
+
+        // User menyimpan nama role sebagai teks, bukan foreign key, jadi ganti
+        // nama harus ditolak seperti delete bila role masih dipakai.
+        if lama != role.name {
+            let dipakai: i64 =
+                sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
+                    .bind(&lama)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if dipakai > 0 {
+                return Err(AppError::conflict(
+                    "role masih dipakai user; nama tidak bisa diganti",
+                ));
+            }
+        }
+
+        sqlx::query(
             "UPDATE roles SET name = ?, description = ?, updated_at = ? \
              WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(&role.name)
         .bind(&role.description)
         .bind(shared::time_conv::ts_to_sql(role.updated_at))
-        .bind(role.id.to_string())
-        .execute(&self.pool)
+        .bind(&role_id)
+        .execute(&mut *tx)
         .await
         .map_err(|err| map_unique(err, "nama role sudah dipakai"))?;
 
-        if result.rows_affected() == 0 {
-            return Err(AppError::not_found("role tidak ditemukan"));
-        }
-
+        tx.commit().await?;
         Ok(())
     }
 

@@ -132,6 +132,23 @@ async fn token_admin(state: &AppState) -> String {
     token
 }
 
+/// Menyimpan satu user yang memakai `role` sebagai teks, tanpa sesi.
+async fn buat_user_dengan_role(state: &AppState, role: &str) {
+    let hash = hash_password("rahasia123").expect("hash password sukses");
+    let user = User::new(
+        format!("uji-pakai-{}@contoh.com", Uuid::now_v7()),
+        hash,
+        None,
+        Some(role.to_string()),
+    )
+    .expect("data user valid");
+
+    SqlxUserRepository::new(state.pool.clone())
+        .create(&user)
+        .await
+        .expect("insert user sukses");
+}
+
 async fn kirim(
     app: &Router,
     method: &str,
@@ -282,18 +299,7 @@ async fn role_yang_masih_dipakai_user_tidak_bisa_dihapus() {
     assert_eq!(status, StatusCode::CREATED, "body: {body}");
     let id = body["data"]["id"].as_str().expect("id ada").to_string();
 
-    let hash = hash_password("rahasia123").expect("hash password sukses");
-    let user = User::new(
-        format!("uji-pakai-{}@contoh.com", Uuid::now_v7()),
-        hash,
-        None,
-        Some(nama.clone()),
-    )
-    .expect("data user valid");
-    SqlxUserRepository::new(state.pool.clone())
-        .create(&user)
-        .await
-        .expect("insert user sukses");
+    buat_user_dengan_role(&state, &nama).await;
 
     let (status, _) = kirim(
         &app,
@@ -304,6 +310,60 @@ async fn role_yang_masih_dipakai_user_tidak_bisa_dihapus() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+#[serial]
+async fn rename_role_yang_masih_dipakai_user_ditolak() {
+    let (app, state) = app().await;
+    bersihkan(&state.pool).await;
+    let token = token_admin(&state).await;
+
+    let nama = format!("uji-rename-{}", Uuid::now_v7());
+    let (status, body) = kirim(
+        &app,
+        "POST",
+        "/api/v1/identity/roles",
+        &token,
+        Some(serde_json::json!({ "name": nama })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {body}");
+    let id = body["data"]["id"].as_str().expect("id ada").to_string();
+
+    buat_user_dengan_role(&state, &nama).await;
+
+    // Ganti nama ditolak karena user masih menyimpan nama lama sebagai teks.
+    let nama_baru = format!("uji-baru-{}", Uuid::now_v7());
+    let (status, body) = kirim(
+        &app,
+        "PUT",
+        &format!("/api/v1/identity/roles/{id}"),
+        &token,
+        Some(serde_json::json!({ "name": nama_baru })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "body: {body}");
+
+    // Deskripsi tetap boleh berubah selama namanya tidak diganti.
+    let (status, body) = kirim(
+        &app,
+        "PUT",
+        &format!("/api/v1/identity/roles/{id}"),
+        &token,
+        Some(serde_json::json!({ "name": nama, "description": "pengawas" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["data"]["name"], nama.as_str());
+    assert_eq!(body["data"]["description"], "pengawas");
+
+    let tersimpan: String = sqlx::query_scalar("SELECT name FROM roles WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&state.pool)
+        .await
+        .expect("select role sukses");
+    assert_eq!(tersimpan, nama);
 }
 
 #[tokio::test]

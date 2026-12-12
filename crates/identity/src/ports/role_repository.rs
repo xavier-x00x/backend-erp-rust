@@ -18,7 +18,8 @@ pub trait RoleRepository: Send + Sync {
     async fn create_role(&self, role: &Role) -> Result<(), AppError>;
 
     /// Mengganti nama dan deskripsi role. `Conflict` bila nama sudah dipakai
-    /// role lain, `NotFound` bila role tidak ada atau sudah dihapus.
+    /// role lain, atau bila nama diganti sementara masih ada user yang memakai
+    /// nama lama. `NotFound` bila role tidak ada atau sudah dihapus.
     async fn update_role(&self, role: &Role) -> Result<(), AppError>;
 
     /// Menandai role terhapus (`deleted_at`) dan membuang pemetaannya.
