@@ -19,5 +19,6 @@ pub trait PromotionUsageLogRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         promotion_id: Uuid,
         customer_id: Uuid,
+        since: Option<time::Date>,
     ) -> Result<i64, AppError>;
 }

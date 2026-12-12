@@ -100,13 +100,17 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         uow: &mut UnitOfWork<'_>,
         promotion_id: Uuid,
         customer_id: Uuid,
+        since: Option<time::Date>,
     ) -> Result<i64, AppError> {
         let count: i64 = sqlx::query_scalar(
             "SELECT CAST(COUNT(*) AS SIGNED) FROM promotion_usage_logs \
-             WHERE promotion_id = ? AND customer_id = ?",
+             WHERE promotion_id = ? AND customer_id = ? \
+             AND (? IS NULL OR usage_date >= ?)",
         )
         .bind(promotion_id.to_string())
         .bind(customer_id.to_string())
+        .bind(since)
+        .bind(since)
         .fetch_one(uow.conn())
         .await?;
         Ok(count)

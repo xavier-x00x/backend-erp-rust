@@ -1,5 +1,5 @@
 use crate::{
-    domain::promotion::{Promotion, PromotionType},
+    domain::promotion::{LimitResetPeriod, Promotion, PromotionType},
     ports::PromotionRepository,
 };
 use bigdecimal::BigDecimal;
@@ -19,6 +19,14 @@ pub struct UpdatePromotionCommand {
     pub is_active: bool,
     pub usage_limit: Option<i32>,
     pub times_used: Option<i32>,
+    pub priority: i32,
+    pub is_stackable: bool,
+    pub apply_multiple: bool,
+    pub max_applications: Option<i32>,
+    pub limit_per_customer: Option<i32>,
+    pub limit_reset_period: Option<String>,
+    pub sponsor_supplier_id: Option<Uuid>,
+    pub supplier_funding_pct: Option<String>,
     pub product_ids: Vec<Uuid>,
 }
 
@@ -44,6 +52,18 @@ impl<'a> UpdatePromotionHandler<'a> {
 
         let promotion_type = PromotionType::parse(&cmd.promotion_type)
             .map_err(|err| AppError::validation(err.to_string()))?;
+        let limit_reset_period = cmd
+            .limit_reset_period
+            .as_deref()
+            .map(LimitResetPeriod::parse)
+            .transpose()
+            .map_err(|err| AppError::validation(err.to_string()))?;
+        let supplier_funding_pct = match cmd.supplier_funding_pct.as_deref() {
+            Some(value) => value
+                .parse::<bigdecimal::BigDecimal>()
+                .map_err(|_| AppError::validation("persentase beban supplier tidak valid"))?,
+            None => bigdecimal::BigDecimal::from(0),
+        };
 
         promotion
             .update(
@@ -57,7 +77,19 @@ impl<'a> UpdatePromotionHandler<'a> {
                 cmd.is_active,
                 cmd.usage_limit,
                 cmd.times_used,
+                cmd.limit_per_customer,
+                limit_reset_period,
+                cmd.sponsor_supplier_id,
+                supplier_funding_pct,
                 cmd.product_ids,
+            )
+            .map_err(|err| AppError::validation(err.to_string()))?;
+        promotion
+            .set_rules(
+                cmd.priority,
+                cmd.is_stackable,
+                cmd.apply_multiple,
+                cmd.max_applications,
             )
             .map_err(|err| AppError::validation(err.to_string()))?;
 

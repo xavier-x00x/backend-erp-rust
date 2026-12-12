@@ -10,6 +10,7 @@ mod promotion_reward_repository;
 mod promotion_target_item_repository;
 mod promotion_usage_log_repository;
 mod sales_item_promotion_repository;
+pub mod sales_report_repository;
 pub mod testing;
 
 pub use customer_repository::CustomerRepository;
@@ -24,3 +25,4 @@ pub use promotion_reward_repository::PromotionRewardRepository;
 pub use promotion_target_item_repository::PromotionTargetItemRepository;
 pub use promotion_usage_log_repository::PromotionUsageLogRepository;
 pub use sales_item_promotion_repository::SalesItemPromotionRepository;
+pub use sales_report_repository::SalesReportRepository;

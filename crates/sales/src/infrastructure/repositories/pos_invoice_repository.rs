@@ -102,6 +102,20 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    async fn list_by_session(&self, session_id: Uuid) -> Result<Vec<PosInvoice>, AppError> {
+        let rows = sqlx::query_as::<_, PosInvoiceRow>(
+            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+             discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
+             created_at FROM pos_invoices WHERE pos_session_id = ? \
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(session_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
     async fn create(
         &self,
         uow: &mut UnitOfWork<'_>,

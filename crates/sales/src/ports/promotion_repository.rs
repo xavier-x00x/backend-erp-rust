@@ -13,11 +13,8 @@ pub trait PromotionRepository: Send + Sync {
         offset: u32,
     ) -> Result<Vec<Promotion>, AppError>;
     async fn create(&self, promotion: &Promotion) -> Result<(), AppError>;
-    async fn update(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        promotion: &Promotion,
-    ) -> Result<(), AppError>;
+    async fn update(&self, uow: &mut UnitOfWork<'_>, promotion: &Promotion)
+    -> Result<(), AppError>;
 
     async fn increment_times_used(
         &self,
@@ -25,10 +22,6 @@ pub trait PromotionRepository: Send + Sync {
         id: Uuid,
     ) -> Result<bool, AppError>;
 
-    async fn lock(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        id: Uuid,
-    ) -> Result<(), AppError>;
+    async fn lock(&self, uow: &mut UnitOfWork<'_>, id: Uuid) -> Result<(), AppError>;
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError>;
 }

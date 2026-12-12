@@ -14,6 +14,27 @@ pub const MAX_CODE_LEN: usize = 100;
 /// Panjang maksimum nama promo, sama dengan kolom `promotions.name`.
 pub const MAX_NAME_LEN: usize = 255;
 
+/// Periode reset limit per pelanggan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitResetPeriod {
+    Daily,
+}
+
+impl LimitResetPeriod {
+    pub fn parse(value: &str) -> Result<Self, PromotionError> {
+        match value.trim().to_lowercase().as_str() {
+            "daily" => Ok(Self::Daily),
+            _ => Err(PromotionError::InvalidLimitResetPeriod),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+        }
+    }
+}
+
 /// Tipe promo yang didukung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromotionType {
@@ -55,7 +76,14 @@ pub struct Promotion {
     pub is_active: bool,
     pub usage_limit: Option<i32>,
     pub times_used: i32,
+    pub priority: i32,
+    pub is_stackable: bool,
+    pub apply_multiple: bool,
+    pub max_applications: Option<i32>,
     pub limit_per_customer: Option<i32>,
+    pub limit_reset_period: Option<LimitResetPeriod>,
+    pub sponsor_supplier_id: Option<Uuid>,
+    pub supplier_funding_pct: BigDecimal,
     pub product_ids: Vec<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -74,6 +102,10 @@ impl Promotion {
         end_date: Timestamp,
         is_active: bool,
         usage_limit: Option<i32>,
+        limit_per_customer: Option<i32>,
+        limit_reset_period: Option<LimitResetPeriod>,
+        sponsor_supplier_id: Option<Uuid>,
+        supplier_funding_pct: BigDecimal,
         product_ids: Vec<Uuid>,
     ) -> Result<Self, PromotionError> {
         let now = Timestamp::now();
@@ -89,7 +121,14 @@ impl Promotion {
             is_active,
             usage_limit: None,
             times_used: 0,
+            priority: 0,
+            is_stackable: false,
+            apply_multiple: false,
+            max_applications: None,
             limit_per_customer: None,
+            limit_reset_period: None,
+            sponsor_supplier_id: None,
+            supplier_funding_pct: BigDecimal::from(0),
             product_ids: Vec::new(),
             created_at: now,
             updated_at: now,
@@ -104,7 +143,11 @@ impl Promotion {
             end_date,
             is_active,
             usage_limit,
-            Some(0),
+            None,
+            limit_per_customer,
+            limit_reset_period,
+            sponsor_supplier_id,
+            supplier_funding_pct,
             product_ids,
         )?;
 
@@ -125,6 +168,10 @@ impl Promotion {
         is_active: bool,
         usage_limit: Option<i32>,
         times_used: Option<i32>,
+        limit_per_customer: Option<i32>,
+        limit_reset_period: Option<LimitResetPeriod>,
+        sponsor_supplier_id: Option<Uuid>,
+        supplier_funding_pct: BigDecimal,
         product_ids: Vec<Uuid>,
     ) -> Result<(), PromotionError> {
         let code = normalize_required(
@@ -154,6 +201,14 @@ impl Promotion {
             && limit < 0
         {
             return Err(PromotionError::InvalidUsageLimit);
+        }
+        if let Some(limit) = limit_per_customer
+            && limit < 0
+        {
+            return Err(PromotionError::InvalidLimitPerCustomer);
+        }
+        if supplier_funding_pct.is_negative() || supplier_funding_pct > 100 {
+            return Err(PromotionError::InvalidSupplierFundingPct);
         }
         if let Some(times_used) = times_used {
             if times_used < 0 {
@@ -188,9 +243,34 @@ impl Promotion {
         self.end_date = end_date;
         self.is_active = is_active;
         self.usage_limit = usage_limit;
+        self.limit_per_customer = limit_per_customer;
+        self.limit_reset_period = limit_reset_period;
+        self.sponsor_supplier_id = sponsor_supplier_id;
+        self.supplier_funding_pct = supplier_funding_pct;
         self.product_ids = product_ids;
         self.updated_at = Timestamp::now();
 
+        Ok(())
+    }
+
+    /// Mengatur aturan penerapan promo pada invoice.
+    pub fn set_rules(
+        &mut self,
+        priority: i32,
+        is_stackable: bool,
+        apply_multiple: bool,
+        max_applications: Option<i32>,
+    ) -> Result<(), PromotionError> {
+        if let Some(limit) = max_applications
+            && limit < 1
+        {
+            return Err(PromotionError::InvalidMaxApplications);
+        }
+        self.priority = priority;
+        self.is_stackable = is_stackable;
+        self.apply_multiple = apply_multiple;
+        self.max_applications = max_applications;
+        self.updated_at = Timestamp::now();
         Ok(())
     }
 
@@ -247,6 +327,14 @@ pub enum PromotionError {
     InvalidTimesUsed,
     #[error("kuota promo sudah habis")]
     QuotaExceeded,
+    #[error("batas per pelanggan promo tidak valid")]
+    InvalidLimitPerCustomer,
+    #[error("periode reset limit promo tidak valid")]
+    InvalidLimitResetPeriod,
+    #[error("persentase beban supplier promo tidak valid")]
+    InvalidSupplierFundingPct,
+    #[error("batas penerapan promo tidak valid")]
+    InvalidMaxApplications,
 }
 
 #[cfg(test)]
@@ -272,6 +360,10 @@ mod tests {
             ts("2026-12-31T23:59:59Z"),
             true,
             Some(5),
+            None,
+            None,
+            None,
+            BigDecimal::from(0),
             vec![Uuid::now_v7(), Uuid::now_v7()],
         )
         .expect("promo valid");
@@ -295,6 +387,10 @@ mod tests {
             ts("2026-01-01T00:00:00Z"),
             true,
             None,
+            None,
+            None,
+            None,
+            BigDecimal::from(0),
             vec![],
         )
         .expect_err("periode terbalik harus ditolak");
@@ -314,6 +410,10 @@ mod tests {
             ts("2026-12-31T23:59:59Z"),
             true,
             Some(2),
+            None,
+            None,
+            None,
+            BigDecimal::from(0),
             vec![],
         )
         .and_then(|mut promo| {
@@ -328,6 +428,10 @@ mod tests {
                 true,
                 Some(2),
                 Some(3),
+                None,
+                None,
+                None,
+                BigDecimal::from(0),
                 vec![],
             )
         })
@@ -348,6 +452,10 @@ mod tests {
             ts("2026-12-31T23:59:59Z"),
             true,
             Some(5),
+            None,
+            None,
+            None,
+            BigDecimal::from(0),
             vec![],
         )
         .expect("promo valid");
@@ -365,6 +473,10 @@ mod tests {
                 true,
                 Some(2),
                 None,
+                None,
+                None,
+                None,
+                BigDecimal::from(0),
                 vec![],
             )
             .expect_err("kuota turun di bawah pemakaian harus ditolak");
@@ -384,6 +496,10 @@ mod tests {
             ts("2026-12-31T23:59:59Z"),
             true,
             None,
+            None,
+            None,
+            None,
+            BigDecimal::from(0),
             vec![],
         )
         .expect("promo valid");

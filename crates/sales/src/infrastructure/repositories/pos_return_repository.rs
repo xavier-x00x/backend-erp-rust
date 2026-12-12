@@ -101,6 +101,19 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    async fn list_by_session(&self, session_id: Uuid) -> Result<Vec<PosReturn>, AppError> {
+        let rows = sqlx::query_as::<_, PosReturnRow>(
+            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+             status, created_at FROM pos_returns WHERE pos_session_id = ? \
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(session_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
     async fn returned_quantity(
         &self,
         uow: &mut UnitOfWork<'_>,

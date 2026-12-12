@@ -17,3 +17,5 @@ pub mod list_promotion_target_items;
 pub mod list_promotion_usage_logs;
 pub mod list_promotions;
 pub mod list_sales_item_promotions;
+pub mod pos_session_z_report;
+pub mod sales_report_summary;

@@ -71,7 +71,7 @@ impl PromotionRewardRepository for SqlxPromotionRewardRepository {
     ) -> Result<Vec<PromotionReward>, AppError> {
         let rows = sqlx::query_as::<_, PromotionRewardRow>(
             "SELECT id, promotion_id, reward_type, target_type, target_id, reward_value, max_discount_amount, limit_per_customer \
-             FROM promotion_rewards WHERE promotion_id = ?",
+             FROM promotion_rewards WHERE promotion_id = ? ORDER BY id ASC",
         )
         .bind(promotion_id.to_string())
         .fetch_all(&self.pool)

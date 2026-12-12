@@ -104,6 +104,8 @@ use crate::{
             list_sales_item_promotions::{
                 ListSalesItemPromotionsHandler, ListSalesItemPromotionsQuery,
             },
+            pos_session_z_report::{GetPosSessionZReportHandler, GetPosSessionZReportQuery},
+            sales_report_summary::{GetSalesSummaryHandler, SalesSummaryQuery},
         },
     },
     domain::pos_register::PosRegisterStatus,
@@ -112,7 +114,7 @@ use crate::{
         SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
         SqlxPromotionConditionRepository, SqlxPromotionRepository, SqlxPromotionRewardRepository,
         SqlxPromotionTargetItemRepository, SqlxPromotionUsageLogRepository,
-        SqlxSalesItemPromotionRepository,
+        SqlxSalesItemPromotionRepository, SqlxSalesReportRepository,
     },
     ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
@@ -157,6 +159,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/sales/pos-sessions/{id}/close",
             post(close_pos_session),
+        )
+        .route(
+            "/api/v1/sales/pos-sessions/{id}/z-report",
+            get(get_pos_session_z_report),
         )
         .route(
             "/api/v1/sales/pos-invoices",
@@ -214,6 +220,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/sales/sales-item-promotions",
             get(list_sales_item_promotions).post(create_sales_item_promotion),
         )
+        .route("/api/v1/sales/reports/summary", get(sales_report_summary))
 }
 
 async fn create_customer(
@@ -692,6 +699,46 @@ pub struct ListPosSessionsParams {
     pub offset: Option<u32>,
 }
 
+async fn get_pos_session_z_report(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<crate::domain::pos_report::PosSessionZReport>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id sesi tidak valid"))?;
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let register_repo = SqlxPosRegisterRepository::new(state.pool.clone());
+    let report = GetPosSessionZReportHandler::new(
+        &session_repo,
+        &invoice_repo,
+        &return_repo,
+        &register_repo,
+    )
+    .handle(GetPosSessionZReportQuery { session_id: id })
+    .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
+#[derive(Deserialize)]
+struct SalesReportSummaryParams {
+    start_date: jiff::civil::Date,
+    end_date: jiff::civil::Date,
+}
+
+async fn sales_report_summary(
+    State(state): State<AppState>,
+    Query(params): Query<SalesReportSummaryParams>,
+) -> Result<Json<ApiResponse<crate::domain::sales_report::SalesSummaryReport>>, AppError> {
+    let repo = SqlxSalesReportRepository::new(state.pool.clone());
+    let report = GetSalesSummaryHandler::new(&repo)
+        .handle(SalesSummaryQuery {
+            start_date: params.start_date,
+            end_date: params.end_date,
+        })
+        .await?;
+    Ok(Json(ApiResponse::ok(report)))
+}
+
 fn parse_money(value: &str) -> Result<BigDecimal, AppError> {
     value
         .trim()
@@ -717,6 +764,14 @@ async fn create_promotion(
             end_date: req.end_date,
             is_active: req.is_active.unwrap_or(true),
             usage_limit: req.usage_limit,
+            priority: req.priority.unwrap_or(0),
+            is_stackable: req.is_stackable.unwrap_or(false),
+            apply_multiple: req.apply_multiple.unwrap_or(false),
+            max_applications: req.max_applications,
+            limit_per_customer: req.limit_per_customer,
+            limit_reset_period: req.limit_reset_period,
+            sponsor_supplier_id: req.sponsor_supplier_id,
+            supplier_funding_pct: req.supplier_funding_pct,
             product_ids: req.product_ids.unwrap_or_default(),
         })
         .await?;
@@ -771,20 +826,31 @@ async fn update_promotion(
     let mut uow = UnitOfWork::begin(&state.pool).await?;
 
     let promotion = UpdatePromotionHandler::new(&repo)
-        .handle(&mut uow, UpdatePromotionCommand {
-            id,
-            code: req.code,
-            name: req.name,
-            description: req.description,
-            promotion_type: req.promotion_type,
-            value,
-            start_date: req.start_date,
-            end_date: req.end_date,
-            is_active: req.is_active,
-            usage_limit: req.usage_limit,
-            times_used: req.times_used,
-            product_ids: req.product_ids.unwrap_or_default(),
-        })
+        .handle(
+            &mut uow,
+            UpdatePromotionCommand {
+                id,
+                code: req.code,
+                name: req.name,
+                description: req.description,
+                promotion_type: req.promotion_type,
+                value,
+                start_date: req.start_date,
+                end_date: req.end_date,
+                is_active: req.is_active,
+                usage_limit: req.usage_limit,
+                times_used: req.times_used,
+                priority: req.priority.unwrap_or(0),
+                is_stackable: req.is_stackable.unwrap_or(false),
+                apply_multiple: req.apply_multiple.unwrap_or(false),
+                max_applications: req.max_applications,
+                limit_per_customer: req.limit_per_customer,
+                limit_reset_period: req.limit_reset_period,
+                sponsor_supplier_id: req.sponsor_supplier_id,
+                supplier_funding_pct: req.supplier_funding_pct,
+                product_ids: req.product_ids.unwrap_or_default(),
+            },
+        )
         .await?;
 
     uow.commit().await?;

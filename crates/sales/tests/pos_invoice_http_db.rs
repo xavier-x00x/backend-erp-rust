@@ -513,13 +513,11 @@ async fn invoice_menerapkan_promo_dan_mencatat_riwayat() {
     .expect("hitung riwayat");
     assert_eq!(count, 1);
 
-    let times_used: i32 = sqlx::query_scalar(
-        "SELECT times_used FROM promotions WHERE id = ?",
-    )
-    .bind(promotion_id.to_string())
-    .fetch_one(&pool)
-    .await
-    .expect("baca times_used");
+    let times_used: i32 = sqlx::query_scalar("SELECT times_used FROM promotions WHERE id = ?")
+        .bind(promotion_id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("baca times_used");
     assert_eq!(times_used, 1);
 
     let usage_count: i64 = sqlx::query_scalar(
@@ -651,7 +649,12 @@ async fn invoice_konkuren_promo_kuota_satu() {
     });
 
     let (r1, r2) = tokio::join!(
-        send(&app1, "POST", "/api/v1/sales/pos-invoices", Some(body.clone())),
+        send(
+            &app1,
+            "POST",
+            "/api/v1/sales/pos-invoices",
+            Some(body.clone())
+        ),
         send(&app2, "POST", "/api/v1/sales/pos-invoices", Some(body)),
     );
 
@@ -668,10 +671,11 @@ async fn invoice_konkuren_promo_kuota_satu() {
         .expect("baca times_used");
     assert_eq!(times_used, 1);
 
-    let invoice_count: i64 = sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM pos_invoices")
-        .fetch_one(&pool)
-        .await
-        .expect("hitung invoice");
+    let invoice_count: i64 =
+        sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM pos_invoices")
+            .fetch_one(&pool)
+            .await
+            .expect("hitung invoice");
     assert_eq!(invoice_count, 1);
 }
 
@@ -762,4 +766,637 @@ async fn invoice_membatasi_promo_per_pelanggan() {
     .await
     .expect("hitung usage");
     assert_eq!(usage_count, 1);
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_reset_limit_harian_memperbolehkan_pemakaian_setelah_kemarin() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-RESET-HARIAN", "10000.00", 10).await;
+
+    let customer_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO customers (id, code, name) VALUES (?, 'CUST-UJI-RESET', 'Pelanggan Reset')",
+    )
+    .bind(customer_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed customer");
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, limit_per_customer, limit_reset_period) \
+         VALUES (?, 'PROMO-RESET-HARIAN', 'Promo Reset Harian', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 1, 'daily')",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    // Pemakaian kemarin tidak dihitung karena reset harian.
+    let log_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_usage_logs (id, promotion_id, customer_id, product_id, usage_date, qty_used) \
+         VALUES (?, ?, ?, NULL, DATE_SUB(UTC_DATE(), INTERVAL 1 DAY), 1)",
+    )
+    .bind(log_id.to_string())
+    .bind(promotion_id.to_string())
+    .bind(customer_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed usage log kemarin");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_tanpa_reset_limit_memblokir_pemakaian_kedua() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-TANPA-RESET", "10000.00", 10).await;
+
+    let customer_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO customers (id, code, name) VALUES (?, 'CUST-UJI-TANPA-RESET', 'Pelanggan Tanpa Reset')")
+        .bind(customer_id.to_string())
+        .execute(&pool)
+        .await
+        .expect("seed customer");
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, limit_per_customer) \
+         VALUES (?, 'PROMO-TANPA-RESET', 'Promo Tanpa Reset', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 1)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "0");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_memisahkan_beban_promo_ke_supplier() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-SPLIT-BEBAN", "10000.00", 10).await;
+
+    let supplier_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO suppliers (id, code, name) VALUES (?, ?, 'Supplier Split')")
+        .bind(supplier_id.to_string())
+        .bind(format!("SUP-SPLIT-{}", supplier_id))
+        .execute(&pool)
+        .await
+        .expect("seed supplier");
+
+    let customer_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO customers (id, code, name) VALUES (?, 'CUST-UJI-SPLIT', 'Pelanggan Split')",
+    )
+    .bind(customer_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed customer");
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, sponsor_supplier_id, supplier_funding_pct) \
+         VALUES (?, 'PROMO-SPLIT-BEBAN', 'Promo Split Beban', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, ?, 30.00)",
+    )
+    .bind(promotion_id.to_string())
+    .bind(supplier_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "customer_id": customer_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
+
+    let store_burden: bigdecimal::BigDecimal =
+        sqlx::query_scalar("SELECT store_burden FROM sales_item_promotions WHERE promotion_id = ?")
+            .bind(promotion_id.to_string())
+            .fetch_one(&pool)
+            .await
+            .expect("baca store burden");
+    let supplier_burden: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT supplier_burden FROM sales_item_promotions WHERE promotion_id = ?",
+    )
+    .bind(promotion_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("baca supplier burden");
+    assert_eq!(store_burden.to_string(), "700.0000");
+    assert_eq!(supplier_burden.to_string(), "300.0000");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_menerapkan_reward_free_item() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-FREEITEM", "10000.00", 10).await;
+
+    let mut conn = pool.acquire().await.expect("conn");
+    for statement in [
+        "DELETE FROM sales_item_promotions",
+        "DELETE FROM promotion_usage_logs",
+        "DELETE FROM promotion_rewards",
+        "DELETE FROM promotion_conditions",
+        "DELETE FROM promotion_target_items",
+        "DELETE FROM promotions_products",
+        "DELETE FROM promotions",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect("reset promo");
+    }
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active) \
+         VALUES (?, 'PROMO-FREEITEM', 'Promo Free Item', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'free_item', 'cart_total', NULL, 1.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["subtotal"], "20000.00");
+    assert_eq!(response["data"]["discount_amount"], "10000.00");
+    assert_eq!(response["data"]["total_amount"], "10000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_menerapkan_reward_special_price() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-SPECIAL", "10000.00", 10).await;
+
+    let mut conn = pool.acquire().await.expect("conn");
+    for statement in [
+        "DELETE FROM sales_item_promotions",
+        "DELETE FROM promotion_usage_logs",
+        "DELETE FROM promotion_rewards",
+        "DELETE FROM promotion_conditions",
+        "DELETE FROM promotion_target_items",
+        "DELETE FROM promotions_products",
+        "DELETE FROM promotions",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect("reset promo");
+    }
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active) \
+         VALUES (?, 'PROMO-SPECIAL', 'Promo Special Price', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    let reward_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'special_price', 'cart_total', NULL, 7000.00)",
+    )
+    .bind(reward_id.to_string())
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["subtotal"], "20000.00");
+    assert_eq!(response["data"]["discount_amount"], "6000.00");
+    assert_eq!(response["data"]["total_amount"], "14000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_promo_mengikuti_prioritas_stack_dan_apply_multiple() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-STACK", "10000.00", 10).await;
+
+    let high = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, priority, is_stackable, apply_multiple) \
+         VALUES (?, 'PROMO-HIGH', 'Promo High', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 10, FALSE, FALSE)",
+    )
+    .bind(high.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo high");
+    for value in ["10.00", "5.00"] {
+        sqlx::query(
+            "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+             VALUES (?, ?, 'discount_pct', 'cart_total', NULL, ?)",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(high.to_string())
+        .bind(value)
+        .execute(&pool)
+        .await
+        .expect("seed reward high");
+    }
+
+    let low = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, priority, is_stackable) \
+         VALUES (?, 'PROMO-LOW', 'Promo Low', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 5, TRUE)",
+    )
+    .bind(low.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo low");
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 20.00)",
+    )
+    .bind(Uuid::now_v7().to_string())
+    .bind(low.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward low");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+    let invoice = || {
+        json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })
+    };
+
+    // Promo prioritas tertinggi tidak stackable: hanya reward pertamanya.
+    let (status, response) =
+        send(&app, "POST", "/api/v1/sales/pos-invoices", Some(invoice())).await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
+
+    // Promo high kini stackable dan apply_multiple: semua reward ikut.
+    sqlx::query("UPDATE promotions SET is_stackable = TRUE, apply_multiple = TRUE WHERE id = ?")
+        .bind(high.to_string())
+        .execute(&pool)
+        .await
+        .expect("update promo high");
+    let (status, response) =
+        send(&app, "POST", "/api/v1/sales/pos-invoices", Some(invoice())).await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "3500.00");
+
+    // max_applications membatasi jumlah reward yang dipakai.
+    sqlx::query("UPDATE promotions SET max_applications = 1 WHERE id = ?")
+        .bind(high.to_string())
+        .execute(&pool)
+        .await
+        .expect("update max applications");
+    let (status, response) =
+        send(&app, "POST", "/api/v1/sales/pos-invoices", Some(invoice())).await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "3000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_reward_tidak_berlaku_tidak_menghabiskan_jatah() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-REWARD", "10000.00", 10).await;
+    let other_product_id = seed_product(&pool, "SKU-UJI-OTHER", "5000.00", 10).await;
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, apply_multiple) \
+         VALUES (?, 'PROMO-REWARD', 'Promo Reward', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, FALSE)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    // Reward pertama tidak berlaku karena produknya tidak ada di keranjang.
+    for (target_id, target_type, value) in [
+        (Some(other_product_id), "product", "50.00"),
+        (None, "cart_total", "10.00"),
+    ] {
+        sqlx::query(
+            "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+             VALUES (?, ?, 'discount_pct', ?, ?, ?)",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(promotion_id.to_string())
+        .bind(target_type)
+        .bind(target_id.map(|id| id.to_string()))
+        .bind(value)
+        .execute(&pool)
+        .await
+        .expect("seed reward");
+    }
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_reward_rounding_nol_tidak_menghabiskan_jatah() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-ROUND", "10000.00", 10).await;
+
+    let promotion_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, apply_multiple) \
+         VALUES (?, 'PROMO-ROUND', 'Promo Rounding', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, FALSE)",
+    )
+    .bind(promotion_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo");
+
+    // Reward pertama membulat menjadi 0.00, jadi tidak boleh memakai jatah.
+    for (reward_type, value) in [("discount_fixed", "0.001"), ("discount_pct", "10.00")] {
+        sqlx::query(
+            "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+             VALUES (?, ?, ?, 'cart_total', NULL, ?)",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(promotion_id.to_string())
+        .bind(reward_type)
+        .bind(value)
+        .execute(&pool)
+        .await
+        .expect("seed reward");
+    }
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
+}
+
+#[tokio::test]
+#[serial]
+async fn invoice_promo_non_stackable_tanpa_diskon_tidak_memblokir() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-BLOCK", "10000.00", 10).await;
+    let other_product_id = seed_product(&pool, "SKU-UJI-BLOCK-OTHER", "5000.00", 10).await;
+
+    // Promo prioritas tertinggi tidak memberi diskon karena produknya tidak ada.
+    let high = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, priority, is_stackable) \
+         VALUES (?, 'PROMO-BLOCK-HIGH', 'Promo Block High', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 10, FALSE)",
+    )
+    .bind(high.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo high");
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'product', ?, 50.00)",
+    )
+    .bind(Uuid::now_v7().to_string())
+    .bind(high.to_string())
+    .bind(other_product_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward high");
+
+    // Promo prioritas lebih rendah harus tetap berlaku.
+    let low = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO promotions (id, code, name, type, value, start_date, end_date, is_active, priority, is_stackable) \
+         VALUES (?, 'PROMO-BLOCK-LOW', 'Promo Block Low', 'percentage', 0, '2026-01-01 00:00:00', '2026-12-31 23:59:59', TRUE, 5, FALSE)",
+    )
+    .bind(low.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed promo low");
+    sqlx::query(
+        "INSERT INTO promotion_rewards (id, promotion_id, reward_type, target_type, target_id, reward_value) \
+         VALUES (?, ?, 'discount_pct', 'cart_total', NULL, 10.00)",
+    )
+    .bind(Uuid::now_v7().to_string())
+    .bind(low.to_string())
+    .execute(&pool)
+    .await
+    .expect("seed reward low");
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(response["data"]["discount_amount"], "1000.00");
 }

@@ -10,6 +10,7 @@ pub mod promotion_reward_repository;
 pub mod promotion_target_item_repository;
 pub mod promotion_usage_log_repository;
 pub mod sales_item_promotion_repository;
+pub mod sales_report_repository;
 
 pub use customer_repository::SqlxCustomerRepository;
 pub use pos_invoice_repository::SqlxPosInvoiceRepository;
@@ -23,3 +24,4 @@ pub use promotion_reward_repository::SqlxPromotionRewardRepository;
 pub use promotion_target_item_repository::SqlxPromotionTargetItemRepository;
 pub use promotion_usage_log_repository::SqlxPromotionUsageLogRepository;
 pub use sales_item_promotion_repository::SqlxSalesItemPromotionRepository;
+pub use sales_report_repository::SqlxSalesReportRepository;

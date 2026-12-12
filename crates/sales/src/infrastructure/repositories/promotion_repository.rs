@@ -1,8 +1,8 @@
-use crate::domain::promotion::{Promotion, PromotionType};
+use crate::domain::promotion::{LimitResetPeriod, Promotion, PromotionType};
 use crate::infrastructure::models::PromotionRow;
 use crate::ports::PromotionRepository;
 use shared::{
-    error::{AppError, map_unique_violation},
+    error::AppError,
     time_conv::{sql_to_ts, ts_to_sql},
     uow::UnitOfWork,
 };
@@ -54,7 +54,28 @@ impl SqlxPromotionRepository {
             is_active: row.is_active,
             usage_limit: row.usage_limit,
             times_used: row.times_used,
+            priority: row.priority,
+            is_stackable: row.is_stackable,
+            apply_multiple: row.apply_multiple,
+            max_applications: row.max_applications,
             limit_per_customer: row.limit_per_customer,
+            limit_reset_period: row
+                .limit_reset_period
+                .as_deref()
+                .map(LimitResetPeriod::parse)
+                .transpose()
+                .map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("periode reset limit promo tidak valid"))
+                })?,
+            sponsor_supplier_id: row
+                .sponsor_supplier_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| {
+                    AppError::Internal(anyhow::anyhow!("sponsor supplier promo tidak valid"))
+                })?,
+            supplier_funding_pct: row.supplier_funding_pct,
             product_ids,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
@@ -67,7 +88,7 @@ impl PromotionRepository for SqlxPromotionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions WHERE id = ?",
+             usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -82,7 +103,7 @@ impl PromotionRepository for SqlxPromotionRepository {
     async fn find_by_code(&self, code: &str) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions WHERE code = ? LIMIT 1",
+             usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions WHERE code = ? LIMIT 1",
         )
         .bind(code.trim())
         .fetch_optional(&self.pool)
@@ -103,9 +124,9 @@ impl PromotionRepository for SqlxPromotionRepository {
         let search = search.map(str::trim).filter(|value| !value.is_empty());
         let rows = sqlx::query_as::<_, PromotionRow>(
             "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
-             usage_limit, times_used, limit_per_customer, created_at, updated_at FROM promotions \
+             usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions \
              WHERE (? IS NULL OR code LIKE CONCAT(?, '%') OR name LIKE CONCAT(?, '%')) \
-             ORDER BY name ASC, id ASC LIMIT ? OFFSET ?",
+             ORDER BY priority DESC, name ASC, id ASC LIMIT ? OFFSET ?",
         )
         .bind(search)
         .bind(search)
@@ -127,8 +148,8 @@ impl PromotionRepository for SqlxPromotionRepository {
 
         sqlx::query(
             "INSERT INTO promotions (id, code, name, description, type, value, start_date, \
-             end_date, is_active, usage_limit, times_used, limit_per_customer, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             end_date, is_active, usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(promotion.id.to_string())
         .bind(&promotion.code)
@@ -141,12 +162,21 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.is_active)
         .bind(promotion.usage_limit)
         .bind(promotion.times_used)
+        .bind(promotion.priority)
+        .bind(promotion.is_stackable)
+        .bind(promotion.apply_multiple)
+        .bind(promotion.max_applications)
         .bind(promotion.limit_per_customer)
+        .bind(promotion.limit_reset_period.map(|p| p.as_str().to_string()))
+        .bind(promotion.sponsor_supplier_id.map(|id| id.to_string()))
+        .bind(&promotion.supplier_funding_pct)
         .bind(ts_to_sql(promotion.created_at))
         .bind(ts_to_sql(promotion.updated_at))
         .execute(&mut *tx)
         .await
-        .map_err(|err| map_unique_violation(err, "kode promo sudah dipakai"))?;
+        .map_err(|err| {
+            shared::error::map_write_violation(err, "kode promo sudah dipakai", "supplier sponsor tidak ditemukan")
+        })?;
 
         for product_id in &promotion.product_ids {
             sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
@@ -172,7 +202,8 @@ impl PromotionRepository for SqlxPromotionRepository {
         let result = sqlx::query(
             "UPDATE promotions SET code = ?, name = ?, description = ?, type = ?, value = ?, \
              start_date = ?, end_date = ?, is_active = ?, usage_limit = ?, times_used = ?, \
-             updated_at = ? WHERE id = ?",
+             priority = ?, is_stackable = ?, apply_multiple = ?, max_applications = ?, \
+             limit_per_customer = ?, limit_reset_period = ?, sponsor_supplier_id = ?, supplier_funding_pct = ?, updated_at = ? WHERE id = ?",
         )
         .bind(&promotion.code)
         .bind(&promotion.name)
@@ -184,11 +215,21 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(promotion.is_active)
         .bind(promotion.usage_limit)
         .bind(promotion.times_used)
+        .bind(promotion.priority)
+        .bind(promotion.is_stackable)
+        .bind(promotion.apply_multiple)
+        .bind(promotion.max_applications)
+        .bind(promotion.limit_per_customer)
+        .bind(promotion.limit_reset_period.map(|p| p.as_str().to_string()))
+        .bind(promotion.sponsor_supplier_id.map(|id| id.to_string()))
+        .bind(&promotion.supplier_funding_pct)
         .bind(ts_to_sql(promotion.updated_at))
         .bind(promotion.id.to_string())
         .execute(uow.conn())
         .await
-        .map_err(|err| map_unique_violation(err, "kode promo sudah dipakai"))?;
+        .map_err(|err| {
+            shared::error::map_write_violation(err, "kode promo sudah dipakai", "supplier sponsor tidak ditemukan")
+        })?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("promo tidak ditemukan"));
@@ -213,7 +254,6 @@ impl PromotionRepository for SqlxPromotionRepository {
         Ok(())
     }
 
-
     async fn increment_times_used(
         &self,
         uow: &mut UnitOfWork<'_>,
@@ -228,17 +268,12 @@ impl PromotionRepository for SqlxPromotionRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn lock(
-        &self,
-        uow: &mut UnitOfWork<'_>,
-        id: Uuid,
-    ) -> Result<(), AppError> {
-        let _ = sqlx::query_scalar::<_, String>(
-            "SELECT id FROM promotions WHERE id = ? FOR UPDATE",
-        )
-        .bind(id.to_string())
-        .fetch_optional(uow.conn())
-        .await?;
+    async fn lock(&self, uow: &mut UnitOfWork<'_>, id: Uuid) -> Result<(), AppError> {
+        let _ =
+            sqlx::query_scalar::<_, String>("SELECT id FROM promotions WHERE id = ? FOR UPDATE")
+                .bind(id.to_string())
+                .fetch_optional(uow.conn())
+                .await?;
         Ok(())
     }
 

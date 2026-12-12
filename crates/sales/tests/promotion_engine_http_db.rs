@@ -292,6 +292,267 @@ async fn target_item_and_usage_log_http() {
 
 #[tokio::test]
 #[serial]
+async fn condition_update_edge_cases_http() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let promotion_id = seed_promotion(&pool).await;
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    // Buat condition awal.
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-conditions",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "2.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let id = response["data"]["id"].as_str().expect("id").to_string();
+
+    // Update dengan tipe syarat tidak dikenal -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-conditions/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "unknown",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "2.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Update dengan tipe target tidak dikenal -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-conditions/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "min_qty",
+            "target_type": "unknown",
+            "target_id": null,
+            "required_value": "2.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Update dengan nilai negatif -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-conditions/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "-1.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Update id tidak ada -> 404.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-conditions/{}", Uuid::now_v7()),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "2.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Path UUID tidak valid -> 400.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        "/api/v1/sales/promotion-conditions/not-a-uuid",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "condition_type": "min_qty",
+            "target_type": "product",
+            "target_id": null,
+            "required_value": "2.00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[serial]
+async fn reward_update_edge_cases_http() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let promotion_id = seed_promotion(&pool).await;
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/promotion-rewards",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5000.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let id = response["data"]["id"].as_str().expect("id").to_string();
+
+    // reward_type tidak dikenal -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "unknown",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // target_type tidak dikenal -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "unknown",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // reward_value negatif -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "-1.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // max_discount_amount negatif -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": "-1.00",
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // limit_per_customer negatif -> 422.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{id}"),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": null,
+            "limit_per_customer": -1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // id tidak ada -> 404.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        &format!("/api/v1/sales/promotion-rewards/{}", Uuid::now_v7()),
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // path UUID tidak valid -> 400.
+    let (status, _) = send(
+        &app,
+        "PUT",
+        "/api/v1/sales/promotion-rewards/not-a-uuid",
+        Some(json!({
+            "promotion_id": promotion_id.to_string(),
+            "reward_type": "discount_fixed",
+            "target_type": "product",
+            "target_id": null,
+            "reward_value": "5.00",
+            "max_discount_amount": null,
+            "limit_per_customer": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[serial]
 async fn invalid_uuid_and_unknown_enum_http() {
     let pool = test_pool().await;
     reset_all(&pool).await;
@@ -299,7 +560,13 @@ async fn invalid_uuid_and_unknown_enum_http() {
     let app = router().with_state(state);
 
     // Invalid UUID in path.
-    let (status, _) = send(&app, "GET", "/api/v1/sales/promotion-conditions/not-a-uuid", None).await;
+    let (status, _) = send(
+        &app,
+        "GET",
+        "/api/v1/sales/promotion-conditions/not-a-uuid",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // Invalid UUID in request body.
