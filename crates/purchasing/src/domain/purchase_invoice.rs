@@ -79,19 +79,37 @@ impl PurchaseInvoice {
 
     /// Bayar tagihan (penuh atau sebagian).
     pub fn pay(&mut self, amount: BigDecimal, at: Timestamp) -> Result<(), PurchaseInvoiceError> {
+        self.pay_with_supplier_credit(amount, BigDecimal::from(0), at)
+    }
+
+    /// Bayar tagihan dengan kredit beban promo supplier.
+    ///
+    /// `amount` adalah kas yang dibayar, `credit` adalah potongan beban
+    /// supplier yang sudah ditanggung toko saat promo. Total yang diakui
+    /// adalah `amount + credit`.
+    pub fn pay_with_supplier_credit(
+        &mut self,
+        amount: BigDecimal,
+        credit: BigDecimal,
+        at: Timestamp,
+    ) -> Result<(), PurchaseInvoiceError> {
         if self.status == STATUS_PAID {
             return Err(PurchaseInvoiceError::SudahDibayar);
         }
         let zero = BigDecimal::from(0);
-        if amount <= zero {
+        if amount < zero || credit < zero {
+            return Err(PurchaseInvoiceError::NominalNegatif);
+        }
+        if amount == zero && credit == zero {
             return Err(PurchaseInvoiceError::JumlahTidakValid);
         }
         let remaining = self.total_amount.clone() - self.paid_amount.clone();
-        if amount > remaining {
+        let applied = amount.clone() + credit.clone();
+        if applied > remaining {
             return Err(PurchaseInvoiceError::MelebihiSisa);
         }
 
-        self.paid_amount = self.paid_amount.clone() + amount;
+        self.paid_amount = self.paid_amount.clone() + applied;
         if self.paid_amount == self.total_amount {
             self.status = STATUS_PAID.to_string();
         }
