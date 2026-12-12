@@ -22,10 +22,166 @@ impl SqlxStockTransferPlanningRepository {
 impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
     async fn find_planning_data(
         &self,
-        _store_id: Uuid,
+        store_id: Uuid,
     ) -> Result<Vec<StockTransferPlanningData>, AppError> {
-        // Simplified: no store_product_assortments table in Rust; return empty.
-        Ok(vec![])
+        let dest_wh: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM warehouses WHERE store_id = ? AND is_active = TRUE ORDER BY created_at ASC LIMIT 1",
+        )
+        .bind(store_id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        let dest_wh = match dest_wh {
+            Some(v) => v,
+            None => return Ok(vec![]),
+        };
+
+        let mut src_wh: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM warehouses WHERE store_id IS NULL AND is_active = TRUE ORDER BY created_at ASC LIMIT 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        if src_wh.is_none() {
+            let rows: Vec<(String, Option<String>)> =
+                sqlx::query_as("SELECT id, store_id FROM warehouses WHERE is_active = TRUE")
+                    .fetch_all(&self.pool)
+                    .await?;
+            for (id, sid) in rows {
+                if id == dest_wh {
+                    continue;
+                }
+                if sid.as_deref() == Some(store_id.to_string().as_str()) {
+                    continue;
+                }
+                src_wh = Some(id);
+                break;
+            }
+        }
+        let src_wh = match src_wh {
+            Some(v) => v,
+            None => return Ok(vec![]),
+        };
+
+        let mut product_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT product_id FROM inventory_stocks WHERE warehouse_id = ?",
+        )
+        .bind(&dest_wh)
+        .fetch_all(&self.pool)
+        .await?;
+        let src_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT product_id FROM inventory_stocks WHERE warehouse_id = ?",
+        )
+        .bind(&src_wh)
+        .fetch_all(&self.pool)
+        .await?;
+        for id in src_ids {
+            if !product_ids.contains(&id) {
+                product_ids.push(id);
+            }
+        }
+
+        let has_base_uom: bool = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'base_uom_id'",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap_or(0) > 0;
+
+        let mut list = Vec::new();
+        for pid_str in product_ids {
+            let product_id = match Uuid::parse_str(&pid_str) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            let prod: Option<String> =
+                sqlx::query_scalar("SELECT name FROM products WHERE id = ? AND is_active = TRUE")
+                    .bind(&pid_str)
+                    .fetch_optional(&self.pool)
+                    .await?;
+            let product_name = match prod {
+                Some(v) => v,
+                None => continue,
+            };
+            let mut uom_id: Option<Uuid> = None;
+            if has_base_uom {
+                let base: Option<String> =
+                    sqlx::query_scalar("SELECT base_uom_id FROM products WHERE id = ?")
+                        .bind(&pid_str)
+                        .fetch_optional(&self.pool)
+                        .await
+                        .unwrap_or(None);
+                if let Some(v) = base
+                    && let Ok(id) = Uuid::parse_str(&v)
+                {
+                    uom_id = Some(id);
+                }
+            }
+            if uom_id.is_none() {
+                let fallback: Option<String> =
+                    sqlx::query_scalar("SELECT id FROM uoms ORDER BY created_at ASC LIMIT 1")
+                        .fetch_optional(&self.pool)
+                        .await
+                        .unwrap_or(None);
+                if let Some(v) = fallback
+                    && let Ok(id) = Uuid::parse_str(&v)
+                {
+                    uom_id = Some(id);
+                }
+            }
+            let uom_id = match uom_id {
+                Some(v) => v,
+                None => continue,
+            };
+            let uom_code: Option<String> = sqlx::query_scalar("SELECT code FROM uoms WHERE id = ?")
+                .bind(uom_id.to_string())
+                .fetch_optional(&self.pool)
+                .await
+                .unwrap_or(None);
+
+            let current_stock: Option<i32> = sqlx::query_scalar(
+                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+            )
+            .bind(&dest_wh)
+            .bind(&pid_str)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap_or(None);
+
+            let dc_available_stock: Option<i32> = sqlx::query_scalar(
+                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+            )
+            .bind(&src_wh)
+            .bind(&pid_str)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap_or(None);
+
+            let has_bom: bool = sqlx::query_scalar::<_, i64>(
+                "SELECT COUNT(*) FROM product_compositions WHERE parent_product_id = ? AND deleted_at IS NULL",
+            )
+            .bind(&pid_str)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap_or(0)
+                > 0;
+
+            list.push(StockTransferPlanningData {
+                store_id,
+                destination_warehouse_id: Uuid::parse_str(&dest_wh).unwrap_or(Uuid::nil()),
+                source_warehouse_id: Uuid::parse_str(&src_wh).unwrap_or(Uuid::nil()),
+                product_id,
+                product_name,
+                uom_id,
+                uom_code: uom_code.unwrap_or_else(|| "PCS".to_string()),
+                default_lead_time_days: 1,
+                average_daily_sales: bigdecimal::BigDecimal::from(0),
+                safety_stock_qty: bigdecimal::BigDecimal::from(0),
+                max_stock_qty: bigdecimal::BigDecimal::from(100),
+                current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
+                dc_available_stock: bigdecimal::BigDecimal::from(dc_available_stock.unwrap_or(0)),
+                has_bom,
+            });
+        }
+        Ok(list)
     }
 
     async fn save(&self, plan: &StockTransferPlanning) -> Result<(), AppError> {

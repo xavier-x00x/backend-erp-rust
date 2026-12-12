@@ -21,6 +21,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("matikan FK");
+    sqlx::query("DELETE FROM stock_transfer_plannings")
+        .execute(&mut *conn)
+        .await
+        .expect("reset stp");
     sqlx::query("DELETE FROM stock_transfer_items")
         .execute(&mut *conn)
         .await
@@ -471,4 +475,109 @@ async fn stock_transfer_receive_auto_return() {
     .unwrap();
     assert_eq!(from_qty, 5);
     assert_eq!(to_qty, 3);
+}
+
+#[tokio::test]
+#[serial]
+async fn stock_transfer_planning_calculate_and_pending_ok() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let store_id = uuid::Uuid::now_v7().to_string();
+    let dest_wh = uuid::Uuid::now_v7().to_string();
+    let src_wh = uuid::Uuid::now_v7().to_string();
+    let product_id = uuid::Uuid::now_v7().to_string();
+    let uom_id = uuid::Uuid::now_v7().to_string();
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&store_id)
+        .bind("S1")
+        .bind("Store 1")
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&dest_wh)
+    .bind(&store_id)
+    .bind("W1")
+    .bind("W1")
+    .bind(true)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&src_wh)
+    .bind(Option::<String>::None)
+    .bind("DC1")
+    .bind("DC1")
+    .bind(true)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(&uom_id)
+        .bind("PCS")
+        .bind("Pieces")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO products (id, sku, name, price, is_active) VALUES (?, ?, ?, ?, ?)")
+        .bind(&product_id)
+        .bind("P1")
+        .bind("Product 1")
+        .bind(10.0)
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    for (wh, qty) in [(&dest_wh, 10), (&src_wh, 5)] {
+        let stock_id = uuid::Uuid::now_v7().to_string();
+        sqlx::query(
+            "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(&stock_id)
+        .bind(wh)
+        .bind(&product_id)
+        .bind(qty)
+        .bind("5.00")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    }
+    drop(conn);
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-transfer-plans/calculate")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"store_id": store_id, "force_recal": true}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!(
+            "/api/v1/inventory/stock-transfer-plans/pending?store_id={}",
+            store_id
+        ))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let items = value["data"].as_array().unwrap();
+    assert!(!items.is_empty());
 }
