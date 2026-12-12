@@ -6,6 +6,7 @@ use crate::{
 use shared::{error::AppError, time_conv::ts_to_sql};
 use sqlx::MySqlPool;
 use std::convert::TryInto;
+use std::str::FromStr;
 use uuid::Uuid;
 
 pub struct SqlxProductionPlanRepository {
@@ -54,14 +55,37 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let prod: Option<String> =
-                sqlx::query_scalar("SELECT name FROM products WHERE id = ? AND is_active = TRUE")
-                    .bind(&pid_str)
-                    .fetch_optional(&self.pool)
-                    .await?;
+            let prod: Option<String> = sqlx::query_scalar("SELECT name FROM products WHERE id = ?")
+                .bind(&pid_str)
+                .fetch_optional(&self.pool)
+                .await?;
             let product_name = match prod {
                 Some(v) => v,
                 None => continue,
+            };
+
+            let spa: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT CAST(average_daily_sales AS CHAR), CAST(safety_stock_qty AS CHAR), CAST(max_stock_qty AS CHAR)                  FROM store_product_assortments WHERE product_id = ? AND deleted_at IS NULL                  ORDER BY created_at ASC LIMIT 1",
+            )
+            .bind(&pid_str)
+            .fetch_optional(&self.pool)
+            .await
+            .unwrap_or(None);
+            let (average_daily_sales, safety_stock_qty, max_stock_qty) = match spa {
+                Some((avg, safety, maxq)) => (
+                    avg.and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                        .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
+                    safety
+                        .and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                        .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
+                    maxq.and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                        .unwrap_or_else(|| bigdecimal::BigDecimal::from(100)),
+                ),
+                None => (
+                    bigdecimal::BigDecimal::from(0),
+                    bigdecimal::BigDecimal::from(0),
+                    bigdecimal::BigDecimal::from(100),
+                ),
             };
 
             let mut uom_id: Option<Uuid> = None;
@@ -100,7 +124,7 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 .await?;
 
             let current_stock: Option<i32> = sqlx::query_scalar(
-                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+                "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(warehouse_id.to_string())
             .bind(product_id.to_string())
@@ -125,9 +149,9 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 uom_id,
                 uom_code: uom_code.unwrap_or_else(|| "PCS".to_string()),
                 default_lead_time_days: 1,
-                average_daily_sales: bigdecimal::BigDecimal::from(0),
-                safety_stock_qty: bigdecimal::BigDecimal::from(0),
-                max_stock_qty: bigdecimal::BigDecimal::from(100),
+                average_daily_sales: average_daily_sales.clone(),
+                safety_stock_qty: safety_stock_qty.clone(),
+                max_stock_qty: max_stock_qty.clone(),
                 current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
                 pending_transfer_demand,
             });

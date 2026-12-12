@@ -6,6 +6,7 @@ use crate::{
 use shared::{error::AppError, time_conv::ts_to_sql};
 use sqlx::MySqlPool;
 use std::convert::TryInto;
+use std::str::FromStr;
 use uuid::Uuid;
 
 pub struct SqlxStockTransferPlanningRepository {
@@ -61,6 +62,141 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
             None => return Ok(vec![]),
         };
 
+        let has_base_uom: bool = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'base_uom_id'",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap_or(0) > 0;
+
+        let assortment_rows: Vec<(String, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT product_id, CAST(average_daily_sales AS CHAR), CAST(safety_stock_qty AS CHAR), CAST(max_stock_qty AS CHAR), COALESCE(source_warehouse_id, '') FROM store_product_assortments WHERE store_id = ? AND supply_source = 'CENTRAL_DC' AND deleted_at IS NULL"
+        )
+        .bind(store_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        if !assortment_rows.is_empty() {
+            let mut list = Vec::new();
+            for (pid_str, avg, safety, maxq, src_override) in assortment_rows {
+                let product_id = match Uuid::parse_str(&pid_str) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
+                let prod: Option<String> =
+                    sqlx::query_scalar("SELECT name FROM products WHERE id = ?")
+                        .bind(&pid_str)
+                        .fetch_optional(&self.pool)
+                        .await?;
+                let product_name = match prod {
+                    Some(v) => v,
+                    None => continue,
+                };
+
+                let mut uom_id: Option<Uuid> = None;
+                if has_base_uom {
+                    let base: Option<String> =
+                        sqlx::query_scalar("SELECT base_uom_id FROM products WHERE id = ?")
+                            .bind(&pid_str)
+                            .fetch_optional(&self.pool)
+                            .await
+                            .unwrap_or(None);
+                    if let Some(v) = base
+                        && let Ok(id) = Uuid::parse_str(&v)
+                    {
+                        uom_id = Some(id);
+                    }
+                }
+                if uom_id.is_none() {
+                    let fallback: Option<String> =
+                        sqlx::query_scalar("SELECT id FROM uoms ORDER BY created_at ASC LIMIT 1")
+                            .fetch_optional(&self.pool)
+                            .await
+                            .unwrap_or(None);
+                    if let Some(v) = fallback
+                        && let Ok(id) = Uuid::parse_str(&v)
+                    {
+                        uom_id = Some(id);
+                    }
+                }
+                let uom_id = match uom_id {
+                    Some(v) => v,
+                    None => continue,
+                };
+                let uom_code: Option<String> =
+                    sqlx::query_scalar("SELECT code FROM uoms WHERE id = ?")
+                        .bind(uom_id.to_string())
+                        .fetch_optional(&self.pool)
+                        .await
+                        .unwrap_or(None);
+
+                let src_wh_use = if let Some(v) = src_override
+                    && !v.is_empty()
+                {
+                    v
+                } else {
+                    src_wh.clone()
+                };
+
+                let current_stock: Option<i32> = sqlx::query_scalar(
+                    "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+                )
+                .bind(&dest_wh)
+                .bind(&pid_str)
+                .fetch_optional(&self.pool)
+                .await
+                .unwrap_or(None);
+
+                let dc_available_stock: Option<i32> = sqlx::query_scalar(
+                    "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+                )
+                .bind(&src_wh_use)
+                .bind(&pid_str)
+                .fetch_optional(&self.pool)
+                .await
+                .unwrap_or(None);
+
+                let has_bom: bool = sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*) FROM product_compositions WHERE product_id = ?",
+                )
+                .bind(&pid_str)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap_or(0)
+                    > 0;
+
+                let avg_dec = avg
+                    .and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                    .unwrap_or_else(|| bigdecimal::BigDecimal::from(0));
+                let safety_dec = safety
+                    .and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                    .unwrap_or_else(|| bigdecimal::BigDecimal::from(0));
+                let max_dec = maxq
+                    .and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
+                    .unwrap_or_else(|| bigdecimal::BigDecimal::from(0));
+
+                list.push(StockTransferPlanningData {
+                    store_id,
+                    destination_warehouse_id: Uuid::parse_str(&dest_wh).unwrap_or(Uuid::nil()),
+                    source_warehouse_id: Uuid::parse_str(&src_wh_use).unwrap_or(Uuid::nil()),
+                    product_id,
+                    product_name,
+                    uom_id,
+                    uom_code: uom_code.unwrap_or_else(|| "PCS".to_string()),
+                    default_lead_time_days: 2,
+                    average_daily_sales: avg_dec,
+                    safety_stock_qty: safety_dec,
+                    max_stock_qty: max_dec,
+                    current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
+                    dc_available_stock: bigdecimal::BigDecimal::from(
+                        dc_available_stock.unwrap_or(0),
+                    ),
+                    has_bom,
+                });
+            }
+            return Ok(list);
+        }
+
         let mut product_ids: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT product_id FROM inventory_stocks WHERE warehouse_id = ?",
         )
@@ -79,24 +215,16 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
             }
         }
 
-        let has_base_uom: bool = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'base_uom_id'",
-        )
-        .fetch_one(&self.pool)
-        .await
-        .unwrap_or(0) > 0;
-
         let mut list = Vec::new();
         for pid_str in product_ids {
             let product_id = match Uuid::parse_str(&pid_str) {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let prod: Option<String> =
-                sqlx::query_scalar("SELECT name FROM products WHERE id = ? AND is_active = TRUE")
-                    .bind(&pid_str)
-                    .fetch_optional(&self.pool)
-                    .await?;
+            let prod: Option<String> = sqlx::query_scalar("SELECT name FROM products WHERE id = ?")
+                .bind(&pid_str)
+                .fetch_optional(&self.pool)
+                .await?;
             let product_name = match prod {
                 Some(v) => v,
                 None => continue,
@@ -138,7 +266,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                 .unwrap_or(None);
 
             let current_stock: Option<i32> = sqlx::query_scalar(
-                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+                "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(&dest_wh)
             .bind(&pid_str)
@@ -147,7 +275,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
             .unwrap_or(None);
 
             let dc_available_stock: Option<i32> = sqlx::query_scalar(
-                "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+                "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(&src_wh)
             .bind(&pid_str)

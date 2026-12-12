@@ -534,7 +534,7 @@ async fn stock_transfer_planning_calculate_and_pending_ok() {
         .execute(&mut *conn)
         .await
         .unwrap();
-    for (wh, qty) in [(&dest_wh, 10), (&src_wh, 5)] {
+    for (wh, qty) in [(&dest_wh, 0), (&src_wh, 5)] {
         let stock_id = uuid::Uuid::now_v7().to_string();
         sqlx::query(
             "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)",
