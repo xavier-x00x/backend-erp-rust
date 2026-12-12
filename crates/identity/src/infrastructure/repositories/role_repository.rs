@@ -140,18 +140,20 @@ impl RoleRepository for SqlxRoleRepository {
         let Some((nama, deleted_at)) = baris else {
             return Err(AppError::not_found("role tidak ditemukan"));
         };
+        if deleted_at.is_some() {
+            // Sudah terhapus: hapus ulang tetap sukses tanpa mengubah apa pun.
+            return Ok(());
+        }
 
         // User menyimpan nama role sebagai teks, bukan foreign key, jadi role
         // yang masih dipakai harus ditolak agar user tidak kehilangan akses.
-        if deleted_at.is_none() {
-            let dipakai: i64 =
-                sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
-                    .bind(&nama)
-                    .fetch_one(&mut *tx)
-                    .await?;
-            if dipakai > 0 {
-                return Err(AppError::conflict("role masih dipakai user"));
-            }
+        let dipakai: i64 =
+            sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
+                .bind(&nama)
+                .fetch_one(&mut *tx)
+                .await?;
+        if dipakai > 0 {
+            return Err(AppError::conflict("role masih dipakai user"));
         }
 
         sqlx::query(
@@ -263,14 +265,19 @@ impl RoleRepository for SqlxRoleRepository {
         let now = shared::time_conv::ts_to_sql(jiff::Timestamp::now());
         let mut tx = self.pool.begin().await?;
 
-        // Cek keberadaan tanpa filter `deleted_at` agar hapus ulang tetap
-        // sukses; `NotFound` hanya untuk ID yang tidak pernah ada.
-        let ada: Option<String> = sqlx::query_scalar("SELECT id FROM permissions WHERE id = ?")
-            .bind(&permission_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if ada.is_none() {
+        // `deleted_at` dibaca tanpa filter agar hapus ulang tetap sukses;
+        // `NotFound` hanya untuk ID yang tidak pernah ada.
+        let baris: Option<Option<time::PrimitiveDateTime>> =
+            sqlx::query_scalar("SELECT deleted_at FROM permissions WHERE id = ?")
+                .bind(&permission_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(deleted_at) = baris else {
             return Err(AppError::not_found("permission tidak ditemukan"));
+        };
+        if deleted_at.is_some() {
+            // Sudah terhapus: hapus ulang tetap sukses tanpa mengubah apa pun.
+            return Ok(());
         }
 
         sqlx::query(

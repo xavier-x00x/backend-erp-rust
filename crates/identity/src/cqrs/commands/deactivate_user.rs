@@ -53,21 +53,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deactivate_user_yang_sudah_nonaktif_tetap_sukses() {
-        let repo = FakeUserRepository::new();
-        let mut user = User::new("budi@contoh.com", "hash", None, None).expect("data valid");
-        user.deactivate();
-        repo.seed(user.clone());
-
-        DeactivateUserHandler::new(&repo)
-            .handle(DeactivateUserCommand { id: user.id })
-            .await
-            .expect("nonaktifkan ulang harus sukses");
-
-        assert!(!user.is_active);
-    }
-
-    #[tokio::test]
     async fn deactivate_user_mengembalikan_not_found() {
         let repo = FakeUserRepository::new();
 

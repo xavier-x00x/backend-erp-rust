@@ -1,4 +1,4 @@
-//! Test HTTP endpoint role dan permission: update dan delete.
+//! Test HTTP endpoint role, permission, dan user: update dan delete.
 //!
 //! Memakai `noto_test` dan router identity lengkap dengan middleware auth.
 //! Token dibuat untuk user ber-role `admin` agar lolos `PermissionGuard`.
@@ -615,4 +615,65 @@ async fn hapus_permission_mencabut_akses_role() {
     .await
     .expect("hitung pemetaan sukses");
     assert_eq!(sisa, 0, "pemetaan permission terhapus harus dibuang");
+}
+
+#[tokio::test]
+#[serial]
+async fn hapus_user_ulang_tetap_204_dan_id_tak_dikenal_404() {
+    let (app, state) = app().await;
+    bersihkan(&state.pool).await;
+    let token = token_admin(&state).await;
+
+    let (status, body) = kirim(
+        &app,
+        "POST",
+        "/api/v1/identity/users",
+        &token,
+        Some(serde_json::json!({
+            "email": format!("uji-hapus-{}@contoh.com", Uuid::now_v7()),
+            "password": "rahasia123",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {body}");
+    let id = body["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, _) = kirim(
+        &app,
+        "DELETE",
+        &format!("/api/v1/identity/users/{id}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Hapus ulang idempoten: user sudah nonaktif, tetapi tetap 204.
+    let (status, _) = kirim(
+        &app,
+        "DELETE",
+        &format!("/api/v1/identity/users/{id}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let aktif: bool = sqlx::query_scalar("SELECT is_active FROM users WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&state.pool)
+        .await
+        .expect("select user sukses");
+    assert!(!aktif, "user harus tetap nonaktif");
+
+    // ID yang tidak pernah ada tetap 404.
+    let (status, _) = kirim(
+        &app,
+        "DELETE",
+        &format!("/api/v1/identity/users/{}", Uuid::now_v7()),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
