@@ -86,17 +86,13 @@ impl ChartOfAccountRepository for SqlxChartOfAccountRepository {
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let id = id.to_string();
 
-        // Cek keberadaan tanpa filter status: nonaktifkan ulang tetap sukses,
-        // dan `NotFound` hanya untuk ID yang tidak ada. Jadi hasilnya tidak
-        // bergantung pada hitungan baris yang berubah.
-        let ada: Option<String> =
-            sqlx::query_scalar("SELECT id FROM chart_of_accounts WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&self.pool)
-                .await?;
-        if ada.is_none() {
-            return Err(AppError::not_found("chart of account tidak ditemukan"));
-        }
+        shared::database::ensure_exists(
+            &self.pool,
+            "chart_of_accounts",
+            &id,
+            "chart of account tidak ditemukan",
+        )
+        .await?;
 
         sqlx::query(
             "UPDATE chart_of_accounts SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \

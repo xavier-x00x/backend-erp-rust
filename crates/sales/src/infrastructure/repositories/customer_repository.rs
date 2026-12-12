@@ -118,16 +118,8 @@ impl CustomerRepository for SqlxCustomerRepository {
     async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
         let id = id.to_string();
 
-        // Cek keberadaan tanpa filter status: nonaktifkan ulang tetap sukses,
-        // dan `NotFound` hanya untuk ID yang tidak ada. Jadi hasilnya tidak
-        // bergantung pada hitungan baris yang berubah.
-        let ada: Option<String> = sqlx::query_scalar("SELECT id FROM customers WHERE id = ?")
-            .bind(&id)
-            .fetch_optional(&self.pool)
+        shared::database::ensure_exists(&self.pool, "customers", &id, "customer tidak ditemukan")
             .await?;
-        if ada.is_none() {
-            return Err(AppError::not_found("customer tidak ditemukan"));
-        }
 
         sqlx::query(
             "UPDATE customers SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
