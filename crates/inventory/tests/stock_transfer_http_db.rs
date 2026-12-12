@@ -37,6 +37,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset ns");
+    sqlx::query("DELETE FROM store_product_assortments")
+        .execute(&mut *conn)
+        .await
+        .expect("reset spa");
     sqlx::query("DELETE FROM inventory_stocks")
         .execute(&mut *conn)
         .await
