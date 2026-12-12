@@ -3,6 +3,7 @@ use crate::domain::{
     product_supplier::ProductSupplier, purchase_invoice::PurchaseInvoice,
     purchase_invoice_item::PurchaseInvoiceItem, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
+    supplier_category::SupplierCategory,
 };
 use crate::domain::{
     purchase_order_planning::PurchaseOrderPlanning,
@@ -11,7 +12,7 @@ use crate::domain::{
 use crate::infrastructure::models::{
     GoodsReceiptItemRow, GoodsReceiptRow, ProductSupplierRow, PurchaseInvoiceItemRow,
     PurchaseInvoiceRow, PurchaseOrderItemRow, PurchaseOrderPlanningRow, PurchaseOrderRow,
-    PurchaseReturnItemRow, PurchaseReturnRow, SupplierRow,
+    PurchaseReturnItemRow, PurchaseReturnRow, SupplierCategoryRow, SupplierRow,
 };
 use shared::{
     error::AppError,
@@ -34,6 +35,20 @@ impl TryFrom<SupplierRow> for Supplier {
             email: row.email,
             phone: row.phone,
             address: row.address,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
+        })
+    }
+}
+
+impl TryFrom<SupplierCategoryRow> for SupplierCategory {
+    type Error = AppError;
+    fn try_from(row: SupplierCategoryRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: parse_uuid(&row.id, "id kategori supplier")?,
+            name: row.name,
+            description: row.description,
             is_active: row.is_active,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,

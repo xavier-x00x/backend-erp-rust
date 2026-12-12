@@ -8,4 +8,5 @@ pub mod purchase_order_planning_repository;
 pub mod purchase_order_repository;
 pub mod purchase_return_repository;
 pub mod purchasing_report_repository;
+pub mod supplier_category_repository;
 pub mod supplier_repository;

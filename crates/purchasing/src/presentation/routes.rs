@@ -8,10 +8,7 @@ use axum::{
 };
 use serde::Deserialize;
 use shared::{
-    error::AppError,
-    middleware::AuthUser,
-    permission::PermissionChecker,
-    response::ApiResponse,
+    error::AppError, middleware::AuthUser, permission::PermissionChecker, response::ApiResponse,
     state::AppState,
 };
 use uuid::Uuid;
@@ -49,10 +46,16 @@ use crate::{
                 CreatePurchaseReturnCommand, CreatePurchaseReturnHandler, CreatePurchaseReturnItem,
             },
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
+            create_supplier_category::{
+                CreateSupplierCategoryCommand, CreateSupplierCategoryHandler,
+            },
             deactivate_product_supplier::{
                 DeactivateProductSupplierCommand, DeactivateProductSupplierHandler,
             },
             deactivate_supplier::{DeactivateSupplierCommand, DeactivateSupplierHandler},
+            deactivate_supplier_category::{
+                DeactivateSupplierCategoryCommand, DeactivateSupplierCategoryHandler,
+            },
             ignore_purchase_order_planning::{IgnorePlanningCommand, IgnorePlanningHandler},
             pay_purchase_invoice::{PayPurchaseInvoiceCommand, PayPurchaseInvoiceHandler},
             post_goods_receipt::{PostGoodsReceiptCommand, PostGoodsReceiptHandler},
@@ -60,6 +63,9 @@ use crate::{
             update_product_supplier::{UpdateProductSupplierCommand, UpdateProductSupplierHandler},
             update_purchase_order_planning::{UpdatePlanningCommand, UpdatePlanningHandler},
             update_supplier::{UpdateSupplierCommand, UpdateSupplierHandler},
+            update_supplier_category::{
+                UpdateSupplierCategoryCommand, UpdateSupplierCategoryHandler,
+            },
         },
         queries::{
             ap_aging::{ApAgingHandler, ApAgingQuery},
@@ -75,6 +81,7 @@ use crate::{
             get_purchase_order_planning::{GetPlanningHandler, GetPlanningQuery},
             get_purchase_return::{GetPurchaseReturnHandler, GetPurchaseReturnQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
+            get_supplier_category::{GetSupplierCategoryHandler, GetSupplierCategoryQuery},
             list_goods_receipt_items::{
                 DEFAULT_LIMIT as GRI_DEFAULT_LIMIT, ListGoodsReceiptItemsHandler,
                 ListGoodsReceiptItemsQuery,
@@ -109,6 +116,10 @@ use crate::{
                 DEFAULT_LIMIT as PRT_DEFAULT_LIMIT, ListPurchaseReturnsHandler,
                 ListPurchaseReturnsQuery,
             },
+            list_supplier_categories::{
+                DEFAULT_LIMIT as SC_DEFAULT_LIMIT, ListSupplierCategoriesHandler,
+                ListSupplierCategoriesQuery,
+            },
             list_suppliers::{DEFAULT_LIMIT, ListSuppliersHandler, ListSuppliersQuery},
             purchasing_reports::{
                 ProductPurchaseAnalysisHandler, PurchasingSummaryHandler, ReportRange,
@@ -134,6 +145,7 @@ use crate::{
             purchase_order_repository::SqlxPurchaseOrderRepository,
             purchase_return_repository::SqlxPurchaseReturnRepository,
             purchasing_report_repository::SqlxPurchasingReportRepository,
+            supplier_category_repository::SqlxSupplierCategoryRepository,
             supplier_repository::SqlxSupplierRepository,
         },
     },
@@ -143,11 +155,12 @@ use crate::{
         CreateDirectGoodsReceiptRequest, CreateGoodsReceiptItemRequest, CreateGoodsReceiptRequest,
         CreateProductSupplierRequest, CreatePurchaseInvoiceItemRequest,
         CreatePurchaseInvoiceRequest, CreatePurchaseOrderItemRequest, CreatePurchaseOrderRequest,
-        CreatePurchaseReturnRequest, CreateSupplierRequest, GoodsReceiptItemResponse,
-        GoodsReceiptResponse, PayPurchaseInvoiceRequest, ProductSupplierResponse,
-        PurchaseInvoiceItemResponse, PurchaseInvoiceResponse, PurchaseOrderItemResponse,
-        PurchaseOrderResponse, SupplierResponse, UpdatePlanningRequest,
-        UpdateProductSupplierRequest, UpdateSupplierRequest,
+        CreatePurchaseReturnRequest, CreateSupplierCategoryRequest, CreateSupplierRequest,
+        GoodsReceiptItemResponse, GoodsReceiptResponse, PayPurchaseInvoiceRequest,
+        ProductSupplierResponse, PurchaseInvoiceItemResponse, PurchaseInvoiceResponse,
+        PurchaseOrderItemResponse, PurchaseOrderResponse, SupplierCategoryResponse,
+        SupplierResponse, UpdatePlanningRequest, UpdateProductSupplierRequest,
+        UpdateSupplierCategoryRequest, UpdateSupplierRequest,
     },
 };
 
@@ -163,6 +176,16 @@ pub fn router(state: &AppState) -> Router<AppState> {
             get(get_supplier)
                 .put(update_supplier)
                 .delete(deactivate_supplier),
+        )
+        .route(
+            "/api/v1/purchasing/supplier-categories",
+            get(list_supplier_categories).post(create_supplier_category),
+        )
+        .route(
+            "/api/v1/purchasing/supplier-categories/{id}",
+            get(get_supplier_category)
+                .put(update_supplier_category)
+                .delete(deactivate_supplier_category),
         )
         .route(
             "/api/v1/purchasing/product-suppliers",
@@ -303,7 +326,9 @@ pub fn router(state: &AppState) -> Router<AppState> {
 
 /// Kode permission Go per aksi endpoint purchasing.
 fn purchasing_permission_code(method: &Method, path: &str) -> Option<&'static str> {
-    if path.starts_with("/api/v1/purchasing/suppliers") {
+    if path.starts_with("/api/v1/purchasing/supplier-categories") {
+        Some("purchasing.supplier_categories.view")
+    } else if path.starts_with("/api/v1/purchasing/suppliers") {
         Some("purchasing.suppliers.view")
     } else if path.starts_with("/api/v1/purchasing/product-suppliers") {
         Some("purchasing.product_suppliers.view")
@@ -398,7 +423,9 @@ async fn purchasing_permission(
         .ok_or_else(|| AppError::unauthorized("belum login"))?;
 
     let Some(code) = purchasing_permission_code(req.method(), req.uri().path()) else {
-        return Err(AppError::forbidden("permission tidak didefinisikan untuk endpoint ini"));
+        return Err(AppError::forbidden(
+            "permission tidak didefinisikan untuk endpoint ini",
+        ));
     };
     if !checker.has(&user.role, code).await? {
         return Err(AppError::forbidden(format!("butuh permission {}", code)));
@@ -486,6 +513,104 @@ async fn update_supplier(
         .await?;
 
     Ok(Json(ApiResponse::ok(SupplierResponse::from(&supplier))))
+}
+
+/// `POST /api/v1/purchasing/supplier-categories` → `201` berisi kategori baru.
+async fn create_supplier_category(
+    State(state): State<AppState>,
+    Json(req): Json<CreateSupplierCategoryRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<SupplierCategoryResponse>>), AppError> {
+    let repo = SqlxSupplierCategoryRepository::new(state.pool.clone());
+
+    let category = CreateSupplierCategoryHandler::new(&repo)
+        .handle(CreateSupplierCategoryCommand {
+            name: req.name,
+            description: req.description,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(SupplierCategoryResponse::from(&category))),
+    ))
+}
+
+/// `GET /api/v1/purchasing/supplier-categories` dengan paginasi.
+async fn list_supplier_categories(
+    State(state): State<AppState>,
+    Query(params): Query<ListSupplierCategoriesParams>,
+) -> Result<Json<ApiResponse<Vec<SupplierCategoryResponse>>>, AppError> {
+    let repo = SqlxSupplierCategoryRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(SC_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+
+    let categories = ListSupplierCategoriesHandler::new(&repo)
+        .handle(ListSupplierCategoriesQuery { limit, offset })
+        .await?;
+    let data: Vec<SupplierCategoryResponse> = categories
+        .iter()
+        .map(SupplierCategoryResponse::from)
+        .collect();
+
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+/// `GET /api/v1/purchasing/supplier-categories/{id}` → `404` bila tidak ada.
+async fn get_supplier_category(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<SupplierCategoryResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id kategori supplier tidak valid"))?;
+    let repo = SqlxSupplierCategoryRepository::new(state.pool.clone());
+
+    let category = GetSupplierCategoryHandler::new(&repo)
+        .handle(GetSupplierCategoryQuery { id })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(SupplierCategoryResponse::from(
+        &category,
+    ))))
+}
+
+/// `PUT /api/v1/purchasing/supplier-categories/{id}` → `200` berisi data terbaru.
+async fn update_supplier_category(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateSupplierCategoryRequest>,
+) -> Result<Json<ApiResponse<SupplierCategoryResponse>>, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id kategori supplier tidak valid"))?;
+    let repo = SqlxSupplierCategoryRepository::new(state.pool.clone());
+
+    let category = UpdateSupplierCategoryHandler::new(&repo)
+        .handle(UpdateSupplierCategoryCommand {
+            id,
+            name: req.name,
+            description: req.description,
+            is_active: req.is_active,
+        })
+        .await?;
+
+    Ok(Json(ApiResponse::ok(SupplierCategoryResponse::from(
+        &category,
+    ))))
+}
+
+/// `DELETE /api/v1/purchasing/supplier-categories/{id}` → `204` (dinonaktifkan).
+async fn deactivate_supplier_category(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id = Uuid::parse_str(&id)
+        .map_err(|_| AppError::validation("id kategori supplier tidak valid"))?;
+    let repo = SqlxSupplierCategoryRepository::new(state.pool.clone());
+
+    DeactivateSupplierCategoryHandler::new(&repo)
+        .handle(DeactivateSupplierCategoryCommand { id })
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /api/v1/purchasing/suppliers/{id}` → `204` (supplier dinonaktifkan).
@@ -603,6 +728,12 @@ async fn deactivate_product_supplier(
         .await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ListSupplierCategoriesParams {
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 #[derive(Deserialize)]

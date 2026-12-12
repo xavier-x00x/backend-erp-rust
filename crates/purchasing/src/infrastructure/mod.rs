@@ -12,4 +12,5 @@ pub use repositories::purchase_invoice_item_repository::SqlxPurchaseInvoiceItemR
 pub use repositories::purchase_invoice_repository::SqlxPurchaseInvoiceRepository;
 pub use repositories::purchase_order_item_repository::SqlxPurchaseOrderItemRepository;
 pub use repositories::purchase_order_repository::SqlxPurchaseOrderRepository;
+pub use repositories::supplier_category_repository::SqlxSupplierCategoryRepository;
 pub use repositories::supplier_repository::SqlxSupplierRepository;

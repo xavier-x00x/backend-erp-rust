@@ -3,6 +3,7 @@ use crate::domain::{
     product_supplier::ProductSupplier, purchase_invoice::PurchaseInvoice,
     purchase_invoice_item::PurchaseInvoiceItem, purchase_order::PurchaseOrder,
     purchase_order_item::PurchaseOrderItem, supplier::Supplier,
+    supplier_category::SupplierCategory,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -68,6 +69,47 @@ impl From<&Supplier> for SupplierResponse {
             phone: supplier.phone.clone(),
             address: supplier.address.clone(),
             is_active: supplier.is_active,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreateSupplierCategoryRequest {
+    pub name: String,
+    pub description: Option<String>,
+}
+
+/// Ubah kategori supplier secara sebagian.
+///
+/// Field yang tidak dikirim memakai nilai lama. `description` yang dikirim
+/// `null` atau string kosong akan dikosongkan.
+#[derive(Deserialize)]
+pub struct UpdateSupplierCategoryRequest {
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub description: Option<Option<String>>,
+    pub is_active: Option<bool>,
+}
+
+#[derive(serde::Serialize)]
+pub struct SupplierCategoryResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub is_active: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<&SupplierCategory> for SupplierCategoryResponse {
+    fn from(category: &SupplierCategory) -> Self {
+        Self {
+            id: category.id,
+            name: category.name.clone(),
+            description: category.description.clone(),
+            is_active: category.is_active,
+            created_at: category.created_at.to_string(),
+            updated_at: category.updated_at.to_string(),
         }
     }
 }

@@ -9,6 +9,7 @@ pub mod purchase_order_planning;
 pub mod purchase_return;
 pub mod purchasing_report;
 pub mod supplier;
+pub mod supplier_category;
 
 pub use goods_receipt::GoodsReceipt;
 pub use goods_receipt_item::GoodsReceiptItem;
@@ -20,3 +21,4 @@ pub use purchase_order_item::PurchaseOrderItem;
 pub use purchase_order_planning::PurchaseOrderPlanning;
 pub use purchase_return::{PurchaseReturn, PurchaseReturnItem};
 pub use supplier::Supplier;
+pub use supplier_category::SupplierCategory;

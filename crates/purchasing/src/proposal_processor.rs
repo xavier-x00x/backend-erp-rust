@@ -23,29 +23,42 @@ use crate::{
         commands::{
             create_product_supplier::{CreateProductSupplierCommand, CreateProductSupplierHandler},
             create_supplier::{CreateSupplierCommand, CreateSupplierHandler},
+            create_supplier_category::{
+                CreateSupplierCategoryCommand, CreateSupplierCategoryHandler,
+            },
             deactivate_product_supplier::{
                 DeactivateProductSupplierCommand, DeactivateProductSupplierHandler,
             },
             deactivate_supplier::{DeactivateSupplierCommand, DeactivateSupplierHandler},
+            deactivate_supplier_category::{
+                DeactivateSupplierCategoryCommand, DeactivateSupplierCategoryHandler,
+            },
             update_product_supplier::{UpdateProductSupplierCommand, UpdateProductSupplierHandler},
             update_supplier::{UpdateSupplierCommand, UpdateSupplierHandler},
+            update_supplier_category::{
+                UpdateSupplierCategoryCommand, UpdateSupplierCategoryHandler,
+            },
         },
         queries::{
             get_product_supplier::{GetProductSupplierHandler, GetProductSupplierQuery},
             get_supplier::{GetSupplierHandler, GetSupplierQuery},
+            get_supplier_category::{GetSupplierCategoryHandler, GetSupplierCategoryQuery},
         },
     },
     domain::{
         product_supplier::{ProductSupplier, ProductSupplierError},
         supplier::{MAX_CODE_LEN, MAX_NAME_LEN, normalize},
+        supplier_category::SupplierCategory,
     },
     infrastructure::repositories::{
         product_supplier_repository::SqlxProductSupplierRepository,
+        supplier_category_repository::SqlxSupplierCategoryRepository,
         supplier_repository::SqlxSupplierRepository,
     },
     presentation::dto::{
-        CreateProductSupplierRequest, CreateSupplierRequest, ProductSupplierResponse,
-        SupplierResponse, UpdateProductSupplierRequest, UpdateSupplierRequest,
+        CreateProductSupplierRequest, CreateSupplierCategoryRequest, CreateSupplierRequest,
+        ProductSupplierResponse, SupplierCategoryResponse, SupplierResponse,
+        UpdateProductSupplierRequest, UpdateSupplierCategoryRequest, UpdateSupplierRequest,
     },
 };
 
@@ -259,6 +272,118 @@ impl ProposalProcessor for ProductSupplierProposalProcessor {
     }
 }
 
+/// Pemroses proposal untuk `entity_type = SUPPLIER_CATEGORY`.
+pub struct SupplierCategoryProposalProcessor {
+    pool: MySqlPool,
+}
+
+impl SupplierCategoryProposalProcessor {
+    pub fn new(pool: MySqlPool) -> Self {
+        Self { pool }
+    }
+
+    fn repo(&self) -> SqlxSupplierCategoryRepository {
+        SqlxSupplierCategoryRepository::new(self.pool.clone())
+    }
+}
+
+#[async_trait]
+impl ProposalProcessor for SupplierCategoryProposalProcessor {
+    async fn format_payload(
+        &self,
+        action_type: &str,
+        raw_payload: &str,
+    ) -> Result<String, AppError> {
+        let action =
+            ensure_action(action_type).map_err(|err| AppError::validation(err.to_string()))?;
+
+        match action.as_str() {
+            ACTION_CREATE => {
+                let req: CreateSupplierCategoryRequest = parse(raw_payload)?;
+                SupplierCategory::new(req.name.clone(), req.description.clone())
+                    .map_err(|err| AppError::validation(err.to_string()))?;
+
+                Ok(serde_json::json!({
+                    "name": req.name.trim(),
+                    "description": clean(req.description),
+                })
+                .to_string())
+            }
+            ACTION_UPDATE => {
+                let req: UpdateSupplierCategoryRequest = parse(raw_payload)?;
+                if let Some(name) = &req.name {
+                    crate::domain::supplier_category::normalize(name.clone(), 100)
+                        .map_err(|err| AppError::validation(err.to_string()))?;
+                }
+
+                Ok(supplier_category_update_payload(&req).to_string())
+            }
+            _ => Err(AppError::validation(format!(
+                "action {action} tidak memakai payload kategori supplier"
+            ))),
+        }
+    }
+
+    async fn execute_create(&self, payload_json: &str) -> Result<(), AppError> {
+        let req: CreateSupplierCategoryRequest = parse(payload_json)?;
+
+        CreateSupplierCategoryHandler::new(&self.repo())
+            .handle(CreateSupplierCategoryCommand {
+                name: req.name,
+                description: req.description,
+            })
+            .await
+            .map(|_| ())
+    }
+
+    async fn execute_update(&self, entity_id: Uuid, payload_json: &str) -> Result<(), AppError> {
+        let req: UpdateSupplierCategoryRequest = parse(payload_json)?;
+
+        UpdateSupplierCategoryHandler::new(&self.repo())
+            .handle(UpdateSupplierCategoryCommand {
+                id: entity_id,
+                name: req.name,
+                description: req.description,
+                is_active: req.is_active,
+            })
+            .await
+            .map(|_| ())
+    }
+
+    async fn execute_delete(&self, entity_id: Uuid) -> Result<(), AppError> {
+        DeactivateSupplierCategoryHandler::new(&self.repo())
+            .handle(DeactivateSupplierCategoryCommand { id: entity_id })
+            .await
+    }
+
+    async fn snapshot(&self, entity_id: Uuid) -> Result<Option<String>, AppError> {
+        let repo = self.repo();
+        let category = GetSupplierCategoryHandler::new(&repo)
+            .handle(GetSupplierCategoryQuery { id: entity_id })
+            .await?;
+
+        serde_json::to_string(&SupplierCategoryResponse::from(&category))
+            .map(Some)
+            .map_err(|err| AppError::Internal(anyhow::Error::new(err)))
+    }
+}
+
+fn supplier_category_update_payload(req: &UpdateSupplierCategoryRequest) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+
+    if let Some(name) = &req.name {
+        map.insert("name".to_string(), serde_json::json!(name.trim()));
+    }
+    if let Some(value) = req.description.clone().map(clean) {
+        map.insert("description".to_string(), serde_json::json!(value));
+    }
+    if let Some(is_active) = req.is_active {
+        map.insert("is_active".to_string(), serde_json::json!(is_active));
+    }
+
+    serde_json::Value::Object(map)
+}
+
 /// Mendaftarkan pemroses purchasing ke registry milik modul system.
 pub fn register_proposal_processors(registry: &mut ProposalRegistry, pool: MySqlPool) {
     registry.register(
@@ -267,7 +392,11 @@ pub fn register_proposal_processors(registry: &mut ProposalRegistry, pool: MySql
     );
     registry.register(
         "PRODUCT_SUPPLIER",
-        Arc::new(ProductSupplierProposalProcessor::new(pool)),
+        Arc::new(ProductSupplierProposalProcessor::new(pool.clone())),
+    );
+    registry.register(
+        "SUPPLIER_CATEGORY",
+        Arc::new(SupplierCategoryProposalProcessor::new(pool)),
     );
 }
 

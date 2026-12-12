@@ -9,6 +9,7 @@ pub mod purchase_order_planning_repository;
 pub mod purchase_order_repository;
 pub mod purchase_return_repository;
 pub mod purchasing_report_repository;
+pub mod supplier_category_repository;
 pub mod supplier_repository;
 
 pub use goods_receipt_item_repository::GoodsReceiptItemRepository;
@@ -22,4 +23,5 @@ pub use purchase_order_planning_repository::PurchaseOrderPlanningRepository;
 pub use purchase_order_repository::PurchaseOrderRepository;
 pub use purchase_return_repository::PurchaseReturnRepository;
 pub use purchasing_report_repository::PurchasingReportRepository;
+pub use supplier_category_repository::SupplierCategoryRepository;
 pub use supplier_repository::SupplierRepository;
