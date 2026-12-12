@@ -23,19 +23,21 @@ impl<'a> CalculateStockTransferPlanningHandler<'a> {
     }
 
     pub async fn handle(&self, cmd: CalculateStockTransferPlanningCommand) -> Result<(), AppError> {
-        let calc_date = jiff::Timestamp::now();
-
-        let date_str = cmd
-            .date
-            .clone()
-            .unwrap_or_else(|| jiff::Timestamp::now().to_string()[..10].to_string());
+        let mut calc_date = jiff::Timestamp::now();
+        if let Some(d) = &cmd.date
+            && let Ok(parsed) = d.parse::<jiff::civil::Date>()
+            && let Ok(zdt) = parsed.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        {
+            calc_date = zdt.timestamp();
+        }
+        let date_str = calc_date.to_string()[..10].to_string();
         if cmd.force_recal {
             let _ = self.repo.delete_by_date(cmd.store_id, &date_str).await;
         }
 
         let data = self.repo.find_planning_data(cmd.store_id).await?;
         let z_score: f64 = 1.65;
-        let default_lead_time = 1;
+        let default_lead_time = 2;
         let mut plans = Vec::new();
 
         for pd in data {
@@ -57,12 +59,21 @@ impl<'a> CalculateStockTransferPlanningHandler<'a> {
 
             let reorder_point = lead_time_demand + effective_safety;
 
+            if current_stock > reorder_point {
+                continue;
+            }
+
             let mut recommended = max_stock - current_stock;
+            if recommended <= 0.0 {
+                recommended = reorder_point - current_stock;
+            }
             if recommended <= 0.0 {
                 recommended = avg_daily;
             }
-            let dc_deficit = if dc_available < recommended {
-                recommended - dc_available
+
+            let rec_dec = recommended;
+            let dc_deficit = if dc_available < rec_dec {
+                rec_dec - dc_available
             } else {
                 0.0
             };

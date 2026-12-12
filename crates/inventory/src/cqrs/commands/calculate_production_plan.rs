@@ -23,12 +23,14 @@ impl<'a> CalculateProductionPlanHandler<'a> {
     }
 
     pub async fn handle(&self, cmd: CalculateProductionPlanCommand) -> Result<(), AppError> {
-        let calc_date = jiff::Timestamp::now();
-
-        let date_str = cmd
-            .date
-            .clone()
-            .unwrap_or_else(|| jiff::Timestamp::now().to_string()[..10].to_string());
+        let mut calc_date = jiff::Timestamp::now();
+        if let Some(d) = &cmd.date
+            && let Ok(parsed) = d.parse::<jiff::civil::Date>()
+            && let Ok(zdt) = parsed.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        {
+            calc_date = zdt.timestamp();
+        }
+        let date_str = calc_date.to_string()[..10].to_string();
         if cmd.force_recal {
             let _ = self.repo.delete_by_date(cmd.warehouse_id, &date_str).await;
         }

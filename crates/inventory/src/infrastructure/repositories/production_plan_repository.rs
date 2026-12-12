@@ -37,11 +37,16 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
             return Ok(vec![]);
         }
 
-        let product_ids: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT parent_product_id FROM product_compositions WHERE deleted_at IS NULL",
+        let product_ids: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT product_id FROM product_compositions")
+                .fetch_all(&self.pool)
+                .await?;
+        let has_base_uom: bool = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'base_uom_id'",
         )
-        .fetch_all(&self.pool)
-        .await?;
+        .fetch_one(&self.pool)
+        .await
+        .unwrap_or(0) > 0;
 
         let mut list = Vec::new();
         for pid_str in product_ids {
@@ -49,17 +54,43 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let prod: Option<(String, Option<String>)> = sqlx::query_as(
-                "SELECT name, uom_id FROM products WHERE id = ? AND is_active = TRUE",
-            )
-            .bind(&pid_str)
-            .fetch_optional(&self.pool)
-            .await?;
-            let (product_name, uom_id_str) = match prod {
+            let prod: Option<String> =
+                sqlx::query_scalar("SELECT name FROM products WHERE id = ? AND is_active = TRUE")
+                    .bind(&pid_str)
+                    .fetch_optional(&self.pool)
+                    .await?;
+            let product_name = match prod {
                 Some(v) => v,
                 None => continue,
             };
-            let uom_id = match uom_id_str.and_then(|s| Uuid::parse_str(&s).ok()) {
+
+            let mut uom_id: Option<Uuid> = None;
+            if has_base_uom {
+                let base: Option<String> =
+                    sqlx::query_scalar("SELECT base_uom_id FROM products WHERE id = ?")
+                        .bind(&pid_str)
+                        .fetch_optional(&self.pool)
+                        .await
+                        .unwrap_or(None);
+                if let Some(v) = base
+                    && let Ok(id) = Uuid::parse_str(&v)
+                {
+                    uom_id = Some(id);
+                }
+            }
+            if uom_id.is_none() {
+                let fallback: Option<String> =
+                    sqlx::query_scalar("SELECT id FROM uoms ORDER BY created_at ASC LIMIT 1")
+                        .fetch_optional(&self.pool)
+                        .await
+                        .unwrap_or(None);
+                if let Some(v) = fallback
+                    && let Ok(id) = Uuid::parse_str(&v)
+                {
+                    uom_id = Some(id);
+                }
+            }
+            let uom_id = match uom_id {
                 Some(v) => v,
                 None => continue,
             };
@@ -77,6 +108,15 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
             .await
             .unwrap_or(None);
 
+            let pending_transfer_demand: bigdecimal::BigDecimal = sqlx::query_scalar(
+                "SELECT COALESCE(SUM(transfer_qty), 0) FROM stock_transfer_plannings WHERE source_warehouse_id = ? AND product_id = ? AND status = 'PENDING'",
+            )
+            .bind(warehouse_id.to_string())
+            .bind(product_id.to_string())
+            .fetch_one(&self.pool)
+            .await
+            .unwrap_or(bigdecimal::BigDecimal::from(0));
+
             list.push(ProductionPlanningData {
                 warehouse_id,
                 work_center_id,
@@ -89,7 +129,7 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 safety_stock_qty: bigdecimal::BigDecimal::from(0),
                 max_stock_qty: bigdecimal::BigDecimal::from(100),
                 current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
-                pending_transfer_demand: bigdecimal::BigDecimal::from(0),
+                pending_transfer_demand,
             });
         }
         Ok(list)
