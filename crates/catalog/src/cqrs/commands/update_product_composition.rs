@@ -1,5 +1,6 @@
 //! Command untuk memperbarui komposisi produk (BOM).
 
+use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
@@ -11,10 +12,12 @@ use crate::{
 /// Niat memperbarui komposisi produk.
 pub struct UpdateProductCompositionCommand {
     pub id: Uuid,
-    pub product_id: Uuid,
+    pub parent_product_id: Uuid,
     pub component_product_id: Uuid,
-    pub quantity: i32,
-    pub uom_id: Option<Uuid>,
+    pub quantity: BigDecimal,
+    pub scrap_percentage: BigDecimal,
+    pub uom_id: Uuid,
+    pub work_center_id: Option<Uuid>,
 }
 
 /// Penanganan command.
@@ -39,10 +42,12 @@ impl<'a> UpdateProductCompositionHandler<'a> {
 
         composition
             .update(
-                cmd.product_id,
+                cmd.parent_product_id,
                 cmd.component_product_id,
                 cmd.quantity,
+                cmd.scrap_percentage,
                 cmd.uom_id,
+                cmd.work_center_id,
             )
             .map_err(|err| AppError::validation(err.to_string()))?;
 
@@ -60,39 +65,57 @@ mod tests {
     #[tokio::test]
     async fn update_product_composition_memperbarui_data() {
         let repo = FakeProductCompositionRepository::new();
-        let composition =
-            ProductComposition::new(Uuid::now_v7(), Uuid::now_v7(), 2, None).expect("data valid");
+        let composition = ProductComposition::new(
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            BigDecimal::from(2),
+            BigDecimal::from(0),
+            Uuid::now_v7(),
+            None,
+        )
+        .expect("data valid");
         repo.create(&composition).await.expect("seed harus sukses");
 
         let hasil = UpdateProductCompositionHandler::new(&repo)
             .handle(UpdateProductCompositionCommand {
                 id: composition.id,
-                product_id: composition.product_id,
+                parent_product_id: composition.parent_product_id,
                 component_product_id: composition.component_product_id,
-                quantity: 5,
-                uom_id: None,
+                quantity: BigDecimal::from(5),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect("update harus sukses");
 
-        assert_eq!(hasil.quantity, 5);
+        assert_eq!(hasil.quantity, BigDecimal::from(5));
     }
 
     #[tokio::test]
     async fn update_product_composition_menolak_referensi_diri() {
         let repo = FakeProductCompositionRepository::new();
-        let product_id = Uuid::now_v7();
-        let composition =
-            ProductComposition::new(product_id, Uuid::now_v7(), 2, None).expect("data valid");
+        let parent_product_id = Uuid::now_v7();
+        let composition = ProductComposition::new(
+            parent_product_id,
+            Uuid::now_v7(),
+            BigDecimal::from(2),
+            BigDecimal::from(0),
+            Uuid::now_v7(),
+            None,
+        )
+        .expect("data valid");
         repo.create(&composition).await.expect("seed harus sukses");
 
         let err = UpdateProductCompositionHandler::new(&repo)
             .handle(UpdateProductCompositionCommand {
                 id: composition.id,
-                product_id,
-                component_product_id: product_id,
-                quantity: 2,
-                uom_id: None,
+                parent_product_id,
+                component_product_id: parent_product_id,
+                quantity: BigDecimal::from(2),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect_err("referensi diri harus ditolak");
@@ -107,10 +130,12 @@ mod tests {
         let err = UpdateProductCompositionHandler::new(&repo)
             .handle(UpdateProductCompositionCommand {
                 id: Uuid::now_v7(),
-                product_id: Uuid::now_v7(),
+                parent_product_id: Uuid::now_v7(),
                 component_product_id: Uuid::now_v7(),
-                quantity: 1,
-                uom_id: None,
+                quantity: BigDecimal::from(1),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect_err("ID tidak ada harus 404");

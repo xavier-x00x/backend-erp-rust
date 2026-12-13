@@ -722,7 +722,7 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
 
     async fn list(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
         limit: u32,
         offset: u32,
@@ -731,7 +731,7 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
         Ok(compositions
             .iter()
             .filter(|item| {
-                product_id.is_none_or(|id| item.product_id == id)
+                parent_product_id.is_none_or(|id| item.parent_product_id == id)
                     && component_product_id.is_none_or(|id| item.component_product_id == id)
             })
             .skip(offset as usize)
@@ -742,14 +742,14 @@ impl ProductCompositionRepository for FakeProductCompositionRepository {
 
     async fn count(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
     ) -> Result<u64, AppError> {
         let compositions = self.compositions.lock().expect("mutex test tidak poison");
         Ok(compositions
             .iter()
             .filter(|item| {
-                product_id.is_none_or(|id| item.product_id == id)
+                parent_product_id.is_none_or(|id| item.parent_product_id == id)
                     && component_product_id.is_none_or(|id| item.component_product_id == id)
             })
             .count() as u64)

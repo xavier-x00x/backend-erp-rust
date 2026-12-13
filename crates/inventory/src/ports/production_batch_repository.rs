@@ -1,4 +1,5 @@
 use crate::domain::production_batch::ProductionBatch;
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -22,5 +23,5 @@ pub trait ProductionBatchRepository: Send + Sync {
         &self,
         uow: &mut UnitOfWork<'_>,
         product_id: Uuid,
-    ) -> Result<Vec<(Uuid, i32)>, AppError>;
+    ) -> Result<Vec<(Uuid, BigDecimal, BigDecimal)>, AppError>;
 }

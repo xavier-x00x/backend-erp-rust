@@ -1,6 +1,7 @@
 use crate::domain::production_batch::ProductionBatch;
 use crate::infrastructure::models::ProductionBatchRow;
 use crate::ports::production_batch_repository::ProductionBatchRepository;
+use bigdecimal::BigDecimal;
 use shared::{
     error::{AppError, map_write_violation},
     time_conv::ts_to_sql,
@@ -74,14 +75,17 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         &self,
         uow: &mut UnitOfWork<'_>,
         product_id: Uuid,
-    ) -> Result<Vec<(Uuid, i32)>, AppError> {
+    ) -> Result<Vec<(Uuid, BigDecimal, BigDecimal)>, AppError> {
         #[derive(sqlx::FromRow)]
         struct CompRow {
             component_product_id: String,
-            quantity: i32,
+            quantity: BigDecimal,
+            scrap_percentage: BigDecimal,
         }
         let rows = sqlx::query_as::<_, CompRow>(
-            "SELECT component_product_id, quantity FROM product_compositions WHERE product_id = ?",
+            "SELECT component_product_id, quantity, scrap_percentage \
+             FROM product_compositions \
+             WHERE parent_product_id = ? AND deleted_at IS NULL",
         )
         .bind(product_id.to_string())
         .fetch_all(uow.conn())
@@ -91,7 +95,7 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
             .filter_map(|r| {
                 Uuid::parse_str(&r.component_product_id)
                     .ok()
-                    .map(|id| (id, r.quantity))
+                    .map(|id| (id, r.quantity, r.scrap_percentage))
             })
             .collect())
     }

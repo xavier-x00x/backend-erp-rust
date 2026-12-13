@@ -27,8 +27,9 @@ impl SqlxProductCompositionRepository {
 impl ProductCompositionRepository for SqlxProductCompositionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductComposition>, AppError> {
         let row = sqlx::query_as::<_, ProductCompositionRow>(
-            "SELECT id, product_id, component_product_id, quantity, uom_id, created_at \
-             FROM product_compositions WHERE id = ?",
+            "SELECT id, parent_product_id, component_product_id, quantity, scrap_percentage, \
+             uom_id, work_center_id, deleted_at, created_at \
+             FROM product_compositions WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -39,24 +40,26 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
 
     async fn list(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
         limit: u32,
         offset: u32,
     ) -> Result<Vec<ProductComposition>, AppError> {
-        let product_id = product_id.map(|id| id.to_string());
+        let parent_product_id = parent_product_id.map(|id| id.to_string());
         let component_product_id = component_product_id.map(|id| id.to_string());
 
         let rows = sqlx::query_as::<_, ProductCompositionRow>(
-            "SELECT id, product_id, component_product_id, quantity, uom_id, created_at \
+            "SELECT id, parent_product_id, component_product_id, quantity, scrap_percentage, \
+             uom_id, work_center_id, deleted_at, created_at \
              FROM product_compositions \
-             WHERE (? IS NULL OR product_id = ?) \
+             WHERE deleted_at IS NULL \
+               AND (? IS NULL OR parent_product_id = ?) \
                AND (? IS NULL OR component_product_id = ?) \
              ORDER BY created_at ASC, id ASC \
              LIMIT ? OFFSET ?",
         )
-        .bind(product_id.as_deref())
-        .bind(product_id.as_deref())
+        .bind(parent_product_id.as_deref())
+        .bind(parent_product_id.as_deref())
         .bind(component_product_id.as_deref())
         .bind(component_product_id.as_deref())
         .bind(i64::from(limit))
@@ -69,19 +72,20 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
 
     async fn count(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
     ) -> Result<u64, AppError> {
-        let product_id = product_id.map(|id| id.to_string());
+        let parent_product_id = parent_product_id.map(|id| id.to_string());
         let component_product_id = component_product_id.map(|id| id.to_string());
 
         let total: i64 = sqlx::query_scalar(
             "SELECT CAST(COUNT(*) AS SIGNED) FROM product_compositions \
-             WHERE (? IS NULL OR product_id = ?) \
+             WHERE deleted_at IS NULL \
+               AND (? IS NULL OR parent_product_id = ?) \
                AND (? IS NULL OR component_product_id = ?)",
         )
-        .bind(product_id.as_deref())
-        .bind(product_id.as_deref())
+        .bind(parent_product_id.as_deref())
+        .bind(parent_product_id.as_deref())
         .bind(component_product_id.as_deref())
         .bind(component_product_id.as_deref())
         .fetch_one(&self.pool)
@@ -92,19 +96,26 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
 
     async fn create(&self, composition: &ProductComposition) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO product_compositions (id, product_id, component_product_id, quantity, uom_id, created_at) \
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO product_compositions \
+             (id, parent_product_id, component_product_id, quantity, scrap_percentage, \
+              uom_id, work_center_id, created_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(composition.id.to_string())
-        .bind(composition.product_id.to_string())
+        .bind(composition.parent_product_id.to_string())
         .bind(composition.component_product_id.to_string())
-        .bind(composition.quantity)
-        .bind(composition.uom_id.map(|id| id.to_string()))
+        .bind(&composition.quantity)
+        .bind(&composition.scrap_percentage)
+        .bind(composition.uom_id.to_string())
+        .bind(composition.work_center_id.map(|id| id.to_string()))
         .bind(ts_to_sql(composition.created_at))
         .execute(&self.pool)
         .await
         .map_err(|err| {
-            map_foreign_key_violation(err, "produk, komponen, atau uom tidak ditemukan")
+            map_foreign_key_violation(
+                err,
+                "produk, komponen, uom, atau work center tidak ditemukan",
+            )
         })?;
 
         Ok(())
@@ -112,17 +123,25 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
 
     async fn update(&self, composition: &ProductComposition) -> Result<(), AppError> {
         let result = sqlx::query(
-            "UPDATE product_compositions SET product_id = ?, component_product_id = ?, quantity = ?, uom_id = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+            "UPDATE product_compositions SET parent_product_id = ?, component_product_id = ?, \
+             quantity = ?, scrap_percentage = ?, uom_id = ?, work_center_id = ?, \
+             updated_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ? AND deleted_at IS NULL",
         )
-        .bind(composition.product_id.to_string())
+        .bind(composition.parent_product_id.to_string())
         .bind(composition.component_product_id.to_string())
-        .bind(composition.quantity)
-        .bind(composition.uom_id.map(|id| id.to_string()))
+        .bind(&composition.quantity)
+        .bind(&composition.scrap_percentage)
+        .bind(composition.uom_id.to_string())
+        .bind(composition.work_center_id.map(|id| id.to_string()))
         .bind(composition.id.to_string())
         .execute(&self.pool)
         .await
         .map_err(|err| {
-            map_foreign_key_violation(err, "produk, komponen, atau uom tidak ditemukan")
+            map_foreign_key_violation(
+                err,
+                "produk, komponen, uom, atau work center tidak ditemukan",
+            )
         })?;
 
         if result.rows_affected() == 0 {
@@ -133,10 +152,13 @@ impl ProductCompositionRepository for SqlxProductCompositionRepository {
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), AppError> {
-        let result = sqlx::query("DELETE FROM product_compositions WHERE id = ?")
-            .bind(id.to_string())
-            .execute(&self.pool)
-            .await?;
+        let result = sqlx::query(
+            "UPDATE product_compositions SET deleted_at = CURRENT_TIMESTAMP(6) \
+             WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("komposisi produk tidak ditemukan"));

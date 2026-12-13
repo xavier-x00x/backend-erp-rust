@@ -4,6 +4,7 @@ use crate::{
         production_batch_repository::ProductionBatchRepository, stock_repository::StockRepository,
     },
 };
+use bigdecimal::{BigDecimal, ToPrimitive};
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -64,8 +65,15 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
                 .batch_repo
                 .list_components(uow, batch.product_id)
                 .await?;
-            for (component_id, comp_qty) in components {
-                let total = comp_qty.saturating_mul(produced);
+            for (component_id, comp_qty, scrap_pct) in components {
+                let base = comp_qty * BigDecimal::from(produced);
+                let scrap_factor = BigDecimal::from(1) + scrap_pct / BigDecimal::from(100);
+                let total = (base * scrap_factor)
+                    .to_f64()
+                    .ok_or_else(|| {
+                        AppError::Internal(anyhow::anyhow!("kuantitas komponen tidak valid"))
+                    })?
+                    .round() as i32;
                 if total > 0 {
                     self.stock_repo
                         .reduce_stock(uow, component_id, total)

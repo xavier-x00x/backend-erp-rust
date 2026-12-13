@@ -25,23 +25,17 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         &self,
         warehouse_id: Uuid,
     ) -> Result<Vec<ProductionPlanningData>, AppError> {
-        let wc_id_str: Option<String> = sqlx::query_scalar(
+        let fallback_work_center: Option<String> = sqlx::query_scalar(
             "SELECT id FROM work_centers WHERE is_active = TRUE ORDER BY created_at ASC LIMIT 1",
         )
         .fetch_optional(&self.pool)
         .await?;
-        let work_center_id = match wc_id_str {
-            Some(v) => Uuid::parse_str(&v).unwrap_or(Uuid::nil()),
-            None => return Ok(vec![]),
-        };
-        if work_center_id.is_nil() {
-            return Ok(vec![]);
-        }
 
-        let product_ids: Vec<String> =
-            sqlx::query_scalar("SELECT DISTINCT product_id FROM product_compositions")
-                .fetch_all(&self.pool)
-                .await?;
+        let product_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT parent_product_id FROM product_compositions WHERE deleted_at IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         let has_base_uom: bool = sqlx::query_scalar(
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'products' AND column_name = 'base_uom_id'",
         )
@@ -55,10 +49,27 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let prod: Option<String> = sqlx::query_scalar("SELECT name FROM products WHERE id = ?")
-                .bind(&pid_str)
-                .fetch_optional(&self.pool)
-                .await?;
+            let wc_id_str: Option<String> = sqlx::query_scalar(
+                "SELECT work_center_id FROM product_compositions \
+                 WHERE parent_product_id = ? AND deleted_at IS NULL AND work_center_id IS NOT NULL \
+                 ORDER BY created_at ASC LIMIT 1",
+            )
+            .bind(&pid_str)
+            .fetch_optional(&self.pool)
+            .await?;
+            let work_center_id = match wc_id_str.or_else(|| fallback_work_center.clone()) {
+                Some(v) => Uuid::parse_str(&v).unwrap_or(Uuid::nil()),
+                None => continue,
+            };
+            if work_center_id.is_nil() {
+                continue;
+            }
+
+            let prod: Option<String> =
+                sqlx::query_scalar("SELECT name FROM products WHERE id = ? AND is_active = TRUE")
+                    .bind(&pid_str)
+                    .fetch_optional(&self.pool)
+                    .await?;
             let product_name = match prod {
                 Some(v) => v,
                 None => continue,

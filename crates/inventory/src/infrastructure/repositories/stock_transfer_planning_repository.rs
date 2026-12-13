@@ -157,7 +157,8 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                 .unwrap_or(None);
 
                 let has_bom: bool = sqlx::query_scalar::<_, i64>(
-                    "SELECT COUNT(*) FROM product_compositions WHERE product_id = ?",
+                    "SELECT COUNT(*) FROM product_compositions \
+                     WHERE parent_product_id = ? AND deleted_at IS NULL",
                 )
                 .bind(&pid_str)
                 .fetch_one(&self.pool)
@@ -284,7 +285,8 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
             .unwrap_or(None);
 
             let has_bom: bool = sqlx::query_scalar::<_, i64>(
-                "SELECT COUNT(*) FROM product_compositions WHERE product_id = ?",
+                "SELECT COUNT(*) FROM product_compositions \
+                 WHERE parent_product_id = ? AND deleted_at IS NULL",
             )
             .bind(&pid_str)
             .fetch_one(&self.pool)

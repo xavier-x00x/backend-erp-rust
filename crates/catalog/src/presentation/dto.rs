@@ -1,5 +1,6 @@
 //! DTO HTTP brand. Terpisah dari entity domain (`rules.md` 11.4).
 
+use bigdecimal::BigDecimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
@@ -391,16 +392,23 @@ impl From<&PriceListItem> for PriceListItemResponse {
 /// Body `POST /api/v1/catalog/product-compositions`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct CreateProductCompositionRequest {
-    pub product_id: Uuid,
+    #[serde(alias = "product_id")]
+    pub parent_product_id: Uuid,
     pub component_product_id: Uuid,
-    #[serde(default = "default_one")]
-    #[validate(range(min = 1, message = "kuantitas harus lebih dari 0"))]
-    pub quantity: i32,
-    pub uom_id: Option<Uuid>,
+    #[serde(default = "default_decimal_one")]
+    pub quantity: BigDecimal,
+    #[serde(default = "default_decimal_zero")]
+    pub scrap_percentage: BigDecimal,
+    pub uom_id: Uuid,
+    pub work_center_id: Option<Uuid>,
 }
 
-fn default_one() -> i32 {
-    1
+fn default_decimal_one() -> BigDecimal {
+    BigDecimal::from(1)
+}
+
+fn default_decimal_zero() -> BigDecimal {
+    BigDecimal::from(0)
 }
 
 /// Query string `GET /api/v1/catalog/product-compositions`.
@@ -408,7 +416,8 @@ fn default_one() -> i32 {
 pub struct ListProductCompositionsParams {
     pub page: Option<u32>,
     pub limit: Option<u32>,
-    pub product_id: Option<Uuid>,
+    #[serde(alias = "product_id")]
+    pub parent_product_id: Option<Uuid>,
     pub component_product_id: Option<Uuid>,
 }
 
@@ -416,10 +425,12 @@ pub struct ListProductCompositionsParams {
 #[derive(Debug, Serialize)]
 pub struct ProductCompositionResponse {
     pub id: Uuid,
-    pub product_id: Uuid,
+    pub parent_product_id: Uuid,
     pub component_product_id: Uuid,
-    pub quantity: i32,
-    pub uom_id: Option<Uuid>,
+    pub quantity: String,
+    pub scrap_percentage: String,
+    pub uom_id: Uuid,
+    pub work_center_id: Option<Uuid>,
     pub created_at: String,
 }
 
@@ -427,10 +438,12 @@ impl From<&ProductComposition> for ProductCompositionResponse {
     fn from(composition: &ProductComposition) -> Self {
         Self {
             id: composition.id,
-            product_id: composition.product_id,
+            parent_product_id: composition.parent_product_id,
             component_product_id: composition.component_product_id,
-            quantity: composition.quantity,
+            quantity: composition.quantity.to_string(),
+            scrap_percentage: composition.scrap_percentage.to_string(),
             uom_id: composition.uom_id,
+            work_center_id: composition.work_center_id,
             created_at: composition.created_at.to_string(),
         }
     }
@@ -670,11 +683,15 @@ pub struct UpdateProductPriceRequest {
 /// Body `PUT /api/v1/catalog/product-compositions/{id}`.
 #[derive(Debug, Deserialize, Validate)]
 pub struct UpdateProductCompositionRequest {
-    pub product_id: Uuid,
+    #[serde(alias = "product_id")]
+    pub parent_product_id: Uuid,
     pub component_product_id: Uuid,
-    #[validate(range(min = 1, message = "kuantitas harus lebih dari 0"))]
-    pub quantity: i32,
-    pub uom_id: Option<Uuid>,
+    #[serde(default = "default_decimal_one")]
+    pub quantity: BigDecimal,
+    #[serde(default = "default_decimal_zero")]
+    pub scrap_percentage: BigDecimal,
+    pub uom_id: Uuid,
+    pub work_center_id: Option<Uuid>,
 }
 
 /// Body `PUT /api/v1/catalog/product-uom-conversions/{id}`.

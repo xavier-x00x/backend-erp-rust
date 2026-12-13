@@ -14,7 +14,7 @@ pub trait ProductCompositionRepository: Send + Sync {
     /// Mengambil satu halaman komposisi, opsional filter produk/komponen.
     async fn list(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
         limit: u32,
         offset: u32,
@@ -23,7 +23,7 @@ pub trait ProductCompositionRepository: Send + Sync {
     /// Total baris sesuai filter.
     async fn count(
         &self,
-        product_id: Option<Uuid>,
+        parent_product_id: Option<Uuid>,
         component_product_id: Option<Uuid>,
     ) -> Result<u64, AppError>;
 

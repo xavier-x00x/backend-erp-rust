@@ -83,10 +83,13 @@ pub struct PriceListItemRow {
 #[derive(Debug, sqlx::FromRow)]
 pub struct ProductCompositionRow {
     pub id: String,
-    pub product_id: String,
+    pub parent_product_id: String,
     pub component_product_id: String,
-    pub quantity: i32,
-    pub uom_id: Option<String>,
+    pub quantity: BigDecimal,
+    pub scrap_percentage: BigDecimal,
+    pub uom_id: String,
+    pub work_center_id: Option<String>,
+    pub deleted_at: Option<PrimitiveDateTime>,
     pub created_at: PrimitiveDateTime,
 }
 

@@ -172,22 +172,28 @@ impl TryFrom<ProductCompositionRow> for ProductComposition {
     type Error = AppError;
 
     fn try_from(row: ProductCompositionRow) -> Result<Self, Self::Error> {
-        let uom_id = row
-            .uom_id
+        let uom_id = Uuid::parse_str(&row.uom_id)
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id satuan tidak valid")))?;
+
+        let work_center_id = row
+            .work_center_id
             .as_deref()
             .map(Uuid::parse_str)
             .transpose()
-            .map_err(|_| AppError::Internal(anyhow::anyhow!("id satuan tidak valid")))?;
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("id work center tidak valid")))?;
 
         Ok(Self {
             id: Uuid::parse_str(&row.id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("id komposisi tidak valid")))?,
-            product_id: Uuid::parse_str(&row.product_id)
+            parent_product_id: Uuid::parse_str(&row.parent_product_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?,
             component_product_id: Uuid::parse_str(&row.component_product_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("id komponen tidak valid")))?,
             quantity: row.quantity,
+            scrap_percentage: row.scrap_percentage,
             uom_id,
+            work_center_id,
+            deleted_at: row.deleted_at.map(sql_to_ts).transpose()?,
             created_at: sql_to_ts(row.created_at)?,
         })
     }

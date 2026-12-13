@@ -396,7 +396,7 @@ impl ProductionBatchRepository for FakeProductionBatchRepository {
         &self,
         _uow: &mut shared::uow::UnitOfWork<'_>,
         _product_id: Uuid,
-    ) -> Result<Vec<(Uuid, i32)>, AppError> {
+    ) -> Result<Vec<(Uuid, bigdecimal::BigDecimal, bigdecimal::BigDecimal)>, AppError> {
         Ok(vec![])
     }
 }

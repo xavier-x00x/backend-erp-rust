@@ -107,7 +107,8 @@ async fn create_dengan_id_relasi_tidak_ada_mengembalikan_422() {
             json!({
                 "product_id": unknown,
                 "component_product_id": uuid::Uuid::now_v7().to_string(),
-                "quantity": 1
+                "quantity": 1,
+                "uom_id": unknown
             }),
         ),
         (

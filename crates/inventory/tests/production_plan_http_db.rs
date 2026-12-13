@@ -52,21 +52,26 @@ async fn production_plan_calculate_and_pending_ok() {
     reset_all(&pool).await;
 
     let work_center_id = uuid::Uuid::now_v7().to_string();
+    let bom_work_center_id = uuid::Uuid::now_v7().to_string();
     let store_id = uuid::Uuid::now_v7().to_string();
     let warehouse_id = uuid::Uuid::now_v7().to_string();
     let parent_product_id = uuid::Uuid::now_v7().to_string();
     let component_product_id = uuid::Uuid::now_v7().to_string();
+    let deleted_parent_product_id = uuid::Uuid::now_v7().to_string();
+    let deleted_component_product_id = uuid::Uuid::now_v7().to_string();
     let uom_id = uuid::Uuid::now_v7().to_string();
 
     let mut conn = pool.acquire().await.expect("conn");
-    sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
-        .bind(&work_center_id)
-        .bind("WC1")
-        .bind("WC1")
-        .bind(true)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+    for (id, code) in [(&work_center_id, "WC1"), (&bom_work_center_id, "WC2")] {
+        sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(code)
+            .bind(code)
+            .bind(true)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
     sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
         .bind(&store_id)
         .bind("S1")
@@ -93,7 +98,12 @@ async fn production_plan_calculate_and_pending_ok() {
         .execute(&mut *conn)
         .await
         .unwrap();
-    for (id, sku) in [(&parent_product_id, "P1"), (&component_product_id, "C1")] {
+    for (id, sku) in [
+        (&parent_product_id, "P1"),
+        (&component_product_id, "C1"),
+        (&deleted_parent_product_id, "P2"),
+        (&deleted_component_product_id, "C2"),
+    ] {
         sqlx::query(
             "INSERT INTO products (id, sku, name, price, is_active) VALUES (?, ?, ?, ?, ?)",
         )
@@ -106,15 +116,36 @@ async fn production_plan_calculate_and_pending_ok() {
         .await
         .unwrap();
     }
-    sqlx::query("INSERT INTO product_compositions (id, product_id, component_product_id, quantity, uom_id) VALUES (?, ?, ?, ?, ?)")
-        .bind(uuid::Uuid::now_v7().to_string())
-        .bind(&parent_product_id)
-        .bind(&component_product_id)
-        .bind(1)
-        .bind(&uom_id)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO product_compositions \
+         (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id, work_center_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&parent_product_id)
+    .bind(&component_product_id)
+    .bind("1.00")
+    .bind("0.00")
+    .bind(&uom_id)
+    .bind(&bom_work_center_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO product_compositions \
+         (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id, work_center_id, deleted_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, NOW(6))",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&deleted_parent_product_id)
+    .bind(&deleted_component_product_id)
+    .bind("1.00")
+    .bind("0.00")
+    .bind(&uom_id)
+    .bind(&work_center_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     let stock_id = uuid::Uuid::now_v7().to_string();
     sqlx::query("INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)")
         .bind(&stock_id)
@@ -168,7 +199,9 @@ async fn production_plan_calculate_and_pending_ok() {
         .unwrap();
     let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let items = value["data"].as_array().unwrap();
-    assert!(!items.is_empty());
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["product_id"], parent_product_id);
+    assert_eq!(items[0]["work_center_id"], bom_work_center_id);
 }
 
 async fn test_pool() -> MySqlPool {

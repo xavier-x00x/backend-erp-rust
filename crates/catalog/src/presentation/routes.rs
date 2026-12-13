@@ -853,10 +853,12 @@ async fn create_product_composition(
 
     let id = CreateProductCompositionHandler::new(&repo)
         .handle(CreateProductCompositionCommand {
-            product_id: req.product_id,
+            parent_product_id: req.parent_product_id,
             component_product_id: req.component_product_id,
             quantity: req.quantity,
+            scrap_percentage: req.scrap_percentage,
             uom_id: req.uom_id,
+            work_center_id: req.work_center_id,
         })
         .await?;
 
@@ -885,7 +887,7 @@ async fn list_product_compositions(
             limit: params
                 .limit
                 .unwrap_or(list_product_compositions::DEFAULT_LIMIT),
-            product_id: params.product_id,
+            product_id: params.parent_product_id,
             component_product_id: params.component_product_id,
         })
         .await?;
@@ -1408,10 +1410,12 @@ async fn update_product_composition(
     let composition = UpdateProductCompositionHandler::new(&repo)
         .handle(UpdateProductCompositionCommand {
             id,
-            product_id: req.product_id,
+            parent_product_id: req.parent_product_id,
             component_product_id: req.component_product_id,
             quantity: req.quantity,
+            scrap_percentage: req.scrap_percentage,
             uom_id: req.uom_id,
+            work_center_id: req.work_center_id,
         })
         .await?;
 

@@ -1,5 +1,6 @@
 //! Command untuk membuat komposisi produk (BOM).
 
+use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
@@ -10,10 +11,12 @@ use crate::{
 
 /// Niat membuat satu komposisi produk baru.
 pub struct CreateProductCompositionCommand {
-    pub product_id: Uuid,
+    pub parent_product_id: Uuid,
     pub component_product_id: Uuid,
-    pub quantity: i32,
-    pub uom_id: Option<Uuid>,
+    pub quantity: BigDecimal,
+    pub scrap_percentage: BigDecimal,
+    pub uom_id: Uuid,
+    pub work_center_id: Option<Uuid>,
 }
 
 /// Penanganan command.
@@ -28,10 +31,12 @@ impl<'a> CreateProductCompositionHandler<'a> {
 
     pub async fn handle(&self, cmd: CreateProductCompositionCommand) -> Result<Uuid, AppError> {
         let composition = ProductComposition::new(
-            cmd.product_id,
+            cmd.parent_product_id,
             cmd.component_product_id,
             cmd.quantity,
+            cmd.scrap_percentage,
             cmd.uom_id,
+            cmd.work_center_id,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 
@@ -51,22 +56,27 @@ mod tests {
         let repo = FakeProductCompositionRepository::new();
         let handler = CreateProductCompositionHandler::new(&repo);
 
-        let product_id = Uuid::now_v7();
+        let parent_product_id = Uuid::now_v7();
         let component_id = Uuid::now_v7();
 
         let id = handler
             .handle(CreateProductCompositionCommand {
-                product_id,
+                parent_product_id,
                 component_product_id: component_id,
-                quantity: 2,
-                uom_id: None,
+                quantity: BigDecimal::from(2),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect("pembuatan harus sukses");
 
         assert_eq!(repo.len(), 1);
         let composition = repo.find_by_id(id).await.expect("query harus sukses");
-        assert_eq!(composition.map(|item| item.quantity), Some(2));
+        assert_eq!(
+            composition.map(|item| item.quantity),
+            Some(BigDecimal::from(2))
+        );
     }
 
     #[tokio::test]
@@ -77,10 +87,12 @@ mod tests {
         let id = Uuid::now_v7();
         let err = handler
             .handle(CreateProductCompositionCommand {
-                product_id: id,
+                parent_product_id: id,
                 component_product_id: id,
-                quantity: 1,
-                uom_id: None,
+                quantity: BigDecimal::from(1),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect_err("referensi diri harus ditolak");
@@ -96,10 +108,12 @@ mod tests {
 
         let err = handler
             .handle(CreateProductCompositionCommand {
-                product_id: Uuid::now_v7(),
+                parent_product_id: Uuid::now_v7(),
                 component_product_id: Uuid::now_v7(),
-                quantity: 0,
-                uom_id: None,
+                quantity: BigDecimal::from(0),
+                scrap_percentage: BigDecimal::from(0),
+                uom_id: Uuid::now_v7(),
+                work_center_id: None,
             })
             .await
             .expect_err("kuantitas 0 harus ditolak");

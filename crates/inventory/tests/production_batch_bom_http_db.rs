@@ -31,6 +31,7 @@ async fn reset_all(pool: &MySqlPool) {
         "DELETE FROM warehouses",
         "DELETE FROM stores",
         "DELETE FROM products",
+        "DELETE FROM uoms",
     ] {
         sqlx::query(q).execute(&mut *conn).await.expect("reset");
     }
@@ -56,7 +57,15 @@ async fn production_batch_consumes_bom() {
     reset_all(&pool).await;
     let parent_id = uuid::Uuid::now_v7().to_string();
     let component_id = uuid::Uuid::now_v7().to_string();
+    let uom_id = uuid::Uuid::now_v7().to_string();
     let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(&uom_id)
+        .bind("PCS-BOM")
+        .bind("Pieces")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
     for (id, sku) in [(&parent_id, "PARENT"), (&component_id, "COMP")] {
         sqlx::query(
             "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
@@ -70,14 +79,20 @@ async fn production_batch_consumes_bom() {
         .await
         .unwrap();
     }
-    sqlx::query("INSERT INTO product_compositions (id, product_id, component_product_id, quantity) VALUES (?, ?, ?, ?)")
-        .bind(uuid::Uuid::now_v7().to_string())
-        .bind(&parent_id)
-        .bind(&component_id)
-        .bind(2)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO product_compositions \
+         (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&parent_id)
+    .bind(&component_id)
+    .bind("2.00")
+    .bind("5.00")
+    .bind(&uom_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -131,6 +146,6 @@ async fn production_batch_consumes_bom() {
         .await
         .unwrap();
     drop(conn);
-    assert_eq!(comp_stock, 100 - 2 * 3);
+    assert_eq!(comp_stock, 100 - 6);
     assert_eq!(parent_stock, 3);
 }

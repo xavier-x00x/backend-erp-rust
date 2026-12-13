@@ -75,8 +75,15 @@ mod tests {
     async fn list_product_compositions_menghitung_meta() {
         let repo = FakeProductCompositionRepository::new();
         for _ in 0..3 {
-            let composition = ProductComposition::new(Uuid::now_v7(), Uuid::now_v7(), 1, None)
-                .expect("data valid");
+            let composition = ProductComposition::new(
+                Uuid::now_v7(),
+                Uuid::now_v7(),
+                bigdecimal::BigDecimal::from(1),
+                bigdecimal::BigDecimal::from(0),
+                Uuid::now_v7(),
+                None,
+            )
+            .expect("data valid");
             repo.create(&composition).await.expect("seed harus sukses");
         }
 

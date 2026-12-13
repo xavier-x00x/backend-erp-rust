@@ -53,6 +53,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset store");
+    sqlx::query("DELETE FROM product_compositions")
+        .execute(&mut *conn)
+        .await
+        .expect("reset bom");
     sqlx::query("DELETE FROM products")
         .execute(&mut *conn)
         .await
@@ -538,6 +542,30 @@ async fn stock_transfer_planning_calculate_and_pending_ok() {
         .execute(&mut *conn)
         .await
         .unwrap();
+    let component_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO products (id, sku, name, price, is_active) VALUES (?, ?, ?, ?, ?)")
+        .bind(&component_id)
+        .bind("P1-C")
+        .bind("Component 1")
+        .bind(5.0)
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO product_compositions \
+         (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&product_id)
+    .bind(&component_id)
+    .bind("1.00")
+    .bind("0.00")
+    .bind(&uom_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     for (wh, qty) in [(&dest_wh, 0), (&src_wh, 5)] {
         let stock_id = uuid::Uuid::now_v7().to_string();
         sqlx::query(
@@ -584,4 +612,5 @@ async fn stock_transfer_planning_calculate_and_pending_ok() {
     let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let items = value["data"].as_array().unwrap();
     assert!(!items.is_empty());
+    assert_eq!(items[0]["has_bom"], true);
 }

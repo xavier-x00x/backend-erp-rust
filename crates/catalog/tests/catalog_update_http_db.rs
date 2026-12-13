@@ -5,6 +5,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::BigDecimal;
 use catalog::presentation::routes::router;
 use catalog::{
     domain::category::Category,
@@ -466,9 +467,21 @@ async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
         .create(&component)
         .await
         .expect("seed komponen harus sukses");
+    let uom = Uom::new("PCS", "Pieces", None).expect("data valid");
+    SqlxUomRepository::new(pool.clone())
+        .create(&uom)
+        .await
+        .expect("seed uom harus sukses");
 
-    let composition =
-        ProductComposition::new(product.id, component.id, 2, None).expect("data valid");
+    let composition = ProductComposition::new(
+        product.id,
+        component.id,
+        "2".parse().expect("desimal valid"),
+        "0".parse().expect("desimal valid"),
+        uom.id,
+        None,
+    )
+    .expect("data valid");
     SqlxProductCompositionRepository::new(pool.clone())
         .create(&composition)
         .await
@@ -489,7 +502,7 @@ async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
                 "product_id": product.id,
                 "component_product_id": component.id,
                 "quantity": 5,
-                "uom_id": null
+                "uom_id": uom.id
             })
             .to_string(),
         ))
@@ -503,7 +516,7 @@ async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
         .await
         .expect("select harus sukses")
         .expect("komposisi harus ada");
-    assert_eq!(tersimpan.quantity, 5);
+    assert_eq!(tersimpan.quantity, "5".parse::<BigDecimal>().unwrap());
 }
 
 #[tokio::test]
@@ -686,8 +699,15 @@ async fn put_dengan_id_relasi_tidak_ada_mengembalikan_422() {
         .create(&price)
         .await
         .expect("seed harga produk harus sukses");
-    let composition =
-        ProductComposition::new(product.id, component.id, 2, None).expect("data valid");
+    let composition = ProductComposition::new(
+        product.id,
+        component.id,
+        "2".parse().expect("desimal valid"),
+        "0".parse().expect("desimal valid"),
+        uom.id,
+        None,
+    )
+    .expect("data valid");
     SqlxProductCompositionRepository::new(pool.clone())
         .create(&composition)
         .await

@@ -45,8 +45,15 @@ mod tests {
     #[tokio::test]
     async fn get_product_composition_mengembalikan_yang_ada() {
         let repo = FakeProductCompositionRepository::new();
-        let composition =
-            ProductComposition::new(Uuid::now_v7(), Uuid::now_v7(), 2, None).expect("data valid");
+        let composition = ProductComposition::new(
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            bigdecimal::BigDecimal::from(2),
+            bigdecimal::BigDecimal::from(0),
+            Uuid::now_v7(),
+            None,
+        )
+        .expect("data valid");
         repo.create(&composition).await.expect("seed harus sukses");
 
         let hasil = GetProductCompositionHandler::new(&repo)

@@ -28,6 +28,14 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(pool)
         .await
         .expect("reset tabel products harus sukses");
+    sqlx::query("DELETE FROM work_centers")
+        .execute(pool)
+        .await
+        .expect("reset tabel work_centers harus sukses");
+    sqlx::query("DELETE FROM uoms")
+        .execute(pool)
+        .await
+        .expect("reset tabel uoms harus sukses");
 }
 
 #[tokio::test]
@@ -70,9 +78,35 @@ async fn repository_product_composition_menyimpan_dan_menghapus() {
         .await
         .expect("insert komponen harus sukses");
 
+    let uom_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(&uom_id)
+        .bind("PCS-BOM")
+        .bind("Pieces")
+        .execute(&pool)
+        .await
+        .expect("insert uom harus sukses");
+
+    let work_center_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&work_center_id)
+        .bind("Dapur")
+        .bind("WC-BOM")
+        .bind(true)
+        .execute(&pool)
+        .await
+        .expect("insert work center harus sukses");
+
     let repo = SqlxProductCompositionRepository::new(pool.clone());
-    let composition =
-        ProductComposition::new(product.id, component.id, 3, None).expect("data valid");
+    let composition = ProductComposition::new(
+        product.id,
+        component.id,
+        "3.50".parse().expect("desimal valid"),
+        "2.50".parse().expect("desimal valid"),
+        uuid::Uuid::parse_str(&uom_id).unwrap(),
+        Some(uuid::Uuid::parse_str(&work_center_id).unwrap()),
+    )
+    .expect("data valid");
     repo.create(&composition)
         .await
         .expect("insert komposisi harus sukses");
@@ -82,7 +116,18 @@ async fn repository_product_composition_menyimpan_dan_menghapus() {
         .await
         .expect("select harus sukses")
         .expect("komposisi harus ada");
-    assert_eq!(tersimpan.quantity, 3);
+    assert_eq!(
+        tersimpan.quantity,
+        "3.50".parse::<BigDecimal>().expect("desimal valid")
+    );
+    assert_eq!(
+        tersimpan.scrap_percentage,
+        "2.50".parse::<BigDecimal>().expect("desimal valid")
+    );
+    assert_eq!(
+        tersimpan.work_center_id,
+        Some(composition.work_center_id.unwrap())
+    );
 
     let daftar = repo
         .list(Some(product.id), None, 10, 0)
@@ -105,4 +150,11 @@ async fn repository_product_composition_menyimpan_dan_menghapus() {
             .expect("select harus sukses")
             .is_none()
     );
+    let soft_deleted: bool =
+        sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM product_compositions WHERE id = ?")
+            .bind(composition.id.to_string())
+            .fetch_one(&pool)
+            .await
+            .expect("baris harus tetap ada");
+    assert!(soft_deleted);
 }
