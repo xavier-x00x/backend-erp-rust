@@ -68,13 +68,23 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
                     .add_stock(uow, batch.product_id, produced)
                     .await?;
             } else {
+                // Jumlah kiriman dari request dibagi ke output sesuai porsi rencana.
+                let produced_per_output = match cmd.quantity_produced {
+                    Some(total) => allocate_produced(&outputs, total)?,
+                    None => outputs
+                        .iter()
+                        .map(|output| {
+                            if output.actual_qty > 0 {
+                                to_i32(&output.actual_qty)
+                            } else {
+                                to_i32(&output.planned_qty)
+                            }
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                };
+
                 let mut total_produced = 0i32;
-                for output in outputs {
-                    let produced = if output.actual_qty > 0 {
-                        to_i32(&output.actual_qty)?
-                    } else {
-                        to_i32(&output.planned_qty)?
-                    };
+                for (output, produced) in outputs.iter().zip(produced_per_output) {
                     if produced <= 0 {
                         continue;
                     }
@@ -120,6 +130,45 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
         }
         Ok(())
     }
+}
+
+/// Bagi jumlah jadi ke tiap output sesuai porsi kuantitas rencana.
+///
+/// Sisa pembulatan masuk ke output terakhir, jadi jumlahnya selalu sama dengan
+/// jumlah yang diminta.
+fn allocate_produced(
+    outputs: &[crate::domain::production_batch::ProductionBatchOutput],
+    total: i32,
+) -> Result<Vec<i32>, AppError> {
+    if outputs.len() == 1 {
+        return Ok(vec![total]);
+    }
+
+    let planned: Vec<i32> = outputs
+        .iter()
+        .map(|output| to_i32(&output.planned_qty))
+        .collect::<Result<_, _>>()?;
+    let planned_sum: i32 = planned.iter().sum();
+    if planned_sum <= 0 {
+        return Err(AppError::validation("kuantitas rencana output tidak valid"));
+    }
+
+    let mut remaining = total;
+    let mut result = Vec::with_capacity(outputs.len());
+    for (index, qty) in planned.iter().enumerate() {
+        if index + 1 == planned.len() {
+            result.push(remaining);
+            break;
+        }
+        let share = (i64::from(*qty) * i64::from(total) + i64::from(planned_sum) / 2)
+            / i64::from(planned_sum);
+        let share = i32::try_from(share)
+            .map_err(|_| AppError::validation("kuantitas produksi terlalu besar"))?
+            .clamp(0, remaining);
+        remaining -= share;
+        result.push(share);
+    }
+    Ok(result)
 }
 
 fn to_i32(value: &BigDecimal) -> Result<i32, AppError> {
