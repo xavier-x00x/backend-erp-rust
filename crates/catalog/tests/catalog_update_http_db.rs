@@ -623,7 +623,7 @@ async fn put_product_composition_id_tidak_valid_mengembalikan_422() {
                 "product_id": uuid::Uuid::now_v7(),
                 "component_product_id": uuid::Uuid::now_v7(),
                 "quantity": 1,
-                "uom_id": null
+                "uom_id": uuid::Uuid::now_v7()
             })
             .to_string(),
         ))
