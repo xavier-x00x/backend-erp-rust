@@ -256,6 +256,149 @@ async fn production_plan_calculate_and_pending_ok() {
     assert_eq!(maxq, "10.00".parse::<BigDecimal>().unwrap());
 }
 
+// Go memakai stok fisik (quantity), bukan quantity - reserved_qty.
+#[tokio::test]
+#[serial]
+async fn production_plan_stock_ignores_reserved_qty() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let store_id = uuid::Uuid::now_v7().to_string();
+    let warehouse_id = uuid::Uuid::now_v7().to_string();
+    let work_center_id = uuid::Uuid::now_v7().to_string();
+    let product_id = uuid::Uuid::now_v7().to_string();
+    let component_id = uuid::Uuid::now_v7().to_string();
+    let uom_id = uuid::Uuid::now_v7().to_string();
+
+    let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&work_center_id)
+        .bind("WC1")
+        .bind("WC1")
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&store_id)
+        .bind("S1")
+        .bind("S1")
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&warehouse_id)
+    .bind(&store_id)
+    .bind("W1")
+    .bind("W1")
+    .bind(true)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(&uom_id)
+        .bind("PCS")
+        .bind("Pieces")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    for (id, sku) in [(&product_id, "P1"), (&component_id, "C1")] {
+        sqlx::query(
+            "INSERT INTO products (id, sku, name, price, is_active) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(sku)
+        .bind("Product")
+        .bind(10.0)
+        .bind(true)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO product_compositions \
+         (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id, work_center_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&product_id)
+    .bind(&component_id)
+    .bind("1.00")
+    .bind("0.00")
+    .bind(&uom_id)
+    .bind(&work_center_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, reserved_qty, average_buy_price) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .bind(7)
+    .bind(5)
+    .bind("5.00")
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO store_product_assortments \
+         (id, store_id, product_id, supply_source, average_daily_sales, safety_stock_qty, max_stock_qty) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&store_id)
+    .bind(&product_id)
+    .bind("PRODUCTION")
+    .bind("2.00")
+    .bind("10.00")
+    .bind("100.00")
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    drop(conn);
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/production-plans/calculate")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"warehouse_id": warehouse_id, "force_recal": true}).to_string(),
+        ))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+
+    let current_stock: BigDecimal = sqlx::query_scalar(
+        "SELECT current_stock FROM production_plans WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .expect("rencana produksi tersimpan");
+    assert_eq!(
+        current_stock,
+        "7.00".parse::<BigDecimal>().unwrap(),
+        "reserved_qty tidak boleh mengurangi stok rencana produksi"
+    );
+}
+
 async fn test_pool() -> MySqlPool {
     MySqlPool::connect(TEST_DATABASE_URL).await.expect("db")
 }

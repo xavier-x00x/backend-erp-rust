@@ -151,8 +151,9 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 .fetch_optional(&self.pool)
                 .await?;
 
-            let current_stock: Option<i32> = sqlx::query_scalar(
-                "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+            // Go memakai quantity saja; reserved_qty tidak mengurangi stok rencana produksi.
+            let current_stock: Option<bigdecimal::BigDecimal> = sqlx::query_scalar(
+                "SELECT CAST(quantity AS DECIMAL(15,3)) FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(warehouse_id.to_string())
             .bind(product_id.to_string())
@@ -180,7 +181,7 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 average_daily_sales: average_daily_sales.clone(),
                 safety_stock_qty: safety_stock_qty.clone(),
                 max_stock_qty: max_stock_qty.clone(),
-                current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
+                current_stock: current_stock.unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
                 pending_transfer_demand,
             });
         }
