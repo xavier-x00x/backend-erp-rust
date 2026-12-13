@@ -413,6 +413,21 @@ impl ProductionBatchRepository for FakeProductionBatchRepository {
             .flat_map(|x| x.outputs.clone())
             .collect())
     }
+    async fn set_output_actual_qty(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        output_id: Uuid,
+        actual_qty: bigdecimal::BigDecimal,
+    ) -> Result<(), AppError> {
+        let mut items = self.items.lock().unwrap();
+        for batch in items.iter_mut() {
+            if let Some(output) = batch.outputs.iter_mut().find(|o| o.id == output_id) {
+                output.actual_qty = actual_qty;
+                return Ok(());
+            }
+        }
+        Err(AppError::not_found("output batch produksi tidak ditemukan"))
+    }
     async fn list_components(
         &self,
         _uow: &mut shared::uow::UnitOfWork<'_>,

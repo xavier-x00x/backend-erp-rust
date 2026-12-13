@@ -410,4 +410,31 @@ async fn production_batch_completion_uses_requested_quantity_for_all_outputs() {
             .await
             .unwrap();
     assert_eq!(header_qty, 4);
+
+    // Hasil pembagian tersimpan di actual_qty tiap output.
+    let outputs: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT product_id, CAST(actual_qty AS SIGNED) FROM production_batch_outputs WHERE batch_id = ?",
+    )
+    .bind(&batch_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outputs.len(), 2);
+    let actual_total: i64 = outputs.iter().map(|(_, qty)| qty).sum();
+    assert_eq!(
+        actual_total, 4,
+        "total actual_qty sama dengan jumlah kiriman"
+    );
+    for (product_id, actual_qty) in &outputs {
+        let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
+            .bind(product_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            *actual_qty,
+            i64::from(stock),
+            "actual_qty output {product_id} dipakai"
+        );
+    }
 }

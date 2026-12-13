@@ -31,6 +31,13 @@ pub trait ProductionBatchRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         batch_id: Uuid,
     ) -> Result<Vec<ProductionBatchOutput>, AppError>;
+    /// Simpan kuantitas nyata satu output batch.
+    async fn set_output_actual_qty(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        output_id: Uuid,
+        actual_qty: BigDecimal,
+    ) -> Result<(), AppError>;
     async fn list_components(
         &self,
         uow: &mut UnitOfWork<'_>,

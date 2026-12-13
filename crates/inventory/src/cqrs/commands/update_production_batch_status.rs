@@ -85,6 +85,10 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
 
                 let mut total_produced = 0i32;
                 for (output, produced) in outputs.iter().zip(produced_per_output) {
+                    // Simpan hasil pembagian agar actual_qty tiap output tercatat.
+                    self.batch_repo
+                        .set_output_actual_qty(uow, output.id, BigDecimal::from(produced))
+                        .await?;
                     if produced <= 0 {
                         continue;
                     }

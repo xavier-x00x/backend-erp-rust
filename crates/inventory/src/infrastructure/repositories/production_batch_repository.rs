@@ -162,6 +162,23 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
             .collect())
     }
 
+    async fn set_output_actual_qty(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        output_id: Uuid,
+        actual_qty: BigDecimal,
+    ) -> Result<(), AppError> {
+        let result = sqlx::query("UPDATE production_batch_outputs SET actual_qty = ? WHERE id = ?")
+            .bind(actual_qty)
+            .bind(output_id.to_string())
+            .execute(uow.conn())
+            .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("output batch produksi tidak ditemukan"));
+        }
+        Ok(())
+    }
+
     async fn list_components(
         &self,
         uow: &mut UnitOfWork<'_>,
