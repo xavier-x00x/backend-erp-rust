@@ -211,6 +211,18 @@ async fn production_batch_completion_processes_all_outputs() {
         .await
         .unwrap();
     }
+    for (id, stock) in [(&c1, 100), (&c2, 50)] {
+        sqlx::query(
+            "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::now_v7().to_string())
+        .bind(&warehouse_id)
+        .bind(id)
+        .bind(stock)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     for (parent, component, qty) in [(&p1, &c1, "2.00"), (&p2, &c2, "1.00")] {
         sqlx::query(
             "INSERT INTO product_compositions \
@@ -291,14 +303,17 @@ async fn production_batch_completion_processes_all_outputs() {
         .unwrap();
         assert_eq!(stock, BigDecimal::from(expected), "stok produk {id}");
     }
-    // Bahan masih memakai agregat lama `products.stock_quantity`.
+    // Bahan sekarang masuk `inventory_stocks` (sumber kebenaran).
     for (id, expected) in [(&c1, 100 - 10), (&c2, 50 - 3)] {
-        let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-            .bind(id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(stock, expected, "stok bahan {id}");
+        let stock: BigDecimal = sqlx::query_scalar(
+            "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+        )
+        .bind(&warehouse_id)
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stock, BigDecimal::from(expected), "stok bahan {id}");
     }
 }
 

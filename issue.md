@@ -91,10 +91,10 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   `DECIMAL(10,2)`; domain batch dan item transfer memakai `BigDecimal`, dengan
   uji di `production_batch_http_db` dan `stock_transfer_http_db`. Hasil
   produksi sekarang masuk `inventory_stocks` (sumber kebenaran) tanpa
-  pembulatan; `products.stock_quantity` hanya untuk batch lama tanpa gudang.
-  Kolom kuantitas di dokumen lain (koreksi, pemusnahan, penerimaan, jual/beli)
-  masih `INT` dan menunggu migrasi per modul. Pemakaian bahan BOM masih
-  mengurangi `products.stock_quantity`.
+  pembulatan;   `products.stock_quantity` hanya untuk batch lama tanpa gudang. Pemakaian
+  bahan BOM juga masuk `inventory_stocks`. Kolom kuantitas di dokumen lain
+  (koreksi, pemusnahan, penerimaan, jual/beli) masih `INT` dan menunggu
+  migrasi per modul.
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,

@@ -119,7 +119,8 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
         product_id: Uuid,
         produced: &BigDecimal,
     ) -> Result<(), AppError> {
-        self.consume_components(uow, product_id, produced).await?;
+        self.consume_components(uow, batch.warehouse_id, product_id, produced)
+            .await?;
         match batch.warehouse_id {
             Some(warehouse_id) => {
                 self.inventory_repo
@@ -147,6 +148,7 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
     async fn consume_components(
         &self,
         uow: &mut UnitOfWork<'_>,
+        warehouse_id: Option<Uuid>,
         product_id: Uuid,
         produced: &BigDecimal,
     ) -> Result<(), AppError> {
@@ -154,11 +156,24 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
         for (component_id, comp_qty, scrap_pct) in components {
             let base = comp_qty * produced;
             let scrap_factor = BigDecimal::from(1) + scrap_pct / BigDecimal::from(100);
-            let total = to_stock_units(&(base * scrap_factor))?;
-            if total > 0 {
-                self.stock_repo
-                    .reduce_stock(uow, component_id, total)
-                    .await?;
+            let total = base * scrap_factor;
+            if total <= 0 {
+                continue;
+            }
+            match warehouse_id {
+                Some(warehouse_id) => {
+                    self.inventory_repo
+                        .deduct_stock(uow, warehouse_id, component_id, total)
+                        .await?;
+                }
+                None => {
+                    let units = to_stock_units(&total)?;
+                    if units > 0 {
+                        self.stock_repo
+                            .reduce_stock(uow, component_id, units)
+                            .await?;
+                    }
+                }
             }
         }
         Ok(())

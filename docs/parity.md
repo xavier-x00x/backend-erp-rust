@@ -77,16 +77,17 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
    `production_batch_http_db::production_batch_keeps_fractional_planned_quantity`
    (rencana `2.75` tersimpan utuh).
    `production_batch_bom_http_db::production_batch_completion_keeps_fractional_stock_in_inventory`
-   (batch selesai `2.75` menyimpan `2.75` di `inventory_stocks`, agregat lama 0).
+   (batch selesai `2.75` menyimpan `2.75` di `inventory_stocks`, agregat lama 0),
+   dan pemakaian bahan BOM mengurangi `inventory_stocks`.
 4. Sumber kebenaran hasil produksi adalah `inventory_stocks`. Saat batch
    selesai dan batch punya gudang, kuantitas pecahan ditambahkan apa adanya ke
    `inventory_stocks` (skala 2 desimal), dan `actual_qty` tiap output sama dengan
    nilai itu. Pembagian ke output memakai skala 2 desimal; sisa pembulatan masuk
    ke output terakhir.
 5. `products.stock_quantity` masih `INT` dan hanya dipakai untuk batch lama yang
-   tidak punya gudang, dengan pembulatan half-up. Pemakaian bahan BOM juga masih
-   mengurangi `products.stock_quantity`; ini celah yang tersisa dan belum
-   dipindah ke `inventory_stocks`.
+   tidak punya gudang, dengan pembulatan half-up. Hasil produksi dan pemakaian
+   bahan BOM sekarang masuk `inventory_stocks` (sumber kebenaran) dengan
+   `BigDecimal`.
 3. ~~Ubah query stok rencana produksi agar memakai `quantity` saja.~~ Selesai:
    `SELECT CAST(quantity AS DECIMAL(15,3))`. Uji:
    `production_plan_stock_ignores_reserved_qty` (stok 7, cadangan 5, hasil 7).
