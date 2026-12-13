@@ -1,6 +1,7 @@
 use crate::{
     domain::production_batch::ProductionBatch,
     ports::{
+        inventory_stock_repository::InventoryStockRepository,
         production_batch_repository::ProductionBatchRepository, stock_repository::StockRepository,
     },
 };
@@ -17,16 +18,19 @@ pub struct UpdateProductionBatchStatusCommand {
 pub struct UpdateProductionBatchStatusHandler<'a> {
     batch_repo: &'a dyn ProductionBatchRepository,
     stock_repo: &'a dyn StockRepository,
+    inventory_repo: &'a dyn InventoryStockRepository,
 }
 
 impl<'a> UpdateProductionBatchStatusHandler<'a> {
     pub fn new(
         batch_repo: &'a dyn ProductionBatchRepository,
         stock_repo: &'a dyn StockRepository,
+        inventory_repo: &'a dyn InventoryStockRepository,
     ) -> Self {
         Self {
             batch_repo,
             stock_repo,
+            inventory_repo,
         }
     }
 
@@ -62,10 +66,7 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
                 } else {
                     batch.quantity_planned.clone()
                 };
-                self.consume_components(uow, batch.product_id, &produced)
-                    .await?;
-                self.stock_repo
-                    .add_stock(uow, batch.product_id, to_stock_units(&produced)?)
+                self.store_output(uow, &batch, batch.product_id, &produced)
                     .await?;
             } else {
                 // Jumlah kiriman dari request dibagi ke output sesuai porsi rencana.
@@ -92,10 +93,7 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
                     if produced <= 0 {
                         continue;
                     }
-                    self.consume_components(uow, output.product_id, &produced)
-                        .await?;
-                    self.stock_repo
-                        .add_stock(uow, output.product_id, to_stock_units(&produced)?)
+                    self.store_output(uow, &batch, output.product_id, &produced)
                         .await?;
                     total_produced += produced;
                 }
@@ -109,7 +107,43 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
         Ok(batch)
     }
 
+    /// Kurangi bahan sesuai BOM, lalu tambahkan hasil produksi ke stok gudang.
+    ///
+    /// `inventory_stocks` adalah sumber kebenaran, jadi kuantitas pecahan
+    /// disimpan apa adanya. `products.stock_quantity` hanya dipakai untuk batch
+    /// lama yang tidak punya gudang.
+    async fn store_output(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        batch: &ProductionBatch,
+        product_id: Uuid,
+        produced: &BigDecimal,
+    ) -> Result<(), AppError> {
+        self.consume_components(uow, product_id, produced).await?;
+        match batch.warehouse_id {
+            Some(warehouse_id) => {
+                self.inventory_repo
+                    .update_stock(
+                        uow,
+                        warehouse_id,
+                        product_id,
+                        produced.clone(),
+                        BigDecimal::from(0),
+                    )
+                    .await?;
+            }
+            None => {
+                self.stock_repo
+                    .add_stock(uow, product_id, to_stock_units(produced)?)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Kurangi stok bahan sesuai BOM untuk satu produk output.
+    ///
+    /// `products.stock_quantity` masih `INT`, jadi jumlah bahan dibulatkan.
     async fn consume_components(
         &self,
         uow: &mut UnitOfWork<'_>,
@@ -141,45 +175,42 @@ fn to_stock_units(value: &BigDecimal) -> Result<i32, AppError> {
 
 /// Bagi jumlah jadi ke tiap output sesuai porsi kuantitas rencana.
 ///
-/// Pembagian memakai satuan stok bulat karena `products.stock_quantity` masih
-/// `INT`. Sisa pembulatan masuk ke output terakhir, jadi jumlahnya selalu sama
-/// dengan jumlah yang diminta.
+/// Hasil memakai skala 2 angka desimal, dan sisa pembulatan masuk ke output
+/// terakhir sehingga jumlahnya selalu sama dengan jumlah yang diminta.
 fn allocate_produced(
     outputs: &[crate::domain::production_batch::ProductionBatchOutput],
     total: &BigDecimal,
 ) -> Result<Vec<BigDecimal>, AppError> {
-    let total_units = i64::from(to_stock_units(total)?);
     if outputs.len() == 1 {
-        return Ok(vec![BigDecimal::from(total_units)]);
+        return Ok(vec![total.clone()]);
     }
 
-    let planned: Vec<i64> = outputs
+    let planned: Vec<BigDecimal> = outputs
         .iter()
-        .map(|output| {
-            output
-                .planned_qty
-                .with_scale_round(0, RoundingMode::HalfUp)
-                .to_i64()
-                .unwrap_or(0)
-                .max(0)
-        })
+        .map(|output| output.planned_qty.clone())
         .collect();
-    let planned_sum: i64 = planned.iter().sum();
+    let planned_sum: BigDecimal = planned.iter().fold(BigDecimal::from(0), |acc, q| acc + q);
     if planned_sum <= 0 {
         return Err(AppError::validation("kuantitas rencana output tidak valid"));
     }
 
-    let mut remaining = total_units;
+    let mut remaining = total.clone();
     let mut result = Vec::with_capacity(outputs.len());
     for (index, qty) in planned.iter().enumerate() {
         if index + 1 == planned.len() {
-            result.push(BigDecimal::from(remaining));
+            result.push(remaining);
             break;
         }
-        let share = ((qty * total_units) + planned_sum / 2) / planned_sum;
-        let share = share.clamp(0, remaining);
-        remaining -= share;
-        result.push(BigDecimal::from(share));
+        let share = (qty * total / &planned_sum).with_scale_round(2, RoundingMode::HalfUp);
+        let share = if share < 0 {
+            BigDecimal::from(0)
+        } else if share > remaining {
+            remaining.clone()
+        } else {
+            share
+        };
+        remaining -= &share;
+        result.push(share);
     }
     Ok(result)
 }

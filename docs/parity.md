@@ -76,10 +76,17 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
    `1.5`, terima `1.25`, hilang `0.25`).
    `production_batch_http_db::production_batch_keeps_fractional_planned_quantity`
    (rencana `2.75` tersimpan utuh).
-4. `products.stock_quantity` masih `INT` dan bersifat agregat lama. Saat batch
-   selesai, kuantitas dibulatkan half-up ke satuan itu, dan pembagian ke tiap
-   output memakai satuan bulat dengan sisa di output terakhir. Stok yang
-   menjadi sumber kebenaran tetap `inventory_stocks`.
+   `production_batch_bom_http_db::production_batch_completion_keeps_fractional_stock_in_inventory`
+   (batch selesai `2.75` menyimpan `2.75` di `inventory_stocks`, agregat lama 0).
+4. Sumber kebenaran hasil produksi adalah `inventory_stocks`. Saat batch
+   selesai dan batch punya gudang, kuantitas pecahan ditambahkan apa adanya ke
+   `inventory_stocks` (skala 2 desimal), dan `actual_qty` tiap output sama dengan
+   nilai itu. Pembagian ke output memakai skala 2 desimal; sisa pembulatan masuk
+   ke output terakhir.
+5. `products.stock_quantity` masih `INT` dan hanya dipakai untuk batch lama yang
+   tidak punya gudang, dengan pembulatan half-up. Pemakaian bahan BOM juga masih
+   mengurangi `products.stock_quantity`; ini celah yang tersisa dan belum
+   dipindah ke `inventory_stocks`.
 3. ~~Ubah query stok rencana produksi agar memakai `quantity` saja.~~ Selesai:
    `SELECT CAST(quantity AS DECIMAL(15,3))`. Uji:
    `production_plan_stock_ignores_reserved_qty` (stok 7, cadangan 5, hasil 7).
@@ -121,7 +128,7 @@ menyimpang lalu diperbaiki; `beda aman` = sengaja berbeda tetapi tidak merugikan
 | Stok rencana produksi | `quantity` saja, tanpa `reserved_qty` | dulu `quantity - reserved_qty` | diperbaiki | `production_plan_http_db::production_plan_stock_ignores_reserved_qty` |
 | Assortment produksi | Pilih per toko dengan `supply_source = PRODUCTION`, status aktif, belum dihapus | sama | sama | `production_plan_http_db::production_plan_calculate_and_pending_ok` |
 | Approve produksi | Satu batch per gudang + work center, beberapa output, satu transaksi | sama | sama | `approve_plan_http_db::approve_production_plan_groups_batch_per_warehouse_and_work_center` |
-| Output batch | `quantity_produced` dibagi proporsional, `actual_qty` per output disimpan saat selesai | sama | sama | `production_batch_bom_http_db::production_batch_completion_processes_all_outputs`, `::production_batch_completion_uses_requested_quantity_for_all_outputs` |
+| Output batch | `quantity_produced` dibagi proporsional, `actual_qty` per output disimpan saat selesai, stok masuk `inventory_stocks` | sama; `actual_qty` = stok di `inventory_stocks` | sama | `production_batch_bom_http_db::production_batch_completion_processes_all_outputs`, `::production_batch_completion_uses_requested_quantity_for_all_outputs`, `::production_batch_completion_keeps_fractional_stock_in_inventory` |
 | Konsumsi BOM | `quantity` BOM + `scrap_percentage`, work center dari BOM | sama | sama | `production_batch_bom_http_db::production_batch_consumes_bom` |
 | Approve rencana transfer | Satu surat jalan per pasangan gudang asal-tujuan, idempoten (409) | sama | sama | `approve_plan_http_db::approve_stock_transfer_plan_groups_document_per_warehouse_pair` |
 | Rencana transfer | `quantity - reserved_qty`, defisit DC, penanda `has_bom` | sama | sama | `stock_transfer_http_db::stock_transfer_planning_calculate_and_pending_ok` (asal/defisit dan `has_bom`; pengurangan `reserved_qty` belum diuji langsung) |

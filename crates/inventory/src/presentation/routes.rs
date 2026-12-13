@@ -887,8 +887,9 @@ async fn update_production_batch_status(
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id batch produksi tidak valid"))?;
     let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
     let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let inventory_repo = SqlxInventoryStockRepository::new(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    let item = UpdateProductionBatchStatusHandler::new(&batch_repo, &stock_repo)
+    let item = UpdateProductionBatchStatusHandler::new(&batch_repo, &stock_repo, &inventory_repo)
         .handle(
             &mut uow,
             UpdateProductionBatchStatusCommand {
