@@ -2,6 +2,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::BigDecimal;
 use inventory::presentation::routes::router;
 use serde_json::json;
 use serial_test::serial;
@@ -54,6 +55,7 @@ async fn production_plan_calculate_and_pending_ok() {
     let work_center_id = uuid::Uuid::now_v7().to_string();
     let bom_work_center_id = uuid::Uuid::now_v7().to_string();
     let store_id = uuid::Uuid::now_v7().to_string();
+    let other_store_id = uuid::Uuid::now_v7().to_string();
     let warehouse_id = uuid::Uuid::now_v7().to_string();
     let parent_product_id = uuid::Uuid::now_v7().to_string();
     let component_product_id = uuid::Uuid::now_v7().to_string();
@@ -72,14 +74,16 @@ async fn production_plan_calculate_and_pending_ok() {
             .await
             .unwrap();
     }
-    sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
-        .bind(&store_id)
-        .bind("S1")
-        .bind("Store 1")
-        .bind(true)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+    for (id, code) in [(&store_id, "S1"), (&other_store_id, "S2")] {
+        sqlx::query("INSERT INTO stores (id, code, name, is_active) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(code)
+            .bind(code)
+            .bind(true)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
     sqlx::query(
         "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, ?, ?, ?, ?)",
     )
@@ -156,18 +160,44 @@ async fn production_plan_calculate_and_pending_ok() {
         .execute(&mut *conn)
         .await
         .unwrap();
-    let spa_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO store_product_assortments (id, store_id, product_id, supply_source, average_daily_sales, safety_stock_qty, max_stock_qty) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(&spa_id)
-        .bind(&store_id)
-        .bind(&parent_product_id)
-        .bind("PRODUCTION")
-        .bind("2.00")
-        .bind("1.00")
-        .bind("10.00")
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+    for (id, store, source, avg, safety, maxq) in [
+        (
+            uuid::Uuid::now_v7().to_string(),
+            &other_store_id,
+            "PRODUCTION",
+            "99.00",
+            "88.00",
+            "77.00",
+        ),
+        (
+            uuid::Uuid::now_v7().to_string(),
+            &store_id,
+            "SUPPLIER",
+            "55.00",
+            "44.00",
+            "33.00",
+        ),
+        (
+            uuid::Uuid::now_v7().to_string(),
+            &store_id,
+            "PRODUCTION",
+            "2.00",
+            "1.00",
+            "10.00",
+        ),
+    ] {
+        sqlx::query("INSERT INTO store_product_assortments (id, store_id, product_id, supply_source, average_daily_sales, safety_stock_qty, max_stock_qty) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(&id)
+            .bind(store)
+            .bind(&parent_product_id)
+            .bind(source)
+            .bind(avg)
+            .bind(safety)
+            .bind(maxq)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -182,7 +212,16 @@ async fn production_plan_calculate_and_pending_ok() {
         ))
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
 
     let req = Request::builder()
         .method("GET")
@@ -202,6 +241,19 @@ async fn production_plan_calculate_and_pending_ok() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["product_id"], parent_product_id);
     assert_eq!(items[0]["work_center_id"], bom_work_center_id);
+
+    let (avg, safety, maxq): (BigDecimal, BigDecimal, BigDecimal) = sqlx::query_as(
+        "SELECT average_daily_sales, safety_stock, max_stock_qty \
+         FROM production_plans WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&parent_product_id)
+    .fetch_one(&pool)
+    .await
+    .expect("rencana produksi tersimpan");
+    assert_eq!(avg, "2.00".parse::<BigDecimal>().unwrap());
+    assert_eq!(safety, "1.00".parse::<BigDecimal>().unwrap());
+    assert_eq!(maxq, "10.00".parse::<BigDecimal>().unwrap());
 }
 
 async fn test_pool() -> MySqlPool {

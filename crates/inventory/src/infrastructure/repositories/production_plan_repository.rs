@@ -31,6 +31,13 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         .fetch_optional(&self.pool)
         .await?;
 
+        let store_id: Option<String> =
+            sqlx::query_scalar("SELECT store_id FROM warehouses WHERE id = ?")
+                .bind(warehouse_id.to_string())
+                .fetch_optional(&self.pool)
+                .await?
+                .flatten();
+
         let product_ids: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT parent_product_id FROM product_compositions WHERE deleted_at IS NULL",
         )
@@ -75,13 +82,23 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
                 None => continue,
             };
 
-            let spa: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT CAST(average_daily_sales AS CHAR), CAST(safety_stock_qty AS CHAR), CAST(max_stock_qty AS CHAR)                  FROM store_product_assortments WHERE product_id = ? AND deleted_at IS NULL                  ORDER BY created_at ASC LIMIT 1",
-            )
-            .bind(&pid_str)
-            .fetch_optional(&self.pool)
-            .await
-            .unwrap_or(None);
+            let spa: Option<(Option<String>, Option<String>, Option<String>)> =
+                if let Some(store_id) = store_id.as_deref() {
+                    sqlx::query_as(
+                        "SELECT CAST(average_daily_sales AS CHAR), CAST(safety_stock_qty AS CHAR), \
+                         CAST(max_stock_qty AS CHAR) \
+                         FROM store_product_assortments \
+                         WHERE store_id = ? AND product_id = ? AND supply_source = 'PRODUCTION' \
+                           AND status = 'ACTIVE' AND deleted_at IS NULL \
+                         ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1",
+                    )
+                    .bind(store_id)
+                    .bind(&pid_str)
+                    .fetch_optional(&self.pool)
+                    .await?
+                } else {
+                    None
+                };
             let (average_daily_sales, safety_stock_qty, max_stock_qty) = match spa {
                 Some((avg, safety, maxq)) => (
                     avg.and_then(|v| bigdecimal::BigDecimal::from_str(&v).ok())
