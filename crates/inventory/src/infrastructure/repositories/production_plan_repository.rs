@@ -353,7 +353,7 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         .bind(filter.start_date.map(ts_to_sql))
         .bind(filter.end_date.map(ts_to_sql))
         .bind(filter.end_date.map(ts_to_sql))
-        .bind(i64::from(filter.limit()))
+        .bind(i64::from(filter.limit().unwrap_or(u32::MAX)))
         .bind(i64::from(filter.offset()))
         .fetch_all(&self.pool)
         .await?;

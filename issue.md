@@ -69,8 +69,9 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 - Daftar transfer stok belum punya filter gudang, status, atau tanggal.
 - Langkah: query filter, metadata pagination, indeks yang sesuai.
 - Status: selesai untuk daftar rencana produksi, rencana mutasi DC, dan surat
-  jalan. Respons memuat `meta`. Indeks tambahan belum dibuat; indeks tanggal
-  laporan sudah ada di migrasi `0027`.
+  jalan. Respons memuat `meta`. Tanpa parameter `limit`, daftar mengembalikan
+  semua baris seperti perilaku lama. Indeks filter ada di migrasi
+  `0029_report_list_indexes.sql`.
 
 ## P2 — Konsistensi dan pengujian
 

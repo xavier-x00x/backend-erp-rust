@@ -984,7 +984,7 @@ async fn list_stock_transfers(
     let (items, total) = ListStockTransfersHandler::new(&repo)
         .handle(ListStockTransfersQuery(filter.clone()))
         .await?;
-    let limit = filter.limit();
+    let limit = filter.meta_limit(total);
     let page = filter.offset() / limit + 1;
     let data: Vec<StockTransferResponse> = items.iter().map(StockTransferResponse::from).collect();
     Ok(Json(ApiResponse::with_meta(
@@ -1311,7 +1311,7 @@ async fn list_production_plans(
     let (items, total) = GetAllProductionPlansHandler::new(&repo)
         .handle(GetAllProductionPlansQuery(filter.clone()))
         .await?;
-    let limit = filter.limit();
+    let limit = filter.meta_limit(total);
     let page = filter.offset() / limit + 1;
     Ok(Json(ApiResponse::with_meta(
         items,
@@ -1497,7 +1497,7 @@ async fn list_stock_transfer_plannings(
     let (items, total) = GetAllStockTransferPlanningsHandler::new(&repo)
         .handle(GetAllStockTransferPlanningsQuery(filter.clone()))
         .await?;
-    let limit = filter.limit();
+    let limit = filter.meta_limit(total);
     let page = filter.offset() / limit + 1;
     Ok(Json(ApiResponse::with_meta(
         items,

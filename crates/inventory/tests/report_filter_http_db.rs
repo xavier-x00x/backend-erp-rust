@@ -246,6 +246,93 @@ async fn document_lists_filter_and_paginate() {
 
 #[tokio::test]
 #[serial]
+async fn lists_keep_all_rows_without_limit() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let wh_id = seed_warehouse(&pool).await;
+    let product_id = seed_product(&pool, "P1", 10).await;
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(Uuid::now_v7().to_string())
+        .bind("PCS")
+        .bind("Pieces")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let wc_id = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&wc_id)
+        .bind("WC")
+        .bind("WC")
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    for i in 0..55 {
+        sqlx::query(
+            "INSERT INTO production_plans (id, warehouse_id, work_center_id, product_id, product_name, \
+             uom_id, uom_code, produce_qty, recommended_produce_qty, calculated_date, status) \
+             VALUES (?, ?, ?, ?, ?, (SELECT id FROM uoms LIMIT 1), 'PCS', 1, 1, NOW(6), 'PENDING')",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(&wh_id)
+        .bind(&wc_id)
+        .bind(&product_id)
+        .bind(format!("Roti {i}"))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    }
+    drop(conn);
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let (status, body) = get_json(&app, "/api/v1/inventory/production-plans").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["data"].as_array().unwrap().len(),
+        55,
+        "tanpa limit semua baris dikembalikan"
+    );
+    assert_eq!(body["meta"]["total"], 55);
+    assert_eq!(body["meta"]["limit"], 55);
+    assert_eq!(body["meta"]["total_pages"], 1);
+
+    let (_, body) = get_json(&app, "/api/v1/inventory/production-plans?limit=10").await;
+    assert_eq!(body["data"].as_array().unwrap().len(), 10);
+    assert_eq!(body["meta"]["total_pages"], 6);
+}
+
+#[tokio::test]
+#[serial]
+async fn list_filter_indexes_exist() {
+    let pool = test_pool().await;
+    let index_names: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT index_name FROM information_schema.statistics \
+         WHERE table_schema = DATABASE() AND table_name IN \
+         ('production_plans', 'stock_transfer_plannings', 'stock_transfers')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    for expected in [
+        "idx_pp_status_date",
+        "idx_pp_date",
+        "idx_stp_status_date",
+        "idx_st_status_date",
+        "idx_st_from_date",
+        "idx_st_to_date",
+    ] {
+        assert!(
+            index_names.iter().any(|v| v == expected),
+            "indeks {expected} belum ada: {index_names:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[serial]
 async fn stock_movement_uses_business_date_status_and_filters() {
     let pool = test_pool().await;
     reset_all(&pool).await;

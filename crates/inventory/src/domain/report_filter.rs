@@ -71,12 +71,19 @@ pub struct DocumentListFilter {
 }
 
 impl DocumentListFilter {
-    pub fn limit(&self) -> u32 {
-        self.limit.unwrap_or(50).clamp(1, 200)
+    /// Batas baris bila klien mengirim `limit`. Tanpa `limit`, daftar utuh.
+    pub fn limit(&self) -> Option<u32> {
+        self.limit.map(|v| v.clamp(1, 200))
     }
 
     pub fn offset(&self) -> u32 {
         self.offset.unwrap_or(0)
+    }
+
+    /// Batas untuk metadata: seluruh baris bila klien tidak mengirim `limit`.
+    pub fn meta_limit(&self, total: u64) -> u32 {
+        self.limit()
+            .unwrap_or(total.clamp(1, u64::from(u32::MAX)) as u32)
     }
 }
 
@@ -91,12 +98,19 @@ pub struct StockTransferListFilter {
 }
 
 impl StockTransferListFilter {
-    pub fn limit(&self) -> u32 {
-        self.limit.unwrap_or(50).clamp(1, 200)
+    /// Batas baris bila klien mengirim `limit`. Tanpa `limit`, daftar utuh.
+    pub fn limit(&self) -> Option<u32> {
+        self.limit.map(|v| v.clamp(1, 200))
     }
 
     pub fn offset(&self) -> u32 {
         self.offset.unwrap_or(0)
+    }
+
+    /// Batas untuk metadata: seluruh baris bila klien tidak mengirim `limit`.
+    pub fn meta_limit(&self, total: u64) -> u32 {
+        self.limit()
+            .unwrap_or(total.clamp(1, u64::from(u32::MAX)) as u32)
     }
 }
 
