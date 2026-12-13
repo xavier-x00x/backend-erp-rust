@@ -61,12 +61,12 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
         uow: &mut UnitOfWork<'_>,
         warehouse_id: Uuid,
         product_id: Uuid,
-        qty: i32,
+        qty: BigDecimal,
     ) -> Result<(), AppError> {
-        if qty < 1 {
-            return Err(AppError::validation("jumlah minimal 1"));
+        if qty <= 0 {
+            return Err(AppError::validation("jumlah harus lebih dari nol"));
         }
-        let current: Option<i32> = sqlx::query_scalar(
+        let current: Option<BigDecimal> = sqlx::query_scalar(
             "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ? FOR UPDATE",
         )
         .bind(warehouse_id.to_string())
@@ -83,7 +83,7 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
         sqlx::query(
             "UPDATE inventory_stocks SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP(6) WHERE warehouse_id = ? AND product_id = ?",
         )
-        .bind(qty)
+        .bind(&qty)
         .bind(warehouse_id.to_string())
         .bind(product_id.to_string())
         .execute(uow.conn())
@@ -96,11 +96,11 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
         uow: &mut UnitOfWork<'_>,
         warehouse_id: Uuid,
         product_id: Uuid,
-        qty: i32,
+        qty: BigDecimal,
         net_unit_price: BigDecimal,
     ) -> Result<(), AppError> {
         // Ambil stok lama (dengan lock) untuk hitung moving average.
-        let existing: Option<(i32, bigdecimal::BigDecimal)> = sqlx::query_as(
+        let existing: Option<(BigDecimal, BigDecimal)> = sqlx::query_as(
             "SELECT quantity, average_buy_price FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ? FOR UPDATE",
         )
         .bind(warehouse_id.to_string())
@@ -118,7 +118,7 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
                 .bind(id.to_string())
                 .bind(warehouse_id.to_string())
                 .bind(product_id.to_string())
-                .bind(qty)
+                .bind(&qty)
                 .bind(net_unit_price.to_string())
                 .bind(now)
                 .bind(now)
@@ -126,7 +126,7 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
                 .await?;
             }
             Some((old_qty, old_price)) => {
-                let new_qty = old_qty + qty;
+                let new_qty = &old_qty + &qty;
                 // Moving average; keep old price when incoming price is 0.
                 let incoming_price = if net_unit_price == 0 {
                     old_price.clone()
@@ -134,16 +134,14 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
                     net_unit_price.clone()
                 };
                 let new_price = if new_qty > 0 {
-                    (old_price.clone() * BigDecimal::from(old_qty)
-                        + incoming_price * BigDecimal::from(qty))
-                        / BigDecimal::from(new_qty)
+                    (old_price.clone() * &old_qty + incoming_price * &qty) / new_qty.clone()
                 } else {
                     old_price
                 };
                 sqlx::query(
                     "UPDATE inventory_stocks SET quantity = quantity + ?, average_buy_price = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE warehouse_id = ? AND product_id = ?",
                 )
-                .bind(qty)
+                .bind(&qty)
                 .bind(new_price.to_string())
                 .bind(warehouse_id.to_string())
                 .bind(product_id.to_string())
@@ -161,8 +159,8 @@ impl InventoryStockRepository for SqlxInventoryStockRepository {
         .bind(stock.id.to_string())
         .bind(stock.warehouse_id.to_string())
         .bind(stock.product_id.to_string())
-        .bind(stock.quantity)
-        .bind(stock.reserved_qty)
+        .bind(&stock.quantity)
+        .bind(&stock.reserved_qty)
         .bind(stock.average_buy_price.to_string())
         .bind(stock.last_audit_at.map(ts_to_sql))
         .bind(ts_to_sql(stock.created_at))

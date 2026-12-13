@@ -12,8 +12,8 @@ Rust mengikuti Go. Kolom kuantitas persediaan memakai `DECIMAL(15,3)`.
 
 | Kolom | Go | Rust sekarang | Keputusan |
 | --- | --- | --- | --- |
-| `inventory_stocks.quantity` | `decimal(15,3)` | `INT` | ubah ke `DECIMAL(15,3)` |
-| `inventory_stocks.reserved_qty` | `decimal(15,3)` | `INT` | ubah ke `DECIMAL(15,3)` |
+| `inventory_stocks.quantity` | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama (migrasi `0030`) |
+| `inventory_stocks.reserved_qty` | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama (migrasi `0030`) |
 | `product_compositions.quantity` (BOM) | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama |
 | `product_compositions.scrap_percentage` | ada, persen | `DECIMAL(5,2)` | sudah sama |
 | `production_batches.quantity_planned` | `decimal(10,2)` | `INT` | ubah ke `DECIMAL(10,2)` |
@@ -59,10 +59,16 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
 
 ### 1.4 Langkah implementasi
 
-1. Migrasi `0030` mengubah tipe kolom pada tabel 1.1. Migrasi hanya
-   memperlebar tipe; tidak ada baris yang hilang.
-2. Ubah tipe domain Rust dari `i32` ke `BigDecimal` untuk kolom yang berubah,
-   termasuk DTO respons dan query laporan.
+1. ~~Migrasi `0030` mengubah tipe kolom pada tabel 1.1.~~ Selesai untuk
+   `inventory_stocks` (`0030_stock_decimal_scale.sql`). Kolom kuantitas lain
+   menunggu migrasi per modul.
+2. ~~Ubah tipe domain Rust dari `i32` ke `BigDecimal` untuk kolom yang berubah,~~
+   selesai untuk `InventoryStock`, port stok, mutasi transfer, dan laporan
+   stok.
+3. Uji pecahan:
+   `inventory_stock_decimal_db::stock_keeps_three_decimals_through_add_and_deduct`
+   (tambah `10.5` + `0.125`, potong `0.125`, saldo `10.5`, kurang saldo 409) dan
+   `::stock_rejects_non_positive_deduction` (nol 422).
 3. ~~Ubah query stok rencana produksi agar memakai `quantity` saja.~~ Selesai:
    `SELECT CAST(quantity AS DECIMAL(15,3))`. Uji:
    `production_plan_stock_ignores_reserved_qty` (stok 7, cadangan 5, hasil 7).
@@ -122,6 +128,6 @@ menyimpang lalu diperbaiki; `beda aman` = sengaja berbeda tetapi tidak merugikan
 | Pelanggaran FK | 422 `ERR_VALIDATION` | sama | sama | `inventory::update_fk_http_db::put_warehouse_dengan_store_tidak_ada_mengembalikan_422`, `catalog::create_fk_http_db::create_dengan_id_relasi_tidak_ada_mengembalikan_422` |
 | Duplikat unik | 409 `ERR_CONFLICT` | sama | sama | `catalog::brand_repository_db::repository_brand_menolak_nama_duplikat`, `inventory::unique_conflict_http_db::kode_duplikat_mengembalikan_409` |
 | Stok tidak negatif | Potong stok tidak boleh di bawah nol | sama | sama | `stock_locking_http_db::concurrent_reduction_keeps_stock_non_negative` |
-| Skala angka stok dan BOM | Stok `DECIMAL(15,3)`, BOM `DECIMAL(10,2)` | BOM sudah sama; stok masih `INT` (migrasi `0030` belum dibuat) | terbuka | Keputusan di bagian 1; belum ada uji pecahan |
+| Skala angka stok dan BOM | Stok `DECIMAL(15,3)`, BOM `DECIMAL(10,2)` | sama (migrasi `0030`) | sama | `inventory_stock_decimal_db::stock_keeps_three_decimals_through_add_and_deduct`, `::stock_rejects_non_positive_deduction` |
 
 Catatan: nama uji `catalog::...` dan `inventory::...` merujuk ke crate pemilik uji.

@@ -17,7 +17,7 @@ pub trait InventoryStockRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         warehouse_id: Uuid,
         product_id: Uuid,
-        qty: i32,
+        qty: BigDecimal,
     ) -> Result<(), AppError>;
 
     async fn update_stock(
@@ -25,7 +25,7 @@ pub trait InventoryStockRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         warehouse_id: Uuid,
         product_id: Uuid,
-        qty: i32,
+        qty: BigDecimal,
         net_unit_price: BigDecimal,
     ) -> Result<(), AppError>;
 

@@ -118,7 +118,7 @@ impl<'a> ShipStockTransferHandler<'a> {
                     uow,
                     transfer.from_warehouse_id,
                     item.product_id,
-                    item.qty_sent,
+                    bigdecimal::BigDecimal::from(item.qty_sent),
                 )
                 .await?;
         }

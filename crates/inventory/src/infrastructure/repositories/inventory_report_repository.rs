@@ -38,8 +38,8 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
             sku: Option<String>,
             product_name: Option<String>,
             category_name: Option<String>,
-            quantity: i32,
-            reserved_qty: i32,
+            quantity: BigDecimal,
+            reserved_qty: BigDecimal,
             average_buy_price: BigDecimal,
         }
 
@@ -85,14 +85,14 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
 
         for r in rows {
             let pid = Uuid::parse_str(&r.product_id).unwrap_or(Uuid::nil());
-            let qty = BigDecimal::from(r.quantity);
-            let reserved = BigDecimal::from(r.reserved_qty);
+            let qty = r.quantity.clone();
+            let reserved = r.reserved_qty.clone();
             let avail = &qty - &reserved;
             let asset = &qty * &r.average_buy_price;
 
-            let status = if r.quantity <= 0 {
+            let status = if qty <= 0 {
                 "OUT_OF_STOCK"
-            } else if r.quantity <= 10 {
+            } else if qty <= 10 {
                 "LOW_STOCK"
             } else {
                 "IN_STOCK"
@@ -161,7 +161,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
 
         #[derive(sqlx::FromRow)]
         struct StockRow {
-            quantity: i32,
+            quantity: BigDecimal,
             average_buy_price: BigDecimal,
         }
         let stock: Option<StockRow> = sqlx::query_as(
@@ -171,7 +171,10 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         .bind(product_id.to_string())
         .fetch_optional(&self.pool)
         .await?;
-        let current_qty = stock.as_ref().map(|s| s.quantity).unwrap_or(0);
+        let current_qty = stock
+            .as_ref()
+            .map(|s| s.quantity.clone())
+            .unwrap_or_else(|| BigDecimal::from(0));
         let current_avg = stock
             .as_ref()
             .map(|s| s.average_buy_price.clone())
@@ -328,7 +331,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
             total_out = &total_out + &m.out_qty;
         }
 
-        let beg_qty_dec = BigDecimal::from(current_qty) - &total_in + &total_out;
+        let beg_qty_dec = current_qty - &total_in + &total_out;
         let beg_qty = if beg_qty_dec < 0 {
             BigDecimal::from(0)
         } else {
@@ -431,7 +434,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
             sku: Option<String>,
             product_name: Option<String>,
             category_name: Option<String>,
-            quantity: i32,
+            quantity: BigDecimal,
             average_buy_price: BigDecimal,
         }
 
@@ -451,7 +454,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         let target_stock = BigDecimal::from(25);
         let mut results = Vec::new();
         for r in rows {
-            let needed_raw = &target_stock - BigDecimal::from(r.quantity);
+            let needed_raw = &target_stock - &r.quantity;
             let needed = if needed_raw < 0 {
                 BigDecimal::from(0)
             } else {
@@ -474,7 +477,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
                     .product_name
                     .unwrap_or_else(|| "Produk Persediaan".to_string()),
                 category_name: r.category_name.unwrap_or_else(|| "Umum".to_string()),
-                current_quantity: BigDecimal::from(r.quantity),
+                current_quantity: r.quantity.clone(),
                 minimum_stock: limit.clone(),
                 reorder_qty_needed: needed,
                 average_buy_price: r.average_buy_price,
@@ -755,7 +758,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
             sku: Option<String>,
             product_name: Option<String>,
             category_name: Option<String>,
-            quantity: i32,
+            quantity: BigDecimal,
             average_buy_price: BigDecimal,
         }
 
@@ -857,7 +860,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
             } else {
                 let daily_sales = &total_sold / BigDecimal::from(days);
                 let days_of_inventory = if daily_sales > 0 {
-                    BigDecimal::from(r.quantity) / &daily_sales
+                    &r.quantity / &daily_sales
                 } else {
                     BigDecimal::from(0)
                 };
@@ -876,7 +879,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
                 continue;
             }
 
-            let tied_up = BigDecimal::from(r.quantity) * &r.average_buy_price;
+            let tied_up = &r.quantity * &r.average_buy_price;
             let sku = if r.sku.clone().unwrap_or_default().is_empty() {
                 format!("PRD-{}", &r.product_id[..8])
             } else {
@@ -897,7 +900,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
                     .clone()
                     .unwrap_or_else(|| "Umum".to_string()),
                 uom_name: "PCS".to_string(),
-                current_quantity: BigDecimal::from(r.quantity),
+                current_quantity: r.quantity.clone(),
                 average_buy_price: r.average_buy_price.clone(),
                 tied_up_capital: tied_up.clone(),
                 total_qty_sold_in_period: total_sold,
@@ -907,7 +910,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
                 action_recommendation: action,
             });
 
-            total_units = &total_units + BigDecimal::from(r.quantity);
+            total_units = &total_units + &r.quantity;
             total_capital = &total_capital + &tied_up;
         }
 

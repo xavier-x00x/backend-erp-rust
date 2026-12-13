@@ -106,7 +106,7 @@ impl<'a> ReceiveStockTransferHandler<'a> {
                             uow,
                             transfer.from_warehouse_id,
                             item.product_id,
-                            item.qty_over,
+                            bigdecimal::BigDecimal::from(item.qty_over),
                         )
                         .await?;
                 }
@@ -161,7 +161,7 @@ impl<'a> ReceiveStockTransferHandler<'a> {
                         uow,
                         transfer.to_warehouse_id,
                         item.product_id,
-                        qty_received,
+                        bigdecimal::BigDecimal::from(qty_received),
                         source_price,
                     )
                     .await?;

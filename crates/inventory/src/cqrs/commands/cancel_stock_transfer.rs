@@ -65,7 +65,7 @@ impl<'a> CancelStockTransferHandler<'a> {
                             uow,
                             transfer.from_warehouse_id,
                             item.product_id,
-                            item.qty_sent,
+                            bigdecimal::BigDecimal::from(item.qty_sent),
                             source_price,
                         )
                         .await?;

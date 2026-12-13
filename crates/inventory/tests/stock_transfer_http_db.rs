@@ -2,6 +2,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::BigDecimal;
 use inventory::presentation::routes::router;
 use serde_json::json;
 use serial_test::serial;
@@ -229,7 +230,7 @@ async fn stock_transfer_create_ship_receive() {
     assert_eq!(res.status(), StatusCode::OK);
 
     let mut conn = pool.acquire().await.expect("conn");
-    let from_qty: i32 = sqlx::query_scalar(
+    let from_qty: BigDecimal = sqlx::query_scalar(
         "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
     )
     .bind(&from_wh)
@@ -237,7 +238,7 @@ async fn stock_transfer_create_ship_receive() {
     .fetch_one(&mut *conn)
     .await
     .unwrap();
-    let to_qty: i32 = sqlx::query_scalar(
+    let to_qty: BigDecimal = sqlx::query_scalar(
         "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
     )
     .bind(&to_wh)
@@ -245,8 +246,8 @@ async fn stock_transfer_create_ship_receive() {
     .fetch_one(&mut *conn)
     .await
     .unwrap();
-    assert_eq!(from_qty, 5);
-    assert_eq!(to_qty, 5);
+    assert_eq!(from_qty, BigDecimal::from(5));
+    assert_eq!(to_qty, BigDecimal::from(5));
 }
 
 #[tokio::test]
@@ -306,7 +307,7 @@ async fn stock_transfer_cancel_restores_stock() {
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
 
     let mut conn = pool.acquire().await.expect("conn");
-    let from_qty: i32 = sqlx::query_scalar(
+    let from_qty: BigDecimal = sqlx::query_scalar(
         "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
     )
     .bind(&from_wh)
@@ -314,7 +315,7 @@ async fn stock_transfer_cancel_restores_stock() {
     .fetch_one(&mut *conn)
     .await
     .unwrap();
-    assert_eq!(from_qty, 10);
+    assert_eq!(from_qty, BigDecimal::from(10));
 }
 
 #[tokio::test]
@@ -475,7 +476,7 @@ async fn stock_transfer_receive_auto_return() {
         "auto-return number harus SJR: {}",
         tn
     );
-    let from_qty: i32 = sqlx::query_scalar(
+    let from_qty: BigDecimal = sqlx::query_scalar(
         "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
     )
     .bind(&from_wh)
@@ -483,7 +484,7 @@ async fn stock_transfer_receive_auto_return() {
     .fetch_one(&mut *conn)
     .await
     .unwrap();
-    let to_qty: i32 = sqlx::query_scalar(
+    let to_qty: BigDecimal = sqlx::query_scalar(
         "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
     )
     .bind(&to_wh)
@@ -491,8 +492,8 @@ async fn stock_transfer_receive_auto_return() {
     .fetch_one(&mut *conn)
     .await
     .unwrap();
-    assert_eq!(from_qty, 5);
-    assert_eq!(to_qty, 3);
+    assert_eq!(from_qty, BigDecimal::from(5));
+    assert_eq!(to_qty, BigDecimal::from(3));
 }
 
 #[tokio::test]

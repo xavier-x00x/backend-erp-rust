@@ -138,7 +138,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                     src_wh.clone()
                 };
 
-                let current_stock: Option<i32> = sqlx::query_scalar(
+                let current_stock: Option<bigdecimal::BigDecimal> = sqlx::query_scalar(
                     "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
                 )
                 .bind(&dest_wh)
@@ -147,7 +147,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                 .await
                 .unwrap_or(None);
 
-                let dc_available_stock: Option<i32> = sqlx::query_scalar(
+                let dc_available_stock: Option<bigdecimal::BigDecimal> = sqlx::query_scalar(
                     "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
                 )
                 .bind(&src_wh_use)
@@ -188,10 +188,9 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                     average_daily_sales: avg_dec,
                     safety_stock_qty: safety_dec,
                     max_stock_qty: max_dec,
-                    current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
-                    dc_available_stock: bigdecimal::BigDecimal::from(
-                        dc_available_stock.unwrap_or(0),
-                    ),
+                    current_stock: current_stock.unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
+                    dc_available_stock: dc_available_stock
+                        .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
                     has_bom,
                 });
             }
@@ -266,7 +265,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                 .await
                 .unwrap_or(None);
 
-            let current_stock: Option<i32> = sqlx::query_scalar(
+            let current_stock: Option<bigdecimal::BigDecimal> = sqlx::query_scalar(
                 "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(&dest_wh)
@@ -275,7 +274,7 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
             .await
             .unwrap_or(None);
 
-            let dc_available_stock: Option<i32> = sqlx::query_scalar(
+            let dc_available_stock: Option<bigdecimal::BigDecimal> = sqlx::query_scalar(
                 "SELECT quantity - reserved_qty FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
             )
             .bind(&src_wh)
@@ -306,8 +305,9 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
                 average_daily_sales: bigdecimal::BigDecimal::from(0),
                 safety_stock_qty: bigdecimal::BigDecimal::from(0),
                 max_stock_qty: bigdecimal::BigDecimal::from(100),
-                current_stock: bigdecimal::BigDecimal::from(current_stock.unwrap_or(0)),
-                dc_available_stock: bigdecimal::BigDecimal::from(dc_available_stock.unwrap_or(0)),
+                current_stock: current_stock.unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
+                dc_available_stock: dc_available_stock
+                    .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
                 has_bom,
             });
         }

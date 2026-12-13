@@ -84,9 +84,11 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 - Keputusan: `docs/parity.md`. Stok dan `reserved_qty` mengikuti Go
   `DECIMAL(15,3)`; BOM tetap `DECIMAL(10,2)`; rencana produksi tidak lagi
   mengurangi `reserved_qty`, sedangkan rencana transfer/pembelian tetap
-  mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Sisa
-  implementasi (migrasi `0030`, tipe `BigDecimal`, uji pecahan) belum
-  dikerjakan.
+  mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Skala
+  stok sudah `DECIMAL(15,3)` lewat migrasi `0030`; tipe domain dan laporan
+  memakai `BigDecimal`; uji pecahan ada di `inventory_stock_decimal_db`. Kolom
+  kuantitas di tabel batch, transfer, dan dokumen lain masih `INT` dan
+  menunggu migrasi per modul.
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,
