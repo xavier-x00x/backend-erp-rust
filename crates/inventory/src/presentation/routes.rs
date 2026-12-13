@@ -1034,11 +1034,18 @@ async fn ship_stock_transfer(
     ))))
 }
 
+/// Go mengembalikan hasil penerimaan sebagai `{ transfer, return_transfer }`.
+#[derive(serde::Serialize)]
+struct ReceiveStockTransferResponse {
+    transfer: StockTransferResponse,
+    return_transfer: Option<StockTransferResponse>,
+}
+
 async fn receive_stock_transfer(
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(req): Json<ReceiveStockTransferRequest>,
-) -> Result<Json<ApiResponse<StockTransferResponse>>, AppError> {
+) -> Result<Json<ApiResponse<ReceiveStockTransferResponse>>, AppError> {
     let transfer_id =
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id transfer tidak valid"))?;
     let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
@@ -1068,9 +1075,13 @@ async fn receive_stock_transfer(
         )
         .await?;
     uow.commit().await?;
-    Ok(Json(ApiResponse::ok(StockTransferResponse::from(
-        &result.transfer,
-    ))))
+    Ok(Json(ApiResponse::ok(ReceiveStockTransferResponse {
+        transfer: StockTransferResponse::from(&result.transfer),
+        return_transfer: result
+            .return_transfer
+            .as_ref()
+            .map(StockTransferResponse::from),
+    })))
 }
 
 async fn cancel_stock_transfer(

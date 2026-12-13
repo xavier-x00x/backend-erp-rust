@@ -69,6 +69,29 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
 4. Tambah uji stok pecahan (mis. `10.500`) pada rencana produksi, transfer, dan
    laporan setelah migrasi `0030`.
 
-## 2. Matriks uji paritas (P2 item 9)
+## 2. Audit alur dokumen transfer (P2 item 8)
+
+Sumber pembanding: `stock_transfer_ship.go`, `stock_transfer_receive.go`,
+`stock_transfer_cancel.go`, `stock_transfer_create_return.go`, dan
+`presentation/http/stock_transfer_handler.go`.
+
+| Alur | Perilaku Go | Perilaku Rust | Status |
+| --- | --- | --- | --- |
+| `ship` | Hanya `DRAFT`. Isi driver/kendaraan/catatan bila tidak kosong. `items` menimpa `qty_sent`. Tolak stok kurang. Potong stok asal. Status `SHIPPED`. | sama | sama |
+| `ship` urutan | Cek stok dan potong per item dalam satu putaran | cek semua dulu, baru potong | beda aman: Rust tidak bisa membuat stok negatif bila ada produk ganda |
+| `receive` | Harus `SHIPPED`. `items` wajib, minimal 1. Produk yang tidak dikirim dianggap diterima penuh. Hitung `qty_over`/`qty_lost`. | dulu tidak wajib `items`, sekarang 422 `ERR_VALIDATION` | diperbaiki |
+| `receive` selisih | Kelebihan: potong stok asal. Kekurangan: `qty_lost = selisih - rusak`. Barang rusak pada `STANDARD` menjadi SJR otomatis `RETURN_DIRECT_REJECT` berstatus `SHIPPED`. | sama | sama |
+| `receive` respons | `{ transfer, return_transfer }` | dulu hanya `transfer`; sekarang `{ transfer, return_transfer }` | diperbaiki |
+| `cancel` | Tolak `RECEIVED` dan `CANCELLED`. Bila `SHIPPED`, kembalikan `qty_sent` ke gudang asal. Status `CANCELLED`. | sama | sama |
+| `create-return` | Nomor `SJR/yyMM/00001`. Arah toko ke DC. Status `DRAFT`, `parent_transfer_id` diisi. Tanpa `items`, ambil barang rusak. | sama | sama |
+| `create-return` `qty_return` | Tidak divalidasi; nilai 0/negatif tetap tersimpan | sama | sama; celah di Go, belum diubah |
+| `ship` `qty_sent` negatif | Tidak divalidasi; item dilewati saat potong stok | sama | sama; celah di Go, belum diubah |
+
+Bukti uji: `crates/inventory/tests/stock_transfer_http_db.rs` —
+`stock_transfer_receive_auto_return` (respons berisi `transfer` dan
+`return_transfer`), `stock_transfer_receive_requires_items` (422), ditambah uji
+lama `ship`/`receive`/`cancel`/`create-return`.
+
+## 3. Matriks uji paritas (P2 item 9)
 
 Belum diisi.

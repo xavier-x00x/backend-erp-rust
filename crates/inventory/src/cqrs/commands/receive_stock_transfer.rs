@@ -54,6 +54,13 @@ impl<'a> ReceiveStockTransferHandler<'a> {
         uow: &mut UnitOfWork<'_>,
         cmd: ReceiveStockTransferCommand,
     ) -> Result<ReceiveStockTransferResult, AppError> {
+        // Go menolak penerimaan tanpa item (`validate:"required,min=1"`).
+        if cmd.items.is_empty() {
+            return Err(AppError::validation(
+                "items penerimaan wajib diisi minimal satu",
+            ));
+        }
+
         let mut transfer = self
             .transfer_repo
             .find_by_id(cmd.transfer_id)

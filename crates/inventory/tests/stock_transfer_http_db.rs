@@ -440,6 +440,16 @@ async fn stock_transfer_receive_auto_return() {
         .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["data"]["transfer"]["status"], "RECEIVED");
+    assert_eq!(
+        json["data"]["return_transfer"]["transfer_type"],
+        "RETURN_DIRECT_REJECT"
+    );
+    assert_eq!(json["data"]["return_transfer"]["status"], "SHIPPED");
 
     let mut conn = pool.acquire().await.expect("conn");
     let count: i64 = sqlx::query_scalar(
@@ -613,4 +623,75 @@ async fn stock_transfer_planning_calculate_and_pending_ok() {
     let items = value["data"].as_array().unwrap();
     assert!(!items.is_empty());
     assert_eq!(items[0]["has_bom"], true);
+}
+
+// Go menolak penerimaan tanpa item (validasi `required,min=1`).
+#[tokio::test]
+#[serial]
+async fn stock_transfer_receive_requires_items() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let Seeded {
+        from_wh,
+        to_wh,
+        product_id,
+        uom_id,
+    } = seed_base(&pool, true).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state.clone());
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-transfers")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            transfer_body(&from_wh, &to_wh, &product_id, &uom_id).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let transfer_id = json["data"]["id"].as_str().unwrap().to_string();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-transfers/{}/ship",
+            transfer_id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"items": [{"product_id": product_id, "qty_sent": 5}]}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-transfers/{}/receive",
+            transfer_id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({"items": []}).to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["errors"][0]["code"], "ERR_VALIDATION", "{json}");
+
+    let status: String = sqlx::query_scalar("SELECT status FROM stock_transfers WHERE id = ?")
+        .bind(&transfer_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "SHIPPED");
 }

@@ -91,6 +91,10 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,
   penerimaan sebagian, barang rusak/hilang/lebih, mutasi stok.
+- Status: selesai. Hasil audit di `docs/parity.md` bagian 2. Yang diperbaiki:
+  `receive` menolak `items` kosong (422) dan respons memuat `return_transfer`.
+  Sisanya sudah sama dengan Go; celah `qty_return`/`qty_sent` negatif ada di Go
+  juga, jadi tidak diubah.
 
 ### 9. Buat matriks uji paritas
 - Tabel: fitur, perilaku Go, perilaku Rust, status, bukti uji.
