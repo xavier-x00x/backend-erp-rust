@@ -24,6 +24,7 @@ async fn reset_all(pool: &MySqlPool) {
     for q in [
         "DELETE FROM stock_disposals",
         "DELETE FROM stock_adjustments",
+        "DELETE FROM inventory_stocks",
         "DELETE FROM stock_opnames",
         "DELETE FROM production_batches",
         "DELETE FROM monthly_ap_balances",
@@ -87,6 +88,16 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
     .execute(&mut *conn)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .bind(10)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -123,11 +134,14 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
     assert_eq!(successes, 1);
 
     let mut conn = pool.acquire().await.unwrap();
-    let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
+    let stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
-    assert_eq!(stock, 4);
+    assert_eq!(stock, bigdecimal::BigDecimal::from(4));
 }

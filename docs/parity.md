@@ -117,6 +117,14 @@ Bukti uji: `crates/inventory/tests/stock_transfer_http_db.rs` —
 `return_transfer`), `stock_transfer_receive_requires_items` (422), ditambah uji
 lama `ship`/`receive`/`cancel`/`create-return`.
 
+## 2.1 Koreksi dan pemusnahan stok
+
+- `stock_adjustments.quantity` dan `stock_disposals.quantity` sekarang
+  `DECIMAL(15,4)`; domain dan DTO memakai `BigDecimal`.
+- Koreksi positif menambah `inventory_stocks`, negatif mengurangi.
+- Pemusnahan mengurangi `inventory_stocks`.
+- Laporan pergerakan stok membaca kuantitas sebagai `BigDecimal`.
+
 ## 3. Matriks uji paritas (P2 item 9)
 
 Status: `sama` = perilaku Go dan Rust setara; `diperbaiki` = Rust dulu

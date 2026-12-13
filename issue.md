@@ -109,3 +109,19 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 - Isi minimal: perencanaan, approve, laporan, filter tanggal, soft delete.
 - Status: selesai. Matriks ada di `docs/parity.md` bagian 3 (23 baris). Satu
   baris masih terbuka: skala stok `DECIMAL(15,3)` menunggu migrasi `0030`.
+
+## P2 Item 10 — Audit kolom kuantitas INT (rencana)
+- Dokumen: `docs/decimal-migration-plan.md`.
+- Sisa kolom: `stock_adjustments`, `stock_disposals`, `purchase_order_items`,
+  `purchase_invoice_items`, `goods_receipt_items`, `purchase_return_items`,
+  `pos_invoice_items`, `pos_return_items`, parameter perencanaan, dan
+  `products.stock_quantity` (agregat lama).
+- Urutan: inventory koreksi/pemusnahan → pembelian/penerimaan → POS →
+  parameter → hapus agregat lama.
+
+## P2 Item 11 — Koreksi dan pemusnahan stok decimal
+- Migrasi `0032_adjustment_disposal_decimal_scale.sql`.
+- Domain, DTO, repository, handler, dan laporan memakai `BigDecimal`.
+- Koreksi/pemusnahan sekarang memakai `inventory_stocks`.
+- Uji `stock_adjustment_http_db`, `stock_disposal_http_db`, `stock_locking_http_db`,
+  `report_filter_http_db` lulus.

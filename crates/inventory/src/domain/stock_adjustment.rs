@@ -1,3 +1,4 @@
+use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use uuid::Uuid;
 
@@ -8,7 +9,7 @@ pub struct StockAdjustment {
     pub id: Uuid,
     pub warehouse_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub reason: String,
     pub reference_number: Option<String>,
     pub adjusted_by: Option<Uuid>,
@@ -20,7 +21,7 @@ impl StockAdjustment {
     pub fn new(
         warehouse_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         reason: impl Into<String>,
         reference_number: Option<String>,
         adjusted_by: Option<Uuid>,

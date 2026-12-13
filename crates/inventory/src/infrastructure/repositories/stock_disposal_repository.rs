@@ -33,7 +33,7 @@ impl StockDisposalRepository for SqlxStockDisposalRepository {
     async fn create(&self, uow: &mut UnitOfWork<'_>, item: &StockDisposal) -> Result<(), AppError> {
         sqlx::query("INSERT INTO stock_disposals (id, warehouse_id, product_id, quantity, reason, reference_number, disposed_by, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(item.id.to_string()).bind(item.warehouse_id.to_string()).bind(item.product_id.to_string())
-            .bind(item.quantity).bind(&item.reason).bind(&item.reference_number)
+            .bind(item.quantity.clone()).bind(&item.reason).bind(&item.reference_number)
             .bind(item.disposed_by.map(|v| v.to_string())).bind(&item.notes)
             .bind(ts_to_sql(item.created_at)).execute(uow.conn()).await
             .map_err(|err| {

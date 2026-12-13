@@ -198,7 +198,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         struct Disp {
             disposal_number: Option<String>,
             disposal_date: PrimitiveDateTime,
-            quantity: i32,
+            quantity: bigdecimal::BigDecimal,
             reason: String,
         }
         let disp_rows: Vec<Disp> = sqlx::query_as(
@@ -222,7 +222,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
                 doc_no: doc,
                 notes: format!("Pemusnahan: {}", d.reason),
                 in_qty: BigDecimal::from(0),
-                out_qty: BigDecimal::from(d.quantity),
+                out_qty: d.quantity.clone(),
                 unit_cost: BigDecimal::from(0),
             });
         }
@@ -232,7 +232,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         struct Adj {
             reference_number: Option<String>,
             adjustment_date: PrimitiveDateTime,
-            quantity: i32,
+            quantity: bigdecimal::BigDecimal,
             reason: String,
         }
         let adj_rows: Vec<Adj> = sqlx::query_as(
@@ -249,12 +249,12 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         .unwrap_or_default();
         for a in adj_rows {
             let inq = if a.quantity > 0 {
-                BigDecimal::from(a.quantity)
+                a.quantity.clone()
             } else {
                 BigDecimal::from(0)
             };
             let outq = if a.quantity < 0 {
-                BigDecimal::from(-a.quantity)
+                -a.quantity.clone()
             } else {
                 BigDecimal::from(0)
             };

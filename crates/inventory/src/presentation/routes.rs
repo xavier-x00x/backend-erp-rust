@@ -561,9 +561,9 @@ async fn create_stock_adjustment(
     Json(req): Json<CreateStockAdjustmentRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<StockAdjustmentResponse>>), AppError> {
     let adjustment_repo = SqlxStockAdjustmentRepository::new(state.pool.clone());
-    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let inventory_repo = SqlxInventoryStockRepository::new(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    let item = CreateStockAdjustmentHandler::new(&adjustment_repo, &stock_repo)
+    let item = CreateStockAdjustmentHandler::new(&adjustment_repo, &inventory_repo)
         .handle(
             &mut uow,
             CreateStockAdjustmentCommand {
@@ -623,9 +623,9 @@ async fn create_stock_disposal(
     Json(req): Json<CreateStockDisposalRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<StockDisposalResponse>>), AppError> {
     let disposal_repo = SqlxStockDisposalRepository::new(state.pool.clone());
-    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let inventory_repo = SqlxInventoryStockRepository::new(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    let item = CreateStockDisposalHandler::new(&disposal_repo, &stock_repo)
+    let item = CreateStockDisposalHandler::new(&disposal_repo, &inventory_repo)
         .handle(
             &mut uow,
             CreateStockDisposalCommand {

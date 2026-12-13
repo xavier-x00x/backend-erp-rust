@@ -41,6 +41,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset sa");
+    sqlx::query("DELETE FROM inventory_stocks")
+        .execute(&mut *conn)
+        .await
+        .expect("reset inv");
     sqlx::query("DELETE FROM warehouses")
         .execute(&mut *conn)
         .await
@@ -103,6 +107,16 @@ async fn stock_adjustment_crud() {
         .execute(&mut *conn)
         .await
         .unwrap();
+    sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .bind("0")
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -115,7 +129,7 @@ async fn stock_adjustment_crud() {
             json!({
                 "warehouse_id": warehouse_id,
                 "product_id": product_id,
-                "quantity": 5,
+                "quantity": 2.75,
                 "reason": "FOUND_ITEM",
                 "reference_number": "REF1",
                 "adjusted_by": null,
@@ -131,6 +145,16 @@ async fn stock_adjustment_crud() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["data"]["id"].as_str().is_some());
+
+    let stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stock, "2.75".parse::<bigdecimal::BigDecimal>().unwrap());
 
     // gudang tidak ada harus 422, bukan 500
     let req = Request::builder()

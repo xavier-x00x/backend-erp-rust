@@ -41,6 +41,10 @@ async fn reset_all(pool: &MySqlPool) {
         .execute(&mut *conn)
         .await
         .expect("reset sa");
+    sqlx::query("DELETE FROM inventory_stocks")
+        .execute(&mut *conn)
+        .await
+        .expect("reset inv");
     sqlx::query("DELETE FROM warehouses")
         .execute(&mut *conn)
         .await
@@ -106,6 +110,16 @@ async fn stock_disposal_crud() {
     .execute(&mut *conn)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .bind("10")
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     drop(conn);
 
     let state = AppState::new(pool.clone(), config());
@@ -118,7 +132,7 @@ async fn stock_disposal_crud() {
             json!({
                 "warehouse_id": warehouse_id,
                 "product_id": product_id,
-                "quantity": 3,
+                "quantity": 2.75,
                 "reason": "DAMAGED",
                 "reference_number": "REFD",
                 "disposed_by": null,
@@ -134,6 +148,17 @@ async fn stock_disposal_crud() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["data"]["id"].as_str().is_some());
+
+    let stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stock, "7.25".parse::<bigdecimal::BigDecimal>().unwrap());
+
     let req = Request::builder()
         .method("GET")
         .uri(format!(
