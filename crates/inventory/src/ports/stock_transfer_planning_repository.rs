@@ -1,3 +1,4 @@
+use crate::domain::report_filter::DocumentListFilter;
 use crate::domain::stock_transfer_planning::{StockTransferPlanning, StockTransferPlanningData};
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
@@ -24,6 +25,11 @@ pub trait StockTransferPlanningRepository: Send + Sync {
         source_warehouse_id: Option<Uuid>,
     ) -> Result<Vec<StockTransferPlanning>, AppError>;
     async fn find_all(&self) -> Result<Vec<StockTransferPlanning>, AppError>;
+    /// Daftar berhalaman dengan filter status, nama produk, dan tanggal.
+    async fn find_all_filtered(
+        &self,
+        filter: &DocumentListFilter,
+    ) -> Result<(Vec<StockTransferPlanning>, u64), AppError>;
     async fn update(&self, plan: &StockTransferPlanning) -> Result<(), AppError>;
     async fn update_in_uow(
         &self,

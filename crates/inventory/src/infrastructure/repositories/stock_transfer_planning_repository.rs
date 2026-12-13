@@ -464,6 +464,63 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    async fn find_all_filtered(
+        &self,
+        filter: &crate::domain::report_filter::DocumentListFilter,
+    ) -> Result<(Vec<StockTransferPlanning>, u64), AppError> {
+        let pattern = filter.product_name.as_ref().map(|v| format!("%{}%", v));
+        let rows = sqlx::query_as::<_, StockTransferPlanningRow>(
+            "SELECT id, store_id, destination_warehouse_id, source_warehouse_id, product_id, product_name, \
+             uom_id, uom_code, current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, \
+             reorder_point, average_daily_sales, lead_time_days, lead_time_demand, dc_available_stock, \
+             dc_deficit_qty, has_bom, recommended_transfer_qty, transfer_qty, is_selected, \
+             calculated_date, status, processed_by, processed_at, stock_transfer_id, production_plan_id, \
+             created_at, updated_at \
+             FROM stock_transfer_plannings \
+             WHERE (? IS NULL OR status = ?) \
+             AND (? IS NULL OR product_name LIKE ?) \
+             AND (? IS NULL OR calculated_date >= ?) \
+             AND (? IS NULL OR calculated_date <= ?) \
+             ORDER BY calculated_date DESC, id ASC LIMIT ? OFFSET ?",
+        )
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(pattern.clone())
+        .bind(pattern)
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(i64::from(filter.limit()))
+        .bind(i64::from(filter.offset()))
+        .fetch_all(&self.pool)
+        .await?;
+
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM stock_transfer_plannings \
+             WHERE (? IS NULL OR status = ?) \
+             AND (? IS NULL OR product_name LIKE ?) \
+             AND (? IS NULL OR calculated_date >= ?) \
+             AND (? IS NULL OR calculated_date <= ?)",
+        )
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(filter.product_name.as_ref().map(|v| format!("%{}%", v)))
+        .bind(filter.product_name.as_ref().map(|v| format!("%{}%", v)))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .fetch_one(&self.pool)
+        .await?;
+
+        let items = rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<Result<Vec<StockTransferPlanning>, _>>()?;
+        Ok((items, total.max(0) as u64))
+    }
+
     async fn update(&self, plan: &StockTransferPlanning) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE stock_transfer_plannings SET transfer_qty=?, is_selected=?, status=?, processed_by=?, \

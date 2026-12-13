@@ -1,17 +1,10 @@
 use crate::{
-    domain::inventory_report::StockMovementReport,
+    domain::{inventory_report::StockMovementReport, report_filter::StockMovementFilter},
     ports::inventory_report_repository::InventoryReportRepository,
 };
-use jiff::Timestamp;
 use shared::error::AppError;
-use uuid::Uuid;
 
-pub struct GetStockMovementQuery {
-    pub warehouse_id: Uuid,
-    pub product_id: Uuid,
-    pub start_date: Timestamp,
-    pub end_date: Timestamp,
-}
+pub struct GetStockMovementQuery(pub StockMovementFilter);
 
 pub struct GetStockMovementHandler<'a> {
     repo: &'a dyn InventoryReportRepository,
@@ -26,13 +19,6 @@ impl<'a> GetStockMovementHandler<'a> {
         &self,
         query: GetStockMovementQuery,
     ) -> Result<StockMovementReport, AppError> {
-        self.repo
-            .get_stock_movement(
-                query.warehouse_id,
-                query.product_id,
-                query.start_date,
-                query.end_date,
-            )
-            .await
+        self.repo.get_stock_movement(&query.0).await
     }
 }

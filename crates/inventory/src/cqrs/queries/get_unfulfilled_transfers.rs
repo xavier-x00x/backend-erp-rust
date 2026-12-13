@@ -1,17 +1,12 @@
 use crate::{
-    domain::inventory_report::UnfulfilledTransferReport,
+    domain::{
+        inventory_report::UnfulfilledTransferReport, report_filter::UnfulfilledTransferFilter,
+    },
     ports::inventory_report_repository::InventoryReportRepository,
 };
-use jiff::Timestamp;
 use shared::error::AppError;
-use uuid::Uuid;
 
-pub struct GetUnfulfilledTransfersQuery {
-    pub source_warehouse_id: Option<Uuid>,
-    pub destination_warehouse_id: Option<Uuid>,
-    pub start_date: Timestamp,
-    pub end_date: Timestamp,
-}
+pub struct GetUnfulfilledTransfersQuery(pub UnfulfilledTransferFilter);
 
 pub struct GetUnfulfilledTransfersHandler<'a> {
     repo: &'a dyn InventoryReportRepository,
@@ -26,13 +21,6 @@ impl<'a> GetUnfulfilledTransfersHandler<'a> {
         &self,
         query: GetUnfulfilledTransfersQuery,
     ) -> Result<UnfulfilledTransferReport, AppError> {
-        self.repo
-            .get_unfulfilled_transfers(
-                query.source_warehouse_id,
-                query.destination_warehouse_id,
-                query.start_date,
-                query.end_date,
-            )
-            .await
+        self.repo.get_unfulfilled_transfers(&query.0).await
     }
 }

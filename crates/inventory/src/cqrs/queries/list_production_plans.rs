@@ -1,5 +1,5 @@
 use crate::{
-    domain::production_plan::ProductionPlan,
+    domain::{production_plan::ProductionPlan, report_filter::DocumentListFilter},
     ports::production_plan_repository::ProductionPlanRepository,
 };
 use shared::error::AppError;
@@ -29,7 +29,7 @@ impl<'a> GetPendingProductionPlansHandler<'a> {
     }
 }
 
-pub struct GetAllProductionPlansQuery;
+pub struct GetAllProductionPlansQuery(pub DocumentListFilter);
 
 pub struct GetAllProductionPlansHandler<'a> {
     repo: &'a dyn ProductionPlanRepository,
@@ -42,8 +42,8 @@ impl<'a> GetAllProductionPlansHandler<'a> {
 
     pub async fn handle(
         &self,
-        _query: GetAllProductionPlansQuery,
-    ) -> Result<Vec<ProductionPlan>, AppError> {
-        self.repo.find_all().await
+        query: GetAllProductionPlansQuery,
+    ) -> Result<(Vec<ProductionPlan>, u64), AppError> {
+        self.repo.find_all_filtered(&query.0).await
     }
 }

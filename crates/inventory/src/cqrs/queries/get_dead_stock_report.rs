@@ -1,16 +1,10 @@
 use crate::{
-    domain::inventory_report::DeadStockReport,
+    domain::{inventory_report::DeadStockReport, report_filter::DeadStockFilter},
     ports::inventory_report_repository::InventoryReportRepository,
 };
 use shared::error::AppError;
-use uuid::Uuid;
 
-pub struct GetDeadStockReportQuery {
-    pub warehouse_id: Option<Uuid>,
-    pub category_id: Option<Uuid>,
-    pub inactive_days: i64,
-    pub classification: String,
-}
+pub struct GetDeadStockReportQuery(pub DeadStockFilter);
 
 pub struct GetDeadStockReportHandler<'a> {
     repo: &'a dyn InventoryReportRepository,
@@ -25,13 +19,6 @@ impl<'a> GetDeadStockReportHandler<'a> {
         &self,
         query: GetDeadStockReportQuery,
     ) -> Result<DeadStockReport, AppError> {
-        self.repo
-            .get_dead_stock_report(
-                query.warehouse_id,
-                query.category_id,
-                query.inactive_days,
-                query.classification,
-            )
-            .await
+        self.repo.get_dead_stock_report(&query.0).await
     }
 }

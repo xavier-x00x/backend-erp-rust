@@ -327,6 +327,62 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    async fn find_all_filtered(
+        &self,
+        filter: &crate::domain::report_filter::DocumentListFilter,
+    ) -> Result<(Vec<ProductionPlan>, u64), AppError> {
+        let pattern = filter.product_name.as_ref().map(|v| format!("%{}%", v));
+        let rows = sqlx::query_as::<_, ProductionPlanRow>(
+            "SELECT id, warehouse_id, work_center_id, product_id, product_name, uom_id, uom_code, \
+             current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, reorder_point, \
+             average_daily_sales, lead_time_days, lead_time_demand, recommended_produce_qty, \
+             produce_qty, is_selected, calculated_date, status, processed_by, processed_at, \
+             production_batch_id, created_at, updated_at \
+             FROM production_plans \
+             WHERE (? IS NULL OR status = ?) \
+             AND (? IS NULL OR product_name LIKE ?) \
+             AND (? IS NULL OR calculated_date >= ?) \
+             AND (? IS NULL OR calculated_date <= ?) \
+             ORDER BY calculated_date DESC, id ASC LIMIT ? OFFSET ?",
+        )
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(pattern.clone())
+        .bind(pattern)
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(i64::from(filter.limit()))
+        .bind(i64::from(filter.offset()))
+        .fetch_all(&self.pool)
+        .await?;
+
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM production_plans \
+             WHERE (? IS NULL OR status = ?) \
+             AND (? IS NULL OR product_name LIKE ?) \
+             AND (? IS NULL OR calculated_date >= ?) \
+             AND (? IS NULL OR calculated_date <= ?)",
+        )
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(filter.product_name.as_ref().map(|v| format!("%{}%", v)))
+        .bind(filter.product_name.as_ref().map(|v| format!("%{}%", v)))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .fetch_one(&self.pool)
+        .await?;
+
+        let items = rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<Result<Vec<ProductionPlan>, _>>()?;
+        Ok((items, total.max(0) as u64))
+    }
+
     async fn update(&self, plan: &ProductionPlan) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE production_plans SET product_name=?, uom_code=?, produce_qty=?, is_selected=?, \

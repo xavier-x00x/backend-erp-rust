@@ -1,13 +1,10 @@
 use crate::{
-    domain::inventory_report::StockValuationReport,
+    domain::{inventory_report::StockValuationReport, report_filter::StockValuationFilter},
     ports::inventory_report_repository::InventoryReportRepository,
 };
 use shared::error::AppError;
-use uuid::Uuid;
 
-pub struct GetStockValuationQuery {
-    pub warehouse_id: Option<Uuid>,
-}
+pub struct GetStockValuationQuery(pub StockValuationFilter);
 
 pub struct GetStockValuationHandler<'a> {
     repo: &'a dyn InventoryReportRepository,
@@ -22,6 +19,6 @@ impl<'a> GetStockValuationHandler<'a> {
         &self,
         query: GetStockValuationQuery,
     ) -> Result<StockValuationReport, AppError> {
-        self.repo.get_stock_valuation(query.warehouse_id).await
+        self.repo.get_stock_valuation(&query.0).await
     }
 }

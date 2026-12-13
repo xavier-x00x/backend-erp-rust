@@ -958,15 +958,39 @@ async fn get_stock_transfer(
     Ok(Json(ApiResponse::ok(StockTransferResponse::from(&item))))
 }
 
+#[derive(serde::Deserialize)]
+struct StockTransferListParams {
+    warehouse_id: Option<Uuid>,
+    status: Option<String>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
 async fn list_stock_transfers(
     State(state): State<AppState>,
+    Query(params): Query<StockTransferListParams>,
 ) -> Result<Json<ApiResponse<Vec<StockTransferResponse>>>, AppError> {
     let repo = SqlxStockTransferRepository::new(state.pool.clone());
-    let items = ListStockTransfersHandler::new(&repo)
-        .handle(ListStockTransfersQuery)
+    let filter = crate::domain::report_filter::StockTransferListFilter {
+        warehouse_id: params.warehouse_id,
+        status: params.status,
+        start_date: params.start_date.as_deref().and_then(parse_date_start),
+        end_date: params.end_date.as_deref().and_then(parse_date_end),
+        limit: params.limit,
+        offset: params.offset,
+    };
+    let (items, total) = ListStockTransfersHandler::new(&repo)
+        .handle(ListStockTransfersQuery(filter.clone()))
         .await?;
+    let limit = filter.limit();
+    let page = filter.offset() / limit + 1;
     let data: Vec<StockTransferResponse> = items.iter().map(StockTransferResponse::from).collect();
-    Ok(Json(ApiResponse::ok(data)))
+    Ok(Json(ApiResponse::with_meta(
+        data,
+        shared::response::Meta::new(page, limit, total),
+    )))
 }
 
 async fn ship_stock_transfer(
@@ -1261,14 +1285,38 @@ async fn update_production_plan(
     Ok(Json(ApiResponse::ok(item)))
 }
 
+#[derive(serde::Deserialize)]
+struct ProductionPlanListParams {
+    status: Option<String>,
+    product_name: Option<String>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
 async fn list_production_plans(
     State(state): State<AppState>,
+    Query(params): Query<ProductionPlanListParams>,
 ) -> Result<Json<ApiResponse<Vec<crate::domain::production_plan::ProductionPlan>>>, AppError> {
     let repo = SqlxProductionPlanRepository::new(state.pool.clone());
-    let items = GetAllProductionPlansHandler::new(&repo)
-        .handle(GetAllProductionPlansQuery)
+    let filter = crate::domain::report_filter::DocumentListFilter {
+        status: params.status,
+        product_name: params.product_name,
+        start_date: params.start_date.as_deref().and_then(parse_date_start),
+        end_date: params.end_date.as_deref().and_then(parse_date_end),
+        limit: params.limit,
+        offset: params.offset,
+    };
+    let (items, total) = GetAllProductionPlansHandler::new(&repo)
+        .handle(GetAllProductionPlansQuery(filter.clone()))
         .await?;
-    Ok(Json(ApiResponse::ok(items)))
+    let limit = filter.limit();
+    let page = filter.offset() / limit + 1;
+    Ok(Json(ApiResponse::with_meta(
+        items,
+        shared::response::Meta::new(page, limit, total),
+    )))
 }
 
 #[derive(serde::Deserialize)]
@@ -1420,22 +1468,50 @@ async fn update_stock_transfer_planning(
     Ok(Json(ApiResponse::ok(item)))
 }
 
+#[derive(serde::Deserialize)]
+struct TransferPlanListParams {
+    status: Option<String>,
+    product_name: Option<String>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
 async fn list_stock_transfer_plannings(
     State(state): State<AppState>,
+    Query(params): Query<TransferPlanListParams>,
 ) -> Result<
     Json<ApiResponse<Vec<crate::domain::stock_transfer_planning::StockTransferPlanning>>>,
     AppError,
 > {
     let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
-    let items = GetAllStockTransferPlanningsHandler::new(&repo)
-        .handle(GetAllStockTransferPlanningsQuery)
+    let filter = crate::domain::report_filter::DocumentListFilter {
+        status: params.status,
+        product_name: params.product_name,
+        start_date: params.start_date.as_deref().and_then(parse_date_start),
+        end_date: params.end_date.as_deref().and_then(parse_date_end),
+        limit: params.limit,
+        offset: params.offset,
+    };
+    let (items, total) = GetAllStockTransferPlanningsHandler::new(&repo)
+        .handle(GetAllStockTransferPlanningsQuery(filter.clone()))
         .await?;
-    Ok(Json(ApiResponse::ok(items)))
+    let limit = filter.limit();
+    let page = filter.offset() / limit + 1;
+    Ok(Json(ApiResponse::with_meta(
+        items,
+        shared::response::Meta::new(page, limit, total),
+    )))
 }
 
 #[derive(serde::Deserialize)]
 struct StockValuationParams {
     warehouse_id: Option<Uuid>,
+    category_id: Option<Uuid>,
+    stock_status: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 async fn report_stock_valuation(
@@ -1444,9 +1520,15 @@ async fn report_stock_valuation(
 ) -> Result<Json<ApiResponse<crate::domain::inventory_report::StockValuationReport>>, AppError> {
     let repo = SqlxInventoryReportRepository::new(state.pool.clone());
     let report = GetStockValuationHandler::new(&repo)
-        .handle(GetStockValuationQuery {
-            warehouse_id: params.warehouse_id,
-        })
+        .handle(GetStockValuationQuery(
+            crate::domain::report_filter::StockValuationFilter {
+                warehouse_id: params.warehouse_id,
+                category_id: params.category_id,
+                stock_status: params.stock_status,
+                limit: params.limit,
+                offset: params.offset,
+            },
+        ))
         .await?;
     Ok(Json(ApiResponse::ok(report)))
 }
@@ -1457,19 +1539,17 @@ struct StockMovementParams {
     product_id: Uuid,
     start_date: Option<String>,
     end_date: Option<String>,
+    movement_type: Option<String>,
+    document_number: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 async fn report_stock_movement(
     State(state): State<AppState>,
     Query(params): Query<StockMovementParams>,
 ) -> Result<Json<ApiResponse<crate::domain::inventory_report::StockMovementReport>>, AppError> {
-    let now = jiff::Timestamp::now();
-    let utc_now = time::OffsetDateTime::from_unix_timestamp(now.as_second()).unwrap();
-    let first_date = time::Date::from_calendar_date(utc_now.year(), utc_now.month(), 1).unwrap();
-    let start_default =
-        jiff::Timestamp::from_second(first_date.midnight().assume_utc().unix_timestamp()).unwrap();
-    let end_default =
-        jiff::Timestamp::from_second(start_default.as_second() + 31 * 86400 - 1).unwrap_or(now);
+    let (start_default, end_default) = local_month_range();
 
     let start = if let Some(s) = &params.start_date {
         parse_date_start(s).unwrap_or(start_default)
@@ -1484,12 +1564,18 @@ async fn report_stock_movement(
 
     let repo = SqlxInventoryReportRepository::new(state.pool.clone());
     let report = GetStockMovementHandler::new(&repo)
-        .handle(GetStockMovementQuery {
-            warehouse_id: params.warehouse_id,
-            product_id: params.product_id,
-            start_date: start,
-            end_date: end,
-        })
+        .handle(GetStockMovementQuery(
+            crate::domain::report_filter::StockMovementFilter {
+                warehouse_id: params.warehouse_id,
+                product_id: params.product_id,
+                start_date: start,
+                end_date: end,
+                movement_type: params.movement_type,
+                document_number: params.document_number,
+                limit: params.limit,
+                offset: params.offset,
+            },
+        ))
         .await?;
     Ok(Json(ApiResponse::ok(report)))
 }
@@ -1497,6 +1583,8 @@ async fn report_stock_movement(
 #[derive(serde::Deserialize)]
 struct LowStockParams {
     warehouse_id: Option<Uuid>,
+    category_id: Option<Uuid>,
+    supply_source: Option<String>,
     threshold: Option<String>,
 }
 
@@ -1506,13 +1594,25 @@ async fn report_low_stock(
 ) -> Result<Json<ApiResponse<Vec<crate::domain::inventory_report::LowStockAlertItem>>>, AppError> {
     let threshold = params
         .threshold
-        .and_then(|t| <bigdecimal::BigDecimal as std::str::FromStr>::from_str(&t).ok());
+        .as_deref()
+        .map(<bigdecimal::BigDecimal as std::str::FromStr>::from_str)
+        .transpose()
+        .map_err(|_| AppError::validation("threshold tidak valid"))?;
+    if let Some(threshold) = &threshold
+        && *threshold <= 0
+    {
+        return Err(AppError::validation("threshold harus lebih dari nol"));
+    }
     let repo = SqlxInventoryReportRepository::new(state.pool.clone());
     let items = GetLowStockAlertsHandler::new(&repo)
-        .handle(GetLowStockAlertsQuery {
-            warehouse_id: params.warehouse_id,
-            threshold,
-        })
+        .handle(GetLowStockAlertsQuery(
+            crate::domain::report_filter::LowStockFilter {
+                warehouse_id: params.warehouse_id,
+                category_id: params.category_id,
+                supply_source: params.supply_source,
+                threshold,
+            },
+        ))
         .await?;
     Ok(Json(ApiResponse::ok(items)))
 }
@@ -1521,8 +1621,13 @@ async fn report_low_stock(
 struct UnfulfilledParams {
     source_warehouse_id: Option<Uuid>,
     destination_warehouse_id: Option<Uuid>,
+    store_id: Option<Uuid>,
+    product_id: Option<Uuid>,
+    status: Option<String>,
     start_date: Option<String>,
     end_date: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 async fn report_unfulfilled_transfers(
@@ -1530,13 +1635,7 @@ async fn report_unfulfilled_transfers(
     Query(params): Query<UnfulfilledParams>,
 ) -> Result<Json<ApiResponse<crate::domain::inventory_report::UnfulfilledTransferReport>>, AppError>
 {
-    let now = jiff::Timestamp::now();
-    let utc_now = time::OffsetDateTime::from_unix_timestamp(now.as_second()).unwrap();
-    let first_date = time::Date::from_calendar_date(utc_now.year(), utc_now.month(), 1).unwrap();
-    let start_default =
-        jiff::Timestamp::from_second(first_date.midnight().assume_utc().unix_timestamp()).unwrap();
-    let end_default =
-        jiff::Timestamp::from_second(start_default.as_second() + 31 * 86400 - 1).unwrap_or(now);
+    let (start_default, end_default) = local_month_range();
 
     let start = if let Some(s) = &params.start_date {
         parse_date_start(s).unwrap_or(start_default)
@@ -1551,12 +1650,19 @@ async fn report_unfulfilled_transfers(
 
     let repo = SqlxInventoryReportRepository::new(state.pool.clone());
     let report = GetUnfulfilledTransfersHandler::new(&repo)
-        .handle(GetUnfulfilledTransfersQuery {
-            source_warehouse_id: params.source_warehouse_id,
-            destination_warehouse_id: params.destination_warehouse_id,
-            start_date: start,
-            end_date: end,
-        })
+        .handle(GetUnfulfilledTransfersQuery(
+            crate::domain::report_filter::UnfulfilledTransferFilter {
+                source_warehouse_id: params.source_warehouse_id,
+                destination_warehouse_id: params.destination_warehouse_id,
+                store_id: params.store_id,
+                product_id: params.product_id,
+                status: params.status,
+                start_date: start,
+                end_date: end,
+                limit: params.limit,
+                offset: params.offset,
+            },
+        ))
         .await?;
     Ok(Json(ApiResponse::ok(report)))
 }
@@ -1565,8 +1671,11 @@ async fn report_unfulfilled_transfers(
 struct DeadStockParams {
     warehouse_id: Option<Uuid>,
     category_id: Option<Uuid>,
+    product_id: Option<Uuid>,
     inactive_days: Option<i64>,
     classification: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
 }
 
 async fn report_dead_stock(
@@ -1575,27 +1684,56 @@ async fn report_dead_stock(
 ) -> Result<Json<ApiResponse<crate::domain::inventory_report::DeadStockReport>>, AppError> {
     let repo = SqlxInventoryReportRepository::new(state.pool.clone());
     let report = GetDeadStockReportHandler::new(&repo)
-        .handle(GetDeadStockReportQuery {
-            warehouse_id: params.warehouse_id,
-            category_id: params.category_id,
-            inactive_days: params.inactive_days.unwrap_or(30),
-            classification: params.classification.unwrap_or_else(|| "ALL".to_string()),
-        })
+        .handle(GetDeadStockReportQuery(
+            crate::domain::report_filter::DeadStockFilter {
+                warehouse_id: params.warehouse_id,
+                category_id: params.category_id,
+                product_id: params.product_id,
+                inactive_days: params.inactive_days.unwrap_or(30),
+                classification: params.classification.unwrap_or_else(|| "ALL".to_string()),
+                limit: params.limit,
+                offset: params.offset,
+            },
+        ))
         .await?;
     Ok(Json(ApiResponse::ok(report)))
 }
 
+/// Awal dan akhir bulan berjalan menurut zona waktu aplikasi (waktu lokal).
+fn local_month_range() -> (jiff::Timestamp, jiff::Timestamp) {
+    let tz = jiff::tz::TimeZone::system();
+    let now = jiff::Timestamp::now().to_zoned_datetime(tz.clone());
+    let year = now.year();
+    let month = now.month();
+    let start_date = jiff::civil::Date::new(year, month, 1).expect("awal bulan valid");
+    let (next_year, next_month) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    let next_date = jiff::civil::Date::new(next_year, next_month, 1).expect("awal bulan valid");
+    let start = start_date
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(tz.clone())
+        .expect("awal bulan valid")
+        .timestamp();
+    let next_start = next_date
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(tz)
+        .expect("awal bulan valid")
+        .timestamp();
+    let end = jiff::Timestamp::from_second(next_start.as_second() - 1).unwrap_or(now.timestamp());
+    (start, end)
+}
+
 fn parse_date_start(s: &str) -> Option<jiff::Timestamp> {
-    let parts: Vec<&str> = s.split('-').collect();
-    if parts.len() != 3 {
-        return None;
-    }
-    let y: i32 = parts[0].parse().ok()?;
-    let m: u8 = parts[1].parse().ok()?;
-    let d: u8 = parts[2].parse().ok()?;
-    let month = time::Month::try_from(m).ok()?;
-    let date = time::Date::from_calendar_date(y, month, d).ok()?;
-    jiff::Timestamp::from_second(date.midnight().assume_utc().unix_timestamp()).ok()
+    let date: jiff::civil::Date = s.parse().ok()?;
+    Some(
+        date.at(0, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .ok()?
+            .timestamp(),
+    )
 }
 
 fn parse_date_end(s: &str) -> Option<jiff::Timestamp> {

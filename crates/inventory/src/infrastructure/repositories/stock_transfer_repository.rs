@@ -110,6 +110,62 @@ impl StockTransferRepository for SqlxStockTransferRepository {
         Ok(result)
     }
 
+    async fn list_filtered(
+        &self,
+        filter: &crate::domain::report_filter::StockTransferListFilter,
+    ) -> Result<(Vec<StockTransfer>, u64), AppError> {
+        let wh = filter.warehouse_id.map(|v| v.to_string());
+        let rows: Vec<StockTransferRow> = sqlx::query_as(
+            "SELECT id, transfer_number, from_warehouse_id, to_warehouse_id, transfer_date, transfer_type, status, driver_name, vehicle_number, notes, parent_transfer_id, shipped_at, shipped_by_id, received_at, received_by_id, created_at, updated_at FROM stock_transfers \
+             WHERE (? IS NULL OR from_warehouse_id = ? OR to_warehouse_id = ?) \
+             AND (? IS NULL OR status = ?) \
+             AND (? IS NULL OR transfer_date >= ?) \
+             AND (? IS NULL OR transfer_date <= ?) \
+             ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
+        )
+        .bind(wh.clone())
+        .bind(wh.clone())
+        .bind(wh)
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(i64::from(filter.limit()))
+        .bind(i64::from(filter.offset()))
+        .fetch_all(&self.pool)
+        .await?;
+
+        let wh = filter.warehouse_id.map(|v| v.to_string());
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM stock_transfers \
+             WHERE (? IS NULL OR from_warehouse_id = ? OR to_warehouse_id = ?) \
+             AND (? IS NULL OR status = ?) \
+             AND (? IS NULL OR transfer_date >= ?) \
+             AND (? IS NULL OR transfer_date <= ?)",
+        )
+        .bind(wh.clone())
+        .bind(wh.clone())
+        .bind(wh)
+        .bind(filter.status.clone())
+        .bind(filter.status.clone())
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.start_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .bind(filter.end_date.map(ts_to_sql))
+        .fetch_one(&self.pool)
+        .await?;
+
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            let mut t = row_to_transfer(row).await?;
+            t.items = load_items(&self.pool, t.id).await?;
+            items.push(t);
+        }
+        Ok((items, total.max(0) as u64))
+    }
+
     async fn update(
         &self,
         uow: &mut UnitOfWork<'_>,

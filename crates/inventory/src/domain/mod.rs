@@ -3,6 +3,7 @@ pub mod inventory_stock;
 pub mod monthly_ap_balance;
 pub mod production_batch;
 pub mod production_plan;
+pub mod report_filter;
 pub mod stock_adjustment;
 pub mod stock_disposal;
 pub mod stock_opname;

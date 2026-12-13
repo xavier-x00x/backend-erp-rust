@@ -1,5 +1,5 @@
 use crate::{
-    domain::stock_transfer_planning::StockTransferPlanning,
+    domain::{report_filter::DocumentListFilter, stock_transfer_planning::StockTransferPlanning},
     ports::stock_transfer_planning_repository::StockTransferPlanningRepository,
 };
 use shared::error::AppError;
@@ -29,7 +29,7 @@ impl<'a> GetPendingStockTransferPlanningsHandler<'a> {
     }
 }
 
-pub struct GetAllStockTransferPlanningsQuery;
+pub struct GetAllStockTransferPlanningsQuery(pub DocumentListFilter);
 
 pub struct GetAllStockTransferPlanningsHandler<'a> {
     repo: &'a dyn StockTransferPlanningRepository,
@@ -42,8 +42,8 @@ impl<'a> GetAllStockTransferPlanningsHandler<'a> {
 
     pub async fn handle(
         &self,
-        _query: GetAllStockTransferPlanningsQuery,
-    ) -> Result<Vec<StockTransferPlanning>, AppError> {
-        self.repo.find_all().await
+        query: GetAllStockTransferPlanningsQuery,
+    ) -> Result<(Vec<StockTransferPlanning>, u64), AppError> {
+        self.repo.find_all_filtered(&query.0).await
     }
 }

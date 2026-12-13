@@ -2,14 +2,16 @@
 //!
 //! Semua nominal dihitung di server dari harga produk, bukan dari klien.
 //! Diskon tidak boleh melebihi subtotal dan total invoice harus lebih dari nol.
-//! Status invoice POS saat dibuat selalu `open`.
+//! Status invoice POS saat dibuat selalu `PAID`, sama seperti Go.
 
 use bigdecimal::{BigDecimal, Signed, Zero};
 use jiff::Timestamp;
 use uuid::Uuid;
 
-/// Status invoice setelah dibuat.
-pub const STATUS_OPEN: &str = "open";
+/// Status invoice setelah dibayar di POS.
+pub const STATUS_PAID: &str = "PAID";
+/// Status invoice yang sudah dibatalkan.
+pub const STATUS_VOID: &str = "void";
 /// Panjang maksimum metode pembayaran, sama dengan `pos_invoices.payment_method`.
 pub const MAX_PAYMENT_METHOD_LEN: usize = 50;
 
@@ -148,7 +150,7 @@ impl PosInvoice {
                 tax_amount,
                 total_amount,
                 payment_method,
-                status: STATUS_OPEN.to_string(),
+                status: STATUS_PAID.to_string(),
                 is_z_closed: false,
                 created_at: Timestamp::now(),
             },
@@ -220,7 +222,7 @@ mod tests {
         assert_eq!(lines[0].total_price, money("20000.00"));
         assert_eq!(invoice.subtotal, money("20000.00"));
         assert_eq!(invoice.total_amount, money("19000.00"));
-        assert_eq!(invoice.status, STATUS_OPEN);
+        assert_eq!(invoice.status, STATUS_PAID);
         assert!(!invoice.is_z_closed);
     }
 

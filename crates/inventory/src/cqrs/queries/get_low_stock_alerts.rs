@@ -1,15 +1,10 @@
 use crate::{
-    domain::inventory_report::LowStockAlertItem,
+    domain::{inventory_report::LowStockAlertItem, report_filter::LowStockFilter},
     ports::inventory_report_repository::InventoryReportRepository,
 };
-use bigdecimal::BigDecimal;
 use shared::error::AppError;
-use uuid::Uuid;
 
-pub struct GetLowStockAlertsQuery {
-    pub warehouse_id: Option<Uuid>,
-    pub threshold: Option<BigDecimal>,
-}
+pub struct GetLowStockAlertsQuery(pub LowStockFilter);
 
 pub struct GetLowStockAlertsHandler<'a> {
     repo: &'a dyn InventoryReportRepository,
@@ -24,8 +19,6 @@ impl<'a> GetLowStockAlertsHandler<'a> {
         &self,
         query: GetLowStockAlertsQuery,
     ) -> Result<Vec<LowStockAlertItem>, AppError> {
-        self.repo
-            .get_low_stock_alerts(query.warehouse_id, query.threshold)
-            .await
+        self.repo.get_low_stock_alerts(&query.0).await
     }
 }

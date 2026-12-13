@@ -1,4 +1,5 @@
 use crate::domain::production_plan::{ProductionPlan, ProductionPlanningData};
+use crate::domain::report_filter::DocumentListFilter;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -24,6 +25,11 @@ pub trait ProductionPlanRepository: Send + Sync {
         work_center_id: Option<Uuid>,
     ) -> Result<Vec<ProductionPlan>, AppError>;
     async fn find_all(&self) -> Result<Vec<ProductionPlan>, AppError>;
+    /// Daftar berhalaman dengan filter status, nama produk, dan tanggal.
+    async fn find_all_filtered(
+        &self,
+        filter: &DocumentListFilter,
+    ) -> Result<(Vec<ProductionPlan>, u64), AppError>;
     async fn update(&self, plan: &ProductionPlan) -> Result<(), AppError>;
     async fn update_in_uow(
         &self,

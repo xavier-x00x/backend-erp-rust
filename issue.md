@@ -1,0 +1,90 @@
+# Daftar Gap Paritas Rust vs Go
+
+Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
+
+## P0 — Perbaiki fondasi data perencanaan
+
+### 1. Lengkapi skema BOM agar sama dengan Go
+- Go: `parent_product_id`, `quantity DECIMAL(10,2)`, `scrap_percentage`,
+  `uom_id NOT NULL`, `work_center_id`, soft delete.
+- Rust lama: `product_id`, `quantity INT`, tanpa `scrap_percentage`, tanpa
+  `work_center_id`, tanpa `deleted_at`.
+- Dampak: rencana produksi memakai work center pertama, BOM terhapus tetap
+  terbaca, batch produksi tidak menghitung susut bahan.
+- Langkah: migrasi baru, backfill data, ubah query produksi dan `has_bom`, uji
+  BOM dengan scrap.
+- Status: selesai (`0025_product_compositions_go_parity.sql`, commit `60d4cfb`).
+
+### 2. Pilih assortment berdasarkan toko dan jalur pasok
+- Rencana produksi mengambil satu baris `store_product_assortments` tanpa
+  melihat toko atau `supply_source`.
+- Rencana transfer memakai gudang tujuan pertama dan DC pertama; nilai
+  `source_warehouse_id` assortment hanya override.
+- Go mengelompokkan per gudang tujuan dan memakai `source_warehouse_id`.
+- Langkah: konteks gudang/toko, filter `supply_source`, dukung lebih dari satu
+  gudang tujuan per toko.
+- Status: pemilihan assortment produksi selesai (commit `b68b9e8`). Rencana
+  transfer baru sebagian.
+
+### 3. Samakan alur approve dengan Go
+- Approve rencana transfer harus membuat surat jalan per grup gudang asal dan
+  tujuan; approve produksi menggabungkan rencana per gudang dan work center
+  menjadi satu batch dengan beberapa output.
+- Langkah: buat dokumen dalam satu transaksi, isi `stock_transfer_id` atau
+  `production_batch_id`, uji idempotensi.
+- Status: selesai (commit `7bc332c`, `accad78`, `97cf43f`).
+
+## P1 — Filter dan perilaku laporan
+
+### 4. Perbaiki filter tanggal dan status yang sudah ada
+- Laporan mutasi stok memakai `created_at`; Go memakai tanggal bisnis dan hanya
+  status `POSTED`.
+- Laporan dead stock memakai status POS `<> 'void'` dan `created_at`; Go memakai
+  `PAID`/`COMPLETED` dan `invoice_date`.
+- Batas tanggal laporan memakai UTC; Go memakai waktu lokal.
+- Dampak: periode dan nilai laporan bisa berbeda dari Go.
+- Langkah: tetapkan zona waktu aplikasi, pakai tanggal bisnis atau tambah kolom
+  tanggal, filter status yang sama.
+- Status: selesai. Migrasi `0027_report_business_dates.sql` menambah
+  `disposal_date`, `adjustment_date`, `opname_date`, `invoice_date`, dan kolom
+  `status` pada pemusnahan/koreksi. Laporan memakai tanggal itu, status POSTED,
+  dan zona waktu lokal. Status invoice POS Rust sekarang `PAID` (dulu `open`),
+  jadi filter dead stock sama persis dengan Go: `PAID`/`COMPLETED`. Migrasi
+  `0028_pos_invoice_paid_status.sql` mengubah baris lama.
+
+### 5. Tambahkan filter yang bernilai di setiap laporan
+- Valuasi stok: `category_id`, `stock_status`, `limit`/`offset`.
+- Mutasi stok: `movement_type`, `document_number`, pagination.
+- Stok kritis: `category_id`, `supply_source`, validasi threshold harus positif.
+- Transfer tidak terpenuhi: `store_id`, `product_id`, `status`, pagination.
+- Dead stock: `product_id`, pagination.
+- Langkah: satu kontrak filter bersama agar nama dan arti parameter konsisten.
+- Status: selesai. Kontrak ada di `crates/inventory/src/domain/report_filter.rs`;
+  threshold nol/negatif ditolak dengan 422.
+
+### 6. Samakan filter daftar dokumen
+- Daftar rencana produksi dan rencana transfer belum punya `limit`, `offset`,
+  `status`, `product_name`, atau filter tanggal. Go sudah memakai pagination dan
+  filter `product_name`/`status`.
+- Daftar transfer stok belum punya filter gudang, status, atau tanggal.
+- Langkah: query filter, metadata pagination, indeks yang sesuai.
+- Status: selesai untuk daftar rencana produksi, rencana mutasi DC, dan surat
+  jalan. Respons memuat `meta`. Indeks tambahan belum dibuat; indeks tanggal
+  laporan sudah ada di migrasi `0027`.
+
+## P2 — Konsistensi dan pengujian
+
+### 7. Tetapkan aturan angka yang sama
+- Stok Rust `INT`; Go `DECIMAL(15,3)`.
+- BOM Rust `INT`; Go `DECIMAL(10,2)`.
+- Rencana produksi Rust mengurangi `reserved_qty`; Go tidak.
+- Langkah: putuskan migrasi mengikuti Go atau aturan baru, tulis di dokumen
+  paritas.
+
+### 8. Audit alur dokumen transfer
+- Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,
+  penerimaan sebagian, barang rusak/hilang/lebih, mutasi stok.
+
+### 9. Buat matriks uji paritas
+- Tabel: fitur, perilaku Go, perilaku Rust, status, bukti uji.
+- Isi minimal: perencanaan, approve, laporan, filter tanggal, soft delete.
