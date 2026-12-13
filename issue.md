@@ -99,3 +99,5 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 ### 9. Buat matriks uji paritas
 - Tabel: fitur, perilaku Go, perilaku Rust, status, bukti uji.
 - Isi minimal: perencanaan, approve, laporan, filter tanggal, soft delete.
+- Status: selesai. Matriks ada di `docs/parity.md` bagian 3 (23 baris). Satu
+  baris masih terbuka: skala stok `DECIMAL(15,3)` menunggu migrasi `0030`.

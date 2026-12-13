@@ -94,4 +94,34 @@ lama `ship`/`receive`/`cancel`/`create-return`.
 
 ## 3. Matriks uji paritas (P2 item 9)
 
-Belum diisi.
+Status: `sama` = perilaku Go dan Rust setara; `diperbaiki` = Rust dulu
+menyimpang lalu diperbaiki; `beda aman` = sengaja berbeda tetapi tidak merugikan;
+`terbuka` = belum sama, masih ada pekerjaan.
+
+| Fitur | Perilaku Go | Perilaku Rust | Status | Bukti uji |
+| --- | --- | --- | --- | --- |
+| Hitung rencana produksi | Pakai safety stok dinamis (z 1,65), titik pesan ulang, rata-rata jual harian (default 1), simpan rencana bila stok di bawah titik pesan ulang | sama | sama | `production_plan_http_db::production_plan_calculate_and_pending_ok` |
+| Stok rencana produksi | `quantity` saja, tanpa `reserved_qty` | dulu `quantity - reserved_qty` | diperbaiki | `production_plan_http_db::production_plan_stock_ignores_reserved_qty` |
+| Assortment produksi | Pilih per toko dengan `supply_source = PRODUCTION`, status aktif, belum dihapus | sama | sama | `production_plan_http_db::production_plan_calculate_and_pending_ok` |
+| Approve produksi | Satu batch per gudang + work center, beberapa output, satu transaksi | sama | sama | `approve_plan_http_db::approve_production_plan_groups_batch_per_warehouse_and_work_center` |
+| Output batch | `quantity_produced` dibagi proporsional, `actual_qty` per output disimpan saat selesai | sama | sama | `production_batch_bom_http_db::production_batch_completion_processes_all_outputs`, `::production_batch_completion_uses_requested_quantity_for_all_outputs` |
+| Konsumsi BOM | `quantity` BOM + `scrap_percentage`, work center dari BOM | sama | sama | `production_batch_bom_http_db::production_batch_consumes_bom` |
+| Approve rencana transfer | Satu surat jalan per pasangan gudang asal-tujuan, idempoten (409) | sama | sama | `approve_plan_http_db::approve_stock_transfer_plan_groups_document_per_warehouse_pair` |
+| Rencana transfer | `quantity - reserved_qty`, defisit DC, penanda `has_bom` | sama | sama | `stock_transfer_http_db::stock_transfer_planning_calculate_and_pending_ok` (asal/defisit dan `has_bom`; pengurangan `reserved_qty` belum diuji langsung) |
+| `ship` transfer | Hanya `DRAFT`, cek stok, potong stok asal, status `SHIPPED` | sama | sama | `stock_transfer_http_db::stock_transfer_create_ship_receive` |
+| `receive` transfer | Item wajib minimal 1, hitung `qty_over`/`qty_lost`, SJR otomatis bila ada barang rusak, respons `{ transfer, return_transfer }` | item kosong diterima, respons hanya `transfer` | diperbaiki | `stock_transfer_http_db::stock_transfer_receive_requires_items`, `::stock_transfer_receive_auto_return` |
+| `cancel` transfer | Tolak `RECEIVED`/`CANCELLED`, kembalikan stok bila `SHIPPED` | sama | sama | `stock_transfer_http_db::stock_transfer_cancel_restores_stock` |
+| `create-return` | Nomor `SJR`, arah toko ke DC, status `DRAFT`, isi otomatis dari barang rusak | sama | sama | `stock_transfer_http_db::stock_transfer_create_return` |
+| Laporan mutasi stok | Tanggal bisnis, status `POSTED`, filter tipe dan nomor dokumen | sama | sama | `report_filter_http_db::stock_movement_uses_business_date_status_and_filters` |
+| Laporan dead stock | `invoice_date`, status `PAID`/`COMPLETED` | dulu `created_at`, status `<> void` | diperbaiki | `report_filter_http_db::dead_stock_uses_invoice_date_and_paid_status` |
+| Filter daftar dokumen | `limit`/`offset`/`status`/`product_name`/tanggal, metadata halaman | Tanpa `limit` mengembalikan semua baris seperti perilaku lama; `limit` dibatasi 200; indeks `0029` | sama | `report_filter_http_db::document_lists_filter_and_paginate`, `::lists_keep_all_rows_without_limit`, `::list_filter_indexes_exist` |
+| Filter valuasi stok | `category_id`, `stock_status`, `limit`/`offset` | sama | sama | `report_filter_http_db::stock_valuation_filters_status_and_paginates` |
+| Threshold stok kritis | Harus positif | 422 `ERR_VALIDATION` untuk nol/negatif | sama | `report_filter_http_db::low_stock_rejects_non_positive_threshold` |
+| Soft delete | Hapus dua kali tetap 204, id asing 404, data terhapus tidak terbaca | sama | sama | `catalog::brand_delete_http_db::hapus_brand_dua_kali_tetap_204_dan_id_asing_404`, `catalog::product_composition_repository_db::repository_product_composition_menyimpan_dan_menghapus` |
+| BOM terhapus | Tidak dipakai dalam rencana produksi | sama | sama | `production_plan_http_db::production_plan_calculate_and_pending_ok` (BOM `deleted_at` diabaikan) |
+| Pelanggaran FK | 422 `ERR_VALIDATION` | sama | sama | `inventory::update_fk_http_db::put_warehouse_dengan_store_tidak_ada_mengembalikan_422`, `catalog::create_fk_http_db::create_dengan_id_relasi_tidak_ada_mengembalikan_422` |
+| Duplikat unik | 409 `ERR_CONFLICT` | sama | sama | `catalog::brand_repository_db::repository_brand_menolak_nama_duplikat`, `inventory::unique_conflict_http_db::kode_duplikat_mengembalikan_409` |
+| Stok tidak negatif | Potong stok tidak boleh di bawah nol | sama | sama | `stock_locking_http_db::concurrent_reduction_keeps_stock_non_negative` |
+| Skala angka stok dan BOM | Stok `DECIMAL(15,3)`, BOM `DECIMAL(10,2)` | BOM sudah sama; stok masih `INT` (migrasi `0030` belum dibuat) | terbuka | Keputusan di bagian 1; belum ada uji pecahan |
+
+Catatan: nama uji `catalog::...` dan `inventory::...` merujuk ke crate pemilik uji.
