@@ -3,7 +3,7 @@ use crate::{
     infrastructure::models::StockTransferPlanningRow,
     ports::stock_transfer_planning_repository::StockTransferPlanningRepository,
 };
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{error::AppError, time_conv::ts_to_sql, uow::UnitOfWork};
 use sqlx::MySqlPool;
 use std::convert::TryInto;
 use std::str::FromStr;
@@ -395,6 +395,35 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
         Ok(out)
     }
 
+    async fn find_by_ids_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        ids: &[Uuid],
+    ) -> Result<Vec<StockTransferPlanning>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            let row = sqlx::query_as::<_, StockTransferPlanningRow>(
+                "SELECT id, store_id, destination_warehouse_id, source_warehouse_id, product_id, product_name, \
+                 uom_id, uom_code, current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, \
+                 reorder_point, average_daily_sales, lead_time_days, lead_time_demand, dc_available_stock, \
+                 dc_deficit_qty, has_bom, recommended_transfer_qty, transfer_qty, is_selected, \
+                 calculated_date, status, processed_by, processed_at, stock_transfer_id, production_plan_id, \
+                 created_at, updated_at \
+                 FROM stock_transfer_plannings WHERE id = ? FOR UPDATE",
+            )
+            .bind(id.to_string())
+            .fetch_optional(uow.conn())
+            .await?;
+            if let Some(row) = row {
+                out.push(row.try_into()?);
+            }
+        }
+        Ok(out)
+    }
+
     async fn find_pending(
         &self,
         store_id: Option<Uuid>,
@@ -450,6 +479,32 @@ impl StockTransferPlanningRepository for SqlxStockTransferPlanningRepository {
         .bind(ts_to_sql(plan.updated_at))
         .bind(plan.id.to_string())
         .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("rencana mutasi DC tidak ditemukan"));
+        }
+        Ok(())
+    }
+
+    async fn update_in_uow(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        plan: &StockTransferPlanning,
+    ) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE stock_transfer_plannings SET transfer_qty=?, is_selected=?, status=?, processed_by=?, \
+             processed_at=?, stock_transfer_id=?, production_plan_id=?, updated_at=? WHERE id=?",
+        )
+        .bind(&plan.transfer_qty)
+        .bind(plan.is_selected)
+        .bind(&plan.status)
+        .bind(plan.processed_by.map(|v| v.to_string()))
+        .bind(plan.processed_at.map(ts_to_sql))
+        .bind(plan.stock_transfer_id.map(|v| v.to_string()))
+        .bind(plan.production_plan_id.map(|v| v.to_string()))
+        .bind(ts_to_sql(plan.updated_at))
+        .bind(plan.id.to_string())
+        .execute(uow.conn())
         .await?;
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("rencana mutasi DC tidak ditemukan"));

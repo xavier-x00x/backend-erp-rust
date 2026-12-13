@@ -23,7 +23,11 @@ async fn reset_all(pool: &MySqlPool) {
         .expect("matikan FK");
     for q in [
         "DELETE FROM product_compositions",
+        "DELETE FROM production_batch_outputs",
         "DELETE FROM production_batches",
+        "DELETE FROM production_plans",
+        "DELETE FROM number_sequences",
+        "DELETE FROM work_centers",
         "DELETE FROM stock_disposals",
         "DELETE FROM stock_adjustments",
         "DELETE FROM stock_opnames",
@@ -148,4 +152,138 @@ async fn production_batch_consumes_bom() {
     drop(conn);
     assert_eq!(comp_stock, 100 - 6);
     assert_eq!(parent_stock, 3);
+}
+
+#[tokio::test]
+#[serial]
+async fn production_batch_completion_processes_all_outputs() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let warehouse_id = uuid::Uuid::now_v7().to_string();
+    let work_center_id = uuid::Uuid::now_v7().to_string();
+    let p1 = uuid::Uuid::now_v7().to_string();
+    let p2 = uuid::Uuid::now_v7().to_string();
+    let c1 = uuid::Uuid::now_v7().to_string();
+    let c2 = uuid::Uuid::now_v7().to_string();
+    let uom_id = uuid::Uuid::now_v7().to_string();
+
+    sqlx::query(
+        "INSERT INTO warehouses (id, store_id, code, name, is_active) VALUES (?, NULL, ?, ?, ?)",
+    )
+    .bind(&warehouse_id)
+    .bind("W1")
+    .bind("W1")
+    .bind(true)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO work_centers (id, name, code, is_active) VALUES (?, ?, ?, ?)")
+        .bind(&work_center_id)
+        .bind("WC1")
+        .bind("WC1")
+        .bind(true)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
+        .bind(&uom_id)
+        .bind("PCS")
+        .bind("Pieces")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (id, sku, stock) in [
+        (&p1, "P1", 0),
+        (&p2, "P2", 0),
+        (&c1, "C1", 100),
+        (&c2, "C2", 50),
+    ] {
+        sqlx::query(
+            "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(sku)
+        .bind(sku)
+        .bind(10.0)
+        .bind(stock)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for (parent, component, qty) in [(&p1, &c1, "2.00"), (&p2, &c2, "1.00")] {
+        sqlx::query(
+            "INSERT INTO product_compositions \
+             (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::now_v7().to_string())
+        .bind(parent)
+        .bind(component)
+        .bind(qty)
+        .bind("0.00")
+        .bind(&uom_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut plan_ids = Vec::new();
+    for (product, qty) in [(&p1, "5.00"), (&p2, "3.00")] {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query(
+            "INSERT INTO production_plans (id, warehouse_id, work_center_id, product_id, product_name, \
+             uom_id, uom_code, produce_qty, recommended_produce_qty, calculated_date) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(6))",
+        )
+        .bind(&id)
+        .bind(&warehouse_id)
+        .bind(&work_center_id)
+        .bind(product)
+        .bind(product)
+        .bind(&uom_id)
+        .bind("PCS")
+        .bind(qty)
+        .bind(qty)
+        .execute(&pool)
+        .await
+        .unwrap();
+        plan_ids.push(id);
+    }
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/production-plans/approve")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({"plan_ids": plan_ids}).to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let batch_ids = json["data"].as_array().unwrap();
+    assert_eq!(batch_ids.len(), 1, "satu batch per gudang dan work center");
+    let batch_id = batch_ids[0].as_str().unwrap().to_string();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/production-batches/{}/status",
+            batch_id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({"status":"completed"}).to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    for (id, expected) in [(&p1, 5), (&p2, 3), (&c1, 100 - 10), (&c2, 50 - 3)] {
+        let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stock, expected, "stok produk {id}");
+    }
 }

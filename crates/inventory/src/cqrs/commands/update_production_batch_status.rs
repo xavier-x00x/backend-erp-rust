@@ -54,40 +54,77 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
             .map_err(|e| AppError::conflict(e.to_string()))?;
 
         if cmd.status == "completed" {
-            let produced = if batch.quantity_produced > 0 {
-                batch.quantity_produced
+            let outputs = self.batch_repo.list_outputs(uow, batch.id).await?;
+            if outputs.is_empty() {
+                // Batch lama tanpa baris output: pakai produk header.
+                let produced = if batch.quantity_produced > 0 {
+                    batch.quantity_produced
+                } else {
+                    batch.quantity_planned
+                };
+                self.consume_components(uow, batch.product_id, produced)
+                    .await?;
+                self.stock_repo
+                    .add_stock(uow, batch.product_id, produced)
+                    .await?;
             } else {
-                batch.quantity_planned
-            };
-
-            // Konsumsi bahan sesuai BOM.
-            let components = self
-                .batch_repo
-                .list_components(uow, batch.product_id)
-                .await?;
-            for (component_id, comp_qty, scrap_pct) in components {
-                let base = comp_qty * BigDecimal::from(produced);
-                let scrap_factor = BigDecimal::from(1) + scrap_pct / BigDecimal::from(100);
-                let total = (base * scrap_factor)
-                    .to_f64()
-                    .ok_or_else(|| {
-                        AppError::Internal(anyhow::anyhow!("kuantitas komponen tidak valid"))
-                    })?
-                    .round() as i32;
-                if total > 0 {
-                    self.stock_repo
-                        .reduce_stock(uow, component_id, total)
+                let mut total_produced = 0i32;
+                for output in outputs {
+                    let produced = if output.actual_qty > 0 {
+                        to_i32(&output.actual_qty)?
+                    } else {
+                        to_i32(&output.planned_qty)?
+                    };
+                    if produced <= 0 {
+                        continue;
+                    }
+                    self.consume_components(uow, output.product_id, produced)
                         .await?;
+                    self.stock_repo
+                        .add_stock(uow, output.product_id, produced)
+                        .await?;
+                    total_produced += produced;
+                }
+                if cmd.quantity_produced.is_none() {
+                    batch.quantity_produced = total_produced;
                 }
             }
-
-            // Tambah stok barang jadi.
-            self.stock_repo
-                .add_stock(uow, batch.product_id, produced)
-                .await?;
         }
 
         self.batch_repo.update(uow, &batch).await?;
         Ok(batch)
     }
+
+    /// Kurangi stok bahan sesuai BOM untuk satu produk output.
+    async fn consume_components(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        product_id: Uuid,
+        produced: i32,
+    ) -> Result<(), AppError> {
+        let components = self.batch_repo.list_components(uow, product_id).await?;
+        for (component_id, comp_qty, scrap_pct) in components {
+            let base = comp_qty * BigDecimal::from(produced);
+            let scrap_factor = BigDecimal::from(1) + scrap_pct / BigDecimal::from(100);
+            let total = (base * scrap_factor)
+                .to_f64()
+                .ok_or_else(|| {
+                    AppError::Internal(anyhow::anyhow!("kuantitas komponen tidak valid"))
+                })?
+                .round() as i32;
+            if total > 0 {
+                self.stock_repo
+                    .reduce_stock(uow, component_id, total)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn to_i32(value: &BigDecimal) -> Result<i32, AppError> {
+    value
+        .to_f64()
+        .map(|v| v.round() as i32)
+        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas output tidak valid")))
 }

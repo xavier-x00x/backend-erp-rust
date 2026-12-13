@@ -1190,12 +1190,18 @@ async fn approve_production_plan(
 ) -> Result<Json<ApiResponse<Vec<Uuid>>>, AppError> {
     let plan_repo = SqlxProductionPlanRepository::new(state.pool.clone());
     let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
-    let ids = ApproveProductionPlanHandler::new(&plan_repo, &batch_repo)
-        .handle(ApproveProductionPlanCommand {
-            plan_ids: req.plan_ids,
-            user_id: req.user_id,
-        })
+    let number_seq_repo = system::infrastructure::repositories::number_sequence_repository::SqlxNumberSequenceRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let ids = ApproveProductionPlanHandler::new(&plan_repo, &batch_repo, &number_seq_repo)
+        .handle(
+            &mut uow,
+            ApproveProductionPlanCommand {
+                plan_ids: req.plan_ids,
+                user_id: req.user_id,
+            },
+        )
         .await?;
+    uow.commit().await?;
     Ok(Json(ApiResponse::ok(ids)))
 }
 
@@ -1313,6 +1319,9 @@ async fn list_pending_stock_transfer_plannings(
 #[derive(serde::Deserialize)]
 struct ApproveStockTransferPlanningRequest {
     plan_ids: Vec<Uuid>,
+    driver_name: Option<String>,
+    vehicle_number: Option<String>,
+    notes: Option<String>,
     user_id: Option<Uuid>,
 }
 
@@ -1321,12 +1330,28 @@ async fn approve_stock_transfer_planning(
     Json(req): Json<ApproveStockTransferPlanningRequest>,
 ) -> Result<Json<ApiResponse<Vec<Uuid>>>, AppError> {
     let repo = SqlxStockTransferPlanningRepository::new(state.pool.clone());
-    let ids = ApproveStockTransferPlanningHandler::new(&repo)
-        .handle(ApproveStockTransferPlanningCommand {
+    let transfer_repo = SqlxStockTransferRepository::new(state.pool.clone());
+    let warehouse_repo = SqlxWarehouseRepository::new(state.pool.clone());
+    let number_seq_repo = system::infrastructure::repositories::number_sequence_repository::SqlxNumberSequenceRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    let ids = ApproveStockTransferPlanningHandler::new(
+        &repo,
+        &transfer_repo,
+        &warehouse_repo,
+        &number_seq_repo,
+    )
+    .handle(
+        &mut uow,
+        ApproveStockTransferPlanningCommand {
             plan_ids: req.plan_ids,
+            driver_name: req.driver_name,
+            vehicle_number: req.vehicle_number,
+            notes: req.notes,
             user_id: req.user_id,
-        })
-        .await?;
+        },
+    )
+    .await?;
+    uow.commit().await?;
     Ok(Json(ApiResponse::ok(ids)))
 }
 

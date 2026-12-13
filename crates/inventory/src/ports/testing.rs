@@ -374,6 +374,13 @@ impl ProductionBatchRepository for FakeProductionBatchRepository {
         self.items.lock().unwrap().push(item.clone());
         Ok(())
     }
+    async fn create_in_uow(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        item: &ProductionBatch,
+    ) -> Result<(), AppError> {
+        self.create(item).await
+    }
     async fn find_by_id_for_update(
         &self,
         _uow: &mut shared::uow::UnitOfWork<'_>,
@@ -391,6 +398,20 @@ impl ProductionBatchRepository for FakeProductionBatchRepository {
             *existing = item.clone();
         }
         Ok(())
+    }
+    async fn list_outputs(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        batch_id: Uuid,
+    ) -> Result<Vec<crate::domain::production_batch::ProductionBatchOutput>, AppError> {
+        Ok(self
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|x| x.id == batch_id)
+            .flat_map(|x| x.outputs.clone())
+            .collect())
     }
     async fn list_components(
         &self,

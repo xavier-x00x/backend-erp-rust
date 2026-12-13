@@ -1,4 +1,4 @@
-use crate::domain::production_batch::ProductionBatch;
+use crate::domain::production_batch::{ProductionBatch, ProductionBatchOutput};
 use crate::infrastructure::models::ProductionBatchRow;
 use crate::ports::production_batch_repository::ProductionBatchRepository;
 use bigdecimal::BigDecimal;
@@ -7,7 +7,7 @@ use shared::{
     time_conv::ts_to_sql,
     uow::UnitOfWork,
 };
-use sqlx::MySqlPool;
+use sqlx::{MySqlConnection, MySqlPool};
 use uuid::Uuid;
 
 pub struct SqlxProductionBatchRepository {
@@ -19,20 +19,71 @@ impl SqlxProductionBatchRepository {
     }
 }
 
+async fn insert_batch(conn: &mut MySqlConnection, item: &ProductionBatch) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO production_batches (id, product_id, warehouse_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(item.id.to_string())
+    .bind(item.product_id.to_string())
+    .bind(item.warehouse_id.map(|v| v.to_string()))
+    .bind(&item.batch_number)
+    .bind(item.quantity_planned)
+    .bind(item.quantity_produced)
+    .bind(item.start_date.map(ts_to_sql))
+    .bind(item.end_date.map(ts_to_sql))
+    .bind(&item.status)
+    .bind(item.work_center_id.map(|v| v.to_string()))
+    .bind(&item.notes)
+    .bind(ts_to_sql(item.created_at))
+    .execute(&mut *conn)
+    .await
+    .map_err(|err| {
+        map_write_violation(
+            err,
+            "nomor batch sudah dipakai",
+            "produk atau work center tidak ditemukan",
+        )
+    })?;
+
+    for output in &item.outputs {
+        sqlx::query(
+            "INSERT INTO production_batch_outputs (id, batch_id, product_id, product_name, planned_qty, actual_qty, uom_id, uom_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(output.id.to_string())
+        .bind(output.batch_id.to_string())
+        .bind(output.product_id.to_string())
+        .bind(&output.product_name)
+        .bind(&output.planned_qty)
+        .bind(&output.actual_qty)
+        .bind(output.uom_id.to_string())
+        .bind(&output.uom_code)
+        .execute(&mut *conn)
+        .await
+        .map_err(|err| {
+            map_write_violation(
+                err,
+                "output batch sudah dipakai",
+                "produk atau uom output tidak ditemukan",
+            )
+        })?;
+    }
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl ProductionBatchRepository for SqlxProductionBatchRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<ProductionBatch>, AppError> {
         let row = sqlx::query_as::<_, ProductionBatchRow>(
-            "SELECT id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at FROM production_batches WHERE id = ?",
+            "SELECT id, product_id, warehouse_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, notes, created_at FROM production_batches WHERE id = ?",
         )
         .bind(id.to_string())
-        .fetch_optional(&self.pool)
-        .await?;
+            .fetch_optional(&self.pool)
+            .await?;
         row.map(TryInto::try_into).transpose()
     }
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<ProductionBatch>, AppError> {
         let rows = sqlx::query_as::<_, ProductionBatchRow>(
-            "SELECT id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at FROM production_batches ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
+            "SELECT id, product_id, warehouse_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, notes, created_at FROM production_batches ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
         .bind(i64::from(limit))
         .bind(i64::from(offset))
@@ -46,7 +97,7 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         id: Uuid,
     ) -> Result<Option<ProductionBatch>, AppError> {
         let row = sqlx::query_as::<_, ProductionBatchRow>(
-            "SELECT id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at FROM production_batches WHERE id = ? FOR UPDATE",
+            "SELECT id, product_id, warehouse_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, notes, created_at FROM production_batches WHERE id = ? FOR UPDATE",
         )
         .bind(id.to_string())
         .fetch_optional(uow.conn())
@@ -69,6 +120,46 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
         .execute(uow.conn())
         .await?;
         Ok(())
+    }
+
+    async fn list_outputs(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        batch_id: Uuid,
+    ) -> Result<Vec<ProductionBatchOutput>, AppError> {
+        #[derive(sqlx::FromRow)]
+        struct OutputRow {
+            id: String,
+            batch_id: String,
+            product_id: String,
+            product_name: String,
+            planned_qty: BigDecimal,
+            actual_qty: BigDecimal,
+            uom_id: String,
+            uom_code: String,
+        }
+        let rows = sqlx::query_as::<_, OutputRow>(
+            "SELECT id, batch_id, product_id, product_name, planned_qty, actual_qty, uom_id, uom_code \
+             FROM production_batch_outputs WHERE batch_id = ? ORDER BY created_at ASC, id ASC",
+        )
+        .bind(batch_id.to_string())
+        .fetch_all(uow.conn())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                Some(ProductionBatchOutput {
+                    id: Uuid::parse_str(&row.id).ok()?,
+                    batch_id: Uuid::parse_str(&row.batch_id).ok()?,
+                    product_id: Uuid::parse_str(&row.product_id).ok()?,
+                    product_name: row.product_name,
+                    planned_qty: row.planned_qty,
+                    actual_qty: row.actual_qty,
+                    uom_id: Uuid::parse_str(&row.uom_id).ok()?,
+                    uom_code: row.uom_code,
+                })
+            })
+            .collect())
     }
 
     async fn list_components(
@@ -101,28 +192,15 @@ impl ProductionBatchRepository for SqlxProductionBatchRepository {
     }
 
     async fn create(&self, item: &ProductionBatch) -> Result<(), AppError> {
-        sqlx::query(
-            "INSERT INTO production_batches (id, product_id, batch_number, quantity_planned, quantity_produced, start_date, end_date, status, work_center_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(item.id.to_string())
-        .bind(item.product_id.to_string())
-        .bind(&item.batch_number)
-        .bind(item.quantity_planned)
-        .bind(item.quantity_produced)
-        .bind(item.start_date.map(ts_to_sql))
-        .bind(item.end_date.map(ts_to_sql))
-        .bind(&item.status)
-        .bind(item.work_center_id.map(|v| v.to_string()))
-        .bind(ts_to_sql(item.created_at))
-        .execute(&self.pool)
-        .await
-        .map_err(|err| {
-            map_write_violation(
-                err,
-                "nomor batch sudah dipakai",
-                "produk atau work center tidak ditemukan",
-            )
-        })?;
-        Ok(())
+        let mut conn = self.pool.acquire().await?;
+        insert_batch(&mut conn, item).await
+    }
+
+    async fn create_in_uow(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        item: &ProductionBatch,
+    ) -> Result<(), AppError> {
+        insert_batch(uow.conn(), item).await
     }
 }

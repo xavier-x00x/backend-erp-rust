@@ -145,6 +145,7 @@ impl TryFrom<ProductionBatchRow> for ProductionBatch {
             })?,
             product_id: Uuid::parse_str(&row.product_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("product id tidak valid")))?,
+            warehouse_id: row.warehouse_id.and_then(|v| Uuid::parse_str(&v).ok()),
             batch_number: row.batch_number,
             quantity_planned: row.quantity_planned,
             quantity_produced: row.quantity_produced,
@@ -152,6 +153,8 @@ impl TryFrom<ProductionBatchRow> for ProductionBatch {
             end_date: row.end_date.map(sql_to_ts).transpose()?,
             status: row.status,
             work_center_id: row.work_center_id.and_then(|v| Uuid::parse_str(&v).ok()),
+            notes: row.notes,
+            outputs: Vec::new(),
             created_at: sql_to_ts(row.created_at)?,
         })
     }

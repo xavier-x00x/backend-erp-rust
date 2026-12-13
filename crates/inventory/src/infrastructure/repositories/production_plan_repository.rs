@@ -3,7 +3,7 @@ use crate::{
     infrastructure::models::ProductionPlanRow,
     ports::production_plan_repository::ProductionPlanRepository,
 };
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{error::AppError, time_conv::ts_to_sql, uow::UnitOfWork};
 use sqlx::MySqlPool;
 use std::convert::TryInto;
 use std::str::FromStr;
@@ -261,6 +261,34 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         Ok(out)
     }
 
+    async fn find_by_ids_for_update(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        ids: &[Uuid],
+    ) -> Result<Vec<ProductionPlan>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            let row = sqlx::query_as::<_, ProductionPlanRow>(
+                "SELECT id, warehouse_id, work_center_id, product_id, product_name, uom_id, uom_code, \
+                 current_stock, safety_stock, dynamic_safety_stock, max_stock_qty, reorder_point, \
+                 average_daily_sales, lead_time_days, lead_time_demand, recommended_produce_qty, \
+                 produce_qty, is_selected, calculated_date, status, processed_by, processed_at, \
+                 production_batch_id, created_at, updated_at \
+                 FROM production_plans WHERE id = ? FOR UPDATE",
+            )
+            .bind(id.to_string())
+            .fetch_optional(uow.conn())
+            .await?;
+            if let Some(row) = row {
+                out.push(row.try_into()?);
+            }
+        }
+        Ok(out)
+    }
+
     async fn find_pending(
         &self,
         warehouse_id: Option<Uuid>,
@@ -316,6 +344,34 @@ impl ProductionPlanRepository for SqlxProductionPlanRepository {
         .bind(ts_to_sql(plan.updated_at))
         .bind(plan.id.to_string())
         .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("rencana produksi tidak ditemukan"));
+        }
+        Ok(())
+    }
+
+    async fn update_in_uow(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        plan: &ProductionPlan,
+    ) -> Result<(), AppError> {
+        let result = sqlx::query(
+            "UPDATE production_plans SET product_name=?, uom_code=?, produce_qty=?, is_selected=?, \
+             status=?, processed_by=?, processed_at=?, production_batch_id=?, updated_at=? \
+             WHERE id=?",
+        )
+        .bind(&plan.product_name)
+        .bind(&plan.uom_code)
+        .bind(&plan.produce_qty)
+        .bind(plan.is_selected)
+        .bind(&plan.status)
+        .bind(plan.processed_by.map(|v| v.to_string()))
+        .bind(plan.processed_at.map(ts_to_sql))
+        .bind(plan.production_batch_id.map(|v| v.to_string()))
+        .bind(ts_to_sql(plan.updated_at))
+        .bind(plan.id.to_string())
+        .execute(uow.conn())
         .await?;
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("rencana produksi tidak ditemukan"));

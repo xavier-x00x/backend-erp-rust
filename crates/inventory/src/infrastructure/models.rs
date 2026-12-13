@@ -76,6 +76,7 @@ pub struct MonthlyApBalanceRow {
 pub struct ProductionBatchRow {
     pub id: String,
     pub product_id: String,
+    pub warehouse_id: Option<String>,
     pub batch_number: String,
     pub quantity_planned: i32,
     pub quantity_produced: i32,
@@ -83,6 +84,7 @@ pub struct ProductionBatchRow {
     pub end_date: Option<PrimitiveDateTime>,
     pub status: String,
     pub work_center_id: Option<String>,
+    pub notes: Option<String>,
     pub created_at: PrimitiveDateTime,
 }
 
