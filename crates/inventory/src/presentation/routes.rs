@@ -743,7 +743,9 @@ async fn create_production_batch(
             product_id: req.product_id,
             batch_number: req.batch_number,
             quantity_planned: req.quantity_planned,
-            quantity_produced: req.quantity_produced.unwrap_or(0),
+            quantity_produced: req
+                .quantity_produced
+                .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
             start_date: req.start_date,
             end_date: req.end_date,
             work_center_id: req.work_center_id,
@@ -873,7 +875,7 @@ async fn approve_stock_opname(
 #[derive(Deserialize)]
 struct UpdateProductionBatchStatusRequest {
     status: String,
-    quantity_produced: Option<i32>,
+    quantity_produced: Option<bigdecimal::BigDecimal>,
 }
 
 async fn update_production_batch_status(
@@ -1059,7 +1061,9 @@ async fn receive_stock_transfer(
             |i| crate::cqrs::commands::receive_stock_transfer::ReceiveStockTransferItemInput {
                 product_id: i.product_id,
                 qty_received: i.qty_received,
-                qty_damaged: i.qty_damaged.unwrap_or(0),
+                qty_damaged: i
+                    .qty_damaged
+                    .unwrap_or_else(|| bigdecimal::BigDecimal::from(0)),
                 notes: i.notes,
             },
         )
@@ -1118,7 +1122,7 @@ struct CreateReturnStockTransferRequest {
 #[derive(serde::Deserialize)]
 struct CreateReturnStockTransferItemRequest {
     product_id: Uuid,
-    qty_return: i32,
+    qty_return: bigdecimal::BigDecimal,
     expiry_date: Option<String>,
     batch_number: Option<String>,
     return_reason: Option<String>,

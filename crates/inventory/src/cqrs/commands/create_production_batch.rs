@@ -1,13 +1,14 @@
 use crate::domain::production_batch::ProductionBatch;
 use crate::ports::production_batch_repository::ProductionBatchRepository;
+use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
 pub struct CreateProductionBatchCommand {
     pub product_id: Uuid,
     pub batch_number: String,
-    pub quantity_planned: i32,
-    pub quantity_produced: i32,
+    pub quantity_planned: BigDecimal,
+    pub quantity_produced: BigDecimal,
     pub start_date: Option<jiff::Timestamp>,
     pub end_date: Option<jiff::Timestamp>,
     pub work_center_id: Option<Uuid>,

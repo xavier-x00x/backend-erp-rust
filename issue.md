@@ -86,9 +86,12 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   mengurangi `reserved_qty`, sedangkan rencana transfer/pembelian tetap
   mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Skala
   stok sudah `DECIMAL(15,3)` lewat migrasi `0030`; tipe domain dan laporan
-  memakai `BigDecimal`; uji pecahan ada di `inventory_stock_decimal_db`. Kolom
-  kuantitas di tabel batch, transfer, dan dokumen lain masih `INT` dan
-  menunggu migrasi per modul.
+  memakai `BigDecimal`; uji pecahan ada di `inventory_stock_decimal_db`.
+  Migrasi `0031` membuat `production_batches` dan `stock_transfer_items`
+  `DECIMAL(10,2)`; domain batch dan item transfer memakai `BigDecimal`, dengan
+  uji di `production_batch_http_db` dan `stock_transfer_http_db`. Kolom
+  kuantitas di dokumen lain (koreksi, pemusnahan, penerimaan, jual/beli) masih
+  `INT` dan menunggu migrasi per modul.
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,

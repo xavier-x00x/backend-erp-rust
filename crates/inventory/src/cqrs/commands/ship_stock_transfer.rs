@@ -5,12 +5,13 @@ use crate::{
         stock_transfer_repository::StockTransferRepository,
     },
 };
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct ShipStockTransferItemInput {
     pub product_id: Uuid,
-    pub qty_sent: i32,
+    pub qty_sent: BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -68,10 +69,10 @@ impl<'a> ShipStockTransferHandler<'a> {
         }
 
         if !cmd.items.is_empty() {
-            let mut ship_map: std::collections::HashMap<Uuid, i32> =
+            let mut ship_map: std::collections::HashMap<Uuid, BigDecimal> =
                 std::collections::HashMap::new();
             for it in &cmd.items {
-                ship_map.insert(it.product_id, it.qty_sent);
+                ship_map.insert(it.product_id, it.qty_sent.clone());
             }
             let mut notes_map: std::collections::HashMap<Uuid, Option<String>> =
                 std::collections::HashMap::new();
@@ -80,7 +81,7 @@ impl<'a> ShipStockTransferHandler<'a> {
             }
             for item in transfer.items.iter_mut() {
                 if let Some(q) = ship_map.get(&item.product_id) {
-                    item.qty_sent = *q;
+                    item.qty_sent = q.clone();
                 }
                 if let Some(n) = notes_map.get(&item.product_id)
                     && n.is_some()
@@ -118,7 +119,7 @@ impl<'a> ShipStockTransferHandler<'a> {
                     uow,
                     transfer.from_warehouse_id,
                     item.product_id,
-                    bigdecimal::BigDecimal::from(item.qty_sent),
+                    item.qty_sent.clone(),
                 )
                 .await?;
         }

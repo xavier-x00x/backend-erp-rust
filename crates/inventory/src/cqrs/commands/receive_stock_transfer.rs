@@ -8,14 +8,15 @@ use crate::{
         stock_transfer_repository::StockTransferRepository,
     },
 };
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use system::ports::number_sequence_repository::NumberSequenceRepository;
 use uuid::Uuid;
 
 pub struct ReceiveStockTransferItemInput {
     pub product_id: Uuid,
-    pub qty_received: i32,
-    pub qty_damaged: i32,
+    pub qty_received: BigDecimal,
+    pub qty_damaged: BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -74,12 +75,18 @@ impl<'a> ReceiveStockTransferHandler<'a> {
             )));
         }
 
-        let mut received_map: std::collections::HashMap<Uuid, (i32, i32, Option<String>)> =
-            std::collections::HashMap::new();
+        let mut received_map: std::collections::HashMap<
+            Uuid,
+            (BigDecimal, BigDecimal, Option<String>),
+        > = std::collections::HashMap::new();
         for it in &cmd.items {
             received_map.insert(
                 it.product_id,
-                (it.qty_received, it.qty_damaged, it.notes.clone()),
+                (
+                    it.qty_received.clone(),
+                    it.qty_damaged.clone(),
+                    it.notes.clone(),
+                ),
             );
         }
 
@@ -90,15 +97,15 @@ impl<'a> ReceiveStockTransferHandler<'a> {
             let (qty_received, qty_damaged, notes) = received_map
                 .get(&item.product_id)
                 .cloned()
-                .unwrap_or((item.qty_sent, 0, None));
-            item.qty_received = qty_received;
-            item.qty_damaged = qty_damaged;
+                .unwrap_or((item.qty_sent.clone(), BigDecimal::from(0), None));
+            item.qty_received = qty_received.clone();
+            item.qty_damaged = qty_damaged.clone();
             if let Some(n) = notes {
                 item.notes = Some(n);
             }
             if qty_received > item.qty_sent {
-                item.qty_over = qty_received - item.qty_sent;
-                item.qty_lost = 0;
+                item.qty_over = &qty_received - &item.qty_sent;
+                item.qty_lost = BigDecimal::from(0);
                 // deduct extra from origin
                 if item.qty_over > 0 {
                     self.stock_repo
@@ -106,18 +113,18 @@ impl<'a> ReceiveStockTransferHandler<'a> {
                             uow,
                             transfer.from_warehouse_id,
                             item.product_id,
-                            bigdecimal::BigDecimal::from(item.qty_over),
+                            item.qty_over.clone(),
                         )
                         .await?;
                 }
             } else {
-                let diff = item.qty_sent - qty_received;
+                let diff = &item.qty_sent - &qty_received;
                 if diff > qty_damaged {
-                    item.qty_lost = diff - qty_damaged;
+                    item.qty_lost = diff - &qty_damaged;
                 } else {
-                    item.qty_lost = 0;
+                    item.qty_lost = BigDecimal::from(0);
                 }
-                item.qty_over = 0;
+                item.qty_over = BigDecimal::from(0);
             }
 
             // direct reject damaged
@@ -134,12 +141,12 @@ impl<'a> ReceiveStockTransferHandler<'a> {
                     product_name: item.product_name.clone(),
                     uom_id: item.uom_id,
                     uom_code: item.uom_code.clone(),
-                    qty_requested: qty_damaged,
-                    qty_sent: qty_damaged,
-                    qty_received: 0,
-                    qty_damaged: 0,
-                    qty_lost: 0,
-                    qty_over: 0,
+                    qty_requested: qty_damaged.clone(),
+                    qty_sent: qty_damaged.clone(),
+                    qty_received: BigDecimal::from(0),
+                    qty_damaged: BigDecimal::from(0),
+                    qty_lost: BigDecimal::from(0),
+                    qty_over: BigDecimal::from(0),
                     expiry_date: None,
                     batch_number: None,
                     return_reason: Some(reason),
@@ -161,7 +168,7 @@ impl<'a> ReceiveStockTransferHandler<'a> {
                         uow,
                         transfer.to_warehouse_id,
                         item.product_id,
-                        bigdecimal::BigDecimal::from(qty_received),
+                        qty_received.clone(),
                         source_price,
                     )
                     .await?;

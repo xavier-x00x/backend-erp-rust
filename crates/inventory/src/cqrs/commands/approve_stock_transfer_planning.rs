@@ -93,8 +93,8 @@ impl<'a> ApproveStockTransferPlanningHandler<'a> {
                     product_name: item.product_name.clone(),
                     uom_id: item.uom_id,
                     uom_code: item.uom_code.clone(),
-                    qty_requested: qty,
-                    qty_sent: qty,
+                    qty_requested: bigdecimal::BigDecimal::from(qty),
+                    qty_sent: bigdecimal::BigDecimal::from(qty),
                     notes: None,
                 });
             }

@@ -1,3 +1,4 @@
+use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use uuid::Uuid;
 
@@ -9,12 +10,12 @@ pub struct StockTransferItem {
     pub product_name: String,
     pub uom_id: Uuid,
     pub uom_code: String,
-    pub qty_requested: i32,
-    pub qty_sent: i32,
-    pub qty_received: i32,
-    pub qty_damaged: i32,
-    pub qty_lost: i32,
-    pub qty_over: i32,
+    pub qty_requested: BigDecimal,
+    pub qty_sent: BigDecimal,
+    pub qty_received: BigDecimal,
+    pub qty_damaged: BigDecimal,
+    pub qty_lost: BigDecimal,
+    pub qty_over: BigDecimal,
     pub expiry_date: Option<Timestamp>,
     pub batch_number: Option<String>,
     pub return_reason: Option<String>,

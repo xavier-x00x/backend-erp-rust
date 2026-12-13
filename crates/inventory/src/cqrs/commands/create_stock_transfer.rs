@@ -5,6 +5,7 @@ use crate::{
         warehouse_repository::WarehouseRepository,
     },
 };
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use system::ports::number_sequence_repository::NumberSequenceRepository;
 use uuid::Uuid;
@@ -14,8 +15,8 @@ pub struct CreateStockTransferItemInput {
     pub product_name: String,
     pub uom_id: Uuid,
     pub uom_code: String,
-    pub qty_requested: i32,
-    pub qty_sent: i32,
+    pub qty_requested: BigDecimal,
+    pub qty_sent: BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -101,10 +102,10 @@ impl<'a> CreateStockTransferHandler<'a> {
                 uom_code: it.uom_code,
                 qty_requested: it.qty_requested,
                 qty_sent: it.qty_sent,
-                qty_received: 0,
-                qty_damaged: 0,
-                qty_lost: 0,
-                qty_over: 0,
+                qty_received: BigDecimal::from(0),
+                qty_damaged: BigDecimal::from(0),
+                qty_lost: BigDecimal::from(0),
+                qty_over: BigDecimal::from(0),
                 expiry_date: None,
                 batch_number: None,
                 return_reason: None,

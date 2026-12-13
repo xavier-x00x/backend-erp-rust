@@ -2,6 +2,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::BigDecimal;
 use inventory::presentation::routes::router;
 use serde_json::json;
 use serial_test::serial;
@@ -10,6 +11,57 @@ use sqlx::MySqlPool;
 use tower::ServiceExt;
 
 const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
+
+// Kolom kuantitas batch `DECIMAL(10,2)`, jadi nilai pecahan harus utuh.
+#[tokio::test]
+#[serial]
+async fn production_batch_keeps_fractional_planned_quantity() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let product_id = uuid::Uuid::now_v7().to_string();
+    let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+        .bind(&product_id)
+        .bind("P1")
+        .bind("Product 1")
+        .bind(10.0)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/production-batches")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "product_id": product_id,
+                "batch_number": "BATCH-PECAHAN",
+                "quantity_planned": 2.75,
+                "quantity_produced": 0
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["data"]["quantity_planned"], "2.75");
+
+    let planned: BigDecimal = sqlx::query_scalar(
+        "SELECT quantity_planned FROM production_batches WHERE batch_number = ?",
+    )
+    .bind("BATCH-PECAHAN")
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(planned, "2.75".parse::<BigDecimal>().unwrap());
+}
 
 async fn test_pool() -> MySqlPool {
     MySqlPool::connect(TEST_DATABASE_URL).await.expect("db")

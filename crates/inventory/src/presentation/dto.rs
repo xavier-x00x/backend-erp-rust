@@ -224,8 +224,8 @@ impl From<&crate::domain::stock_opname::StockOpname> for StockOpnameResponse {
 pub struct CreateProductionBatchRequest {
     pub product_id: uuid::Uuid,
     pub batch_number: String,
-    pub quantity_planned: i32,
-    pub quantity_produced: Option<i32>,
+    pub quantity_planned: bigdecimal::BigDecimal,
+    pub quantity_produced: Option<bigdecimal::BigDecimal>,
     pub start_date: Option<jiff::Timestamp>,
     pub end_date: Option<jiff::Timestamp>,
     pub work_center_id: Option<uuid::Uuid>,
@@ -236,8 +236,8 @@ pub struct ProductionBatchResponse {
     pub id: uuid::Uuid,
     pub product_id: uuid::Uuid,
     pub batch_number: String,
-    pub quantity_planned: i32,
-    pub quantity_produced: i32,
+    pub quantity_planned: bigdecimal::BigDecimal,
+    pub quantity_produced: bigdecimal::BigDecimal,
     pub start_date: Option<jiff::Timestamp>,
     pub end_date: Option<jiff::Timestamp>,
     pub status: String,
@@ -249,8 +249,8 @@ impl From<&crate::domain::production_batch::ProductionBatch> for ProductionBatch
             id: b.id,
             product_id: b.product_id,
             batch_number: b.batch_number.clone(),
-            quantity_planned: b.quantity_planned,
-            quantity_produced: b.quantity_produced,
+            quantity_planned: b.quantity_planned.clone(),
+            quantity_produced: b.quantity_produced.clone(),
             start_date: b.start_date,
             end_date: b.end_date,
             status: b.status.clone(),
@@ -295,8 +295,8 @@ pub struct CreateStockTransferItemRequest {
     pub product_name: String,
     pub uom_id: uuid::Uuid,
     pub uom_code: String,
-    pub qty_requested: i32,
-    pub qty_sent: i32,
+    pub qty_requested: bigdecimal::BigDecimal,
+    pub qty_sent: bigdecimal::BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -314,7 +314,7 @@ pub struct CreateStockTransferRequest {
 #[derive(serde::Deserialize)]
 pub struct ShipStockTransferItemRequest {
     pub product_id: uuid::Uuid,
-    pub qty_sent: i32,
+    pub qty_sent: bigdecimal::BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -330,8 +330,8 @@ pub struct ShipStockTransferRequest {
 #[derive(serde::Deserialize)]
 pub struct ReceiveStockTransferItemRequest {
     pub product_id: uuid::Uuid,
-    pub qty_received: i32,
-    pub qty_damaged: Option<i32>,
+    pub qty_received: bigdecimal::BigDecimal,
+    pub qty_damaged: Option<bigdecimal::BigDecimal>,
     pub notes: Option<String>,
 }
 
@@ -348,12 +348,12 @@ pub struct StockTransferItemResponse {
     pub product_name: String,
     pub uom_id: uuid::Uuid,
     pub uom_code: String,
-    pub qty_requested: i32,
-    pub qty_sent: i32,
-    pub qty_received: i32,
-    pub qty_damaged: i32,
-    pub qty_lost: i32,
-    pub qty_over: i32,
+    pub qty_requested: bigdecimal::BigDecimal,
+    pub qty_sent: bigdecimal::BigDecimal,
+    pub qty_received: bigdecimal::BigDecimal,
+    pub qty_damaged: bigdecimal::BigDecimal,
+    pub qty_lost: bigdecimal::BigDecimal,
+    pub qty_over: bigdecimal::BigDecimal,
     pub notes: Option<String>,
 }
 
@@ -398,12 +398,12 @@ impl From<&crate::domain::stock_transfer::StockTransfer> for StockTransferRespon
                     product_name: i.product_name.clone(),
                     uom_id: i.uom_id,
                     uom_code: i.uom_code.clone(),
-                    qty_requested: i.qty_requested,
-                    qty_sent: i.qty_sent,
-                    qty_received: i.qty_received,
-                    qty_damaged: i.qty_damaged,
-                    qty_lost: i.qty_lost,
-                    qty_over: i.qty_over,
+                    qty_requested: i.qty_requested.clone(),
+                    qty_sent: i.qty_sent.clone(),
+                    qty_received: i.qty_received.clone(),
+                    qty_damaged: i.qty_damaged.clone(),
+                    qty_lost: i.qty_lost.clone(),
+                    qty_over: i.qty_over.clone(),
                     notes: i.notes.clone(),
                 })
                 .collect(),

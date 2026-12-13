@@ -2,13 +2,14 @@ use crate::{
     domain::stock_transfer::{STATUS_DRAFT, StockTransfer, StockTransferItem, TYPE_RETURN_DAMAGED},
     ports::stock_transfer_repository::StockTransferRepository,
 };
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use system::ports::number_sequence_repository::NumberSequenceRepository;
 use uuid::Uuid;
 
 pub struct CreateReturnStockTransferItemInput {
     pub product_id: Uuid,
-    pub qty_return: i32,
+    pub qty_return: BigDecimal,
     pub expiry_date: Option<jiff::Timestamp>,
     pub batch_number: Option<String>,
     pub return_reason: Option<String>,
@@ -85,12 +86,12 @@ impl<'a> CreateReturnStockTransferHandler<'a> {
                     product_name: orig_item.product_name.clone(),
                     uom_id: orig_item.uom_id,
                     uom_code: orig_item.uom_code.clone(),
-                    qty_requested: it.qty_return,
-                    qty_sent: it.qty_return,
-                    qty_received: 0,
-                    qty_damaged: 0,
-                    qty_lost: 0,
-                    qty_over: 0,
+                    qty_requested: it.qty_return.clone(),
+                    qty_sent: it.qty_return.clone(),
+                    qty_received: BigDecimal::from(0),
+                    qty_damaged: BigDecimal::from(0),
+                    qty_lost: BigDecimal::from(0),
+                    qty_over: BigDecimal::from(0),
                     expiry_date: it.expiry_date,
                     batch_number: it.batch_number.clone(),
                     return_reason: it.return_reason.clone(),
@@ -108,12 +109,12 @@ impl<'a> CreateReturnStockTransferHandler<'a> {
                     product_name: oi.product_name.clone(),
                     uom_id: oi.uom_id,
                     uom_code: oi.uom_code.clone(),
-                    qty_requested: oi.qty_damaged,
-                    qty_sent: oi.qty_damaged,
-                    qty_received: 0,
-                    qty_damaged: 0,
-                    qty_lost: 0,
-                    qty_over: 0,
+                    qty_requested: oi.qty_damaged.clone(),
+                    qty_sent: oi.qty_damaged.clone(),
+                    qty_received: BigDecimal::from(0),
+                    qty_damaged: BigDecimal::from(0),
+                    qty_lost: BigDecimal::from(0),
+                    qty_over: BigDecimal::from(0),
                     expiry_date: None,
                     batch_number: None,
                     return_reason: Some("CACAT_PABRIK_ATAU_RUSAK_DI_JALAN".to_string()),

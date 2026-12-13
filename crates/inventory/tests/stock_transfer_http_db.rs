@@ -379,7 +379,7 @@ async fn stock_transfer_create_return() {
     assert_eq!(json["data"]["to_warehouse_id"], from_wh);
     let items = json["data"]["items"].as_array().unwrap();
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0]["qty_requested"], 2);
+    assert_eq!(items[0]["qty_requested"], "2");
 }
 
 #[tokio::test]
@@ -624,6 +624,114 @@ async fn stock_transfer_planning_calculate_and_pending_ok() {
     let items = value["data"].as_array().unwrap();
     assert!(!items.is_empty());
     assert_eq!(items[0]["has_bom"], true);
+}
+
+// Kolom kuantitas surat jalan `DECIMAL(10,2)`, jadi nilai pecahan harus utuh.
+#[tokio::test]
+#[serial]
+async fn stock_transfer_keeps_fractional_quantities() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    let Seeded {
+        from_wh,
+        to_wh,
+        product_id,
+        uom_id,
+    } = seed_base(&pool, true).await;
+
+    sqlx::query(
+        "UPDATE inventory_stocks SET quantity = '10.500' WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&from_wh)
+    .bind(&product_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let app = router().with_state(AppState::new(pool.clone(), config()));
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventory/stock-transfers")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "from_warehouse_id": from_wh,
+                "to_warehouse_id": to_wh,
+                "transfer_date": "2026-01-01T00:00:00Z",
+                "items": [{
+                    "product_id": product_id,
+                    "product_name": "Product 1",
+                    "uom_id": uom_id,
+                    "uom_code": "PCS",
+                    "qty_requested": 1.5,
+                    "qty_sent": 0
+                }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let transfer_id = json["data"]["id"].as_str().unwrap().to_string();
+
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-transfers/{}/ship",
+            transfer_id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"items": [{"product_id": product_id, "qty_sent": 1.5}]}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/inventory/stock-transfers/{}/receive",
+            transfer_id
+        ))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"items": [{"product_id": product_id, "qty_received": 1.25}]}).to_string(),
+        ))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let from_qty: BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&from_wh)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let to_qty: BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&to_wh)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(from_qty, "9".parse::<BigDecimal>().unwrap());
+    assert_eq!(to_qty, "1.25".parse::<BigDecimal>().unwrap());
+
+    let lost: BigDecimal =
+        sqlx::query_scalar("SELECT qty_lost FROM stock_transfer_items WHERE transfer_id = ?")
+            .bind(&transfer_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(lost, "0.25".parse::<BigDecimal>().unwrap());
 }
 
 // Go menolak penerimaan tanpa item (validasi `required,min=1`).

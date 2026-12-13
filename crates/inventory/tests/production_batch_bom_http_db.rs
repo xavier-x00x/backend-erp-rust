@@ -403,12 +403,13 @@ async fn production_batch_completion_uses_requested_quantity_for_all_outputs() {
     assert_eq!(stock1 + stock2, 4, "stok memakai jumlah yang dikirim");
     assert!(stock1 > 0 && stock2 > 0, "semua output tetap diproses");
 
-    let header_qty: i32 =
-        sqlx::query_scalar("SELECT quantity_produced FROM production_batches WHERE id = ?")
-            .bind(&batch_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let header_qty: i32 = sqlx::query_scalar(
+        "SELECT CAST(quantity_produced AS SIGNED) FROM production_batches WHERE id = ?",
+    )
+    .bind(&batch_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(header_qty, 4);
 
     // Hasil pembagian tersimpan di actual_qty tiap output.

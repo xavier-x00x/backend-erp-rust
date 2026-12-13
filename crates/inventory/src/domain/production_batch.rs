@@ -1,4 +1,4 @@
-use bigdecimal::{BigDecimal, ToPrimitive};
+use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use uuid::Uuid;
 
@@ -22,8 +22,8 @@ pub struct ProductionBatch {
     pub product_id: Uuid,
     pub warehouse_id: Option<Uuid>,
     pub batch_number: String,
-    pub quantity_planned: i32,
-    pub quantity_produced: i32,
+    pub quantity_planned: BigDecimal,
+    pub quantity_produced: BigDecimal,
     pub start_date: Option<Timestamp>,
     pub end_date: Option<Timestamp>,
     pub status: String,
@@ -37,8 +37,8 @@ impl ProductionBatch {
     pub fn new(
         product_id: Uuid,
         batch_number: impl Into<String>,
-        quantity_planned: i32,
-        quantity_produced: i32,
+        quantity_planned: BigDecimal,
+        quantity_produced: BigDecimal,
         start_date: Option<Timestamp>,
         end_date: Option<Timestamp>,
         work_center_id: Option<Uuid>,
@@ -94,10 +94,7 @@ impl ProductionBatch {
             }
             total += output.planned_qty.clone();
         }
-        let quantity_planned = total
-            .to_f64()
-            .ok_or(ProductionBatchError::InvalidQuantityPlanned)?
-            .round() as i32;
+        let quantity_planned = total.with_scale_round(2, bigdecimal::RoundingMode::HalfUp);
         if quantity_planned <= 0 {
             return Err(ProductionBatchError::InvalidQuantityPlanned);
         }
@@ -119,7 +116,7 @@ impl ProductionBatch {
             warehouse_id: Some(warehouse_id),
             batch_number,
             quantity_planned,
-            quantity_produced: 0,
+            quantity_produced: BigDecimal::from(0),
             start_date: Some(now),
             end_date: None,
             status: "planned".to_string(),

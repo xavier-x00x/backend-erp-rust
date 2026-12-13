@@ -657,7 +657,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
 
             #[derive(sqlx::FromRow)]
             struct ItemRow {
-                qty_sent: i32,
+                qty_sent: BigDecimal,
             }
             let items: Vec<ItemRow> =
                 sqlx::query_as("SELECT qty_sent FROM stock_transfer_items WHERE transfer_id = ?")
@@ -668,7 +668,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
 
             let mut qty_sent = BigDecimal::from(0);
             for it in &items {
-                qty_sent = &qty_sent + BigDecimal::from(it.qty_sent);
+                qty_sent = &qty_sent + &it.qty_sent;
             }
 
             // Filter produk: transfer dihitung hanya bila memuat produk itu.

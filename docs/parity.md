@@ -16,10 +16,10 @@ Rust mengikuti Go. Kolom kuantitas persediaan memakai `DECIMAL(15,3)`.
 | `inventory_stocks.reserved_qty` | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama (migrasi `0030`) |
 | `product_compositions.quantity` (BOM) | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama |
 | `product_compositions.scrap_percentage` | ada, persen | `DECIMAL(5,2)` | sudah sama |
-| `production_batches.quantity_planned` | `decimal(10,2)` | `INT` | ubah ke `DECIMAL(10,2)` |
-| `production_batches.quantity_produced` | `decimal(10,2)` | `INT` | ubah ke `DECIMAL(10,2)` |
+| `production_batches.quantity_planned` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
+| `production_batches.quantity_produced` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
 | `production_batch_outputs.planned_qty` / `actual_qty` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama |
-| `stock_transfer_items.qty_*` | `decimal(10,2)` | `INT` | ubah ke `DECIMAL(10,2)` |
+| `stock_transfer_items.qty_*` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
 | `stock_adjustments.quantity`, `stock_disposals.quantity` | kuantitas stok | `INT` | ubah ke `DECIMAL(15,3)` |
 | `store_product_assortments` (`safety_stock_qty`, `max_stock_qty`, `reorder_point_qty`) | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama |
 
@@ -60,8 +60,11 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
 ### 1.4 Langkah implementasi
 
 1. ~~Migrasi `0030` mengubah tipe kolom pada tabel 1.1.~~ Selesai untuk
-   `inventory_stocks` (`0030_stock_decimal_scale.sql`). Kolom kuantitas lain
-   menunggu migrasi per modul.
+   `inventory_stocks` (`0030_stock_decimal_scale.sql`) dan untuk
+   `production_batches` serta `stock_transfer_items`
+   (`0031_batch_transfer_decimal_scale.sql`). Kolom kuantitas di
+   `stock_adjustments`, `stock_disposals`, `goods_receipt_items`, dan dokumen
+   jual/beli masih `INT`; modulnya menunggu audit.
 2. ~~Ubah tipe domain Rust dari `i32` ke `BigDecimal` untuk kolom yang berubah,~~
    selesai untuk `InventoryStock`, port stok, mutasi transfer, dan laporan
    stok.
@@ -69,6 +72,14 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
    `inventory_stock_decimal_db::stock_keeps_three_decimals_through_add_and_deduct`
    (tambah `10.5` + `0.125`, potong `0.125`, saldo `10.5`, kurang saldo 409) dan
    `::stock_rejects_non_positive_deduction` (nol 422).
+   `stock_transfer_http_db::stock_transfer_keeps_fractional_quantities` (kirim
+   `1.5`, terima `1.25`, hilang `0.25`).
+   `production_batch_http_db::production_batch_keeps_fractional_planned_quantity`
+   (rencana `2.75` tersimpan utuh).
+4. `products.stock_quantity` masih `INT` dan bersifat agregat lama. Saat batch
+   selesai, kuantitas dibulatkan half-up ke satuan itu, dan pembagian ke tiap
+   output memakai satuan bulat dengan sisa di output terakhir. Stok yang
+   menjadi sumber kebenaran tetap `inventory_stocks`.
 3. ~~Ubah query stok rencana produksi agar memakai `quantity` saja.~~ Selesai:
    `SELECT CAST(quantity AS DECIMAL(15,3))`. Uji:
    `production_plan_stock_ignores_reserved_qty` (stok 7, cadangan 5, hasil 7).
@@ -128,6 +139,6 @@ menyimpang lalu diperbaiki; `beda aman` = sengaja berbeda tetapi tidak merugikan
 | Pelanggaran FK | 422 `ERR_VALIDATION` | sama | sama | `inventory::update_fk_http_db::put_warehouse_dengan_store_tidak_ada_mengembalikan_422`, `catalog::create_fk_http_db::create_dengan_id_relasi_tidak_ada_mengembalikan_422` |
 | Duplikat unik | 409 `ERR_CONFLICT` | sama | sama | `catalog::brand_repository_db::repository_brand_menolak_nama_duplikat`, `inventory::unique_conflict_http_db::kode_duplikat_mengembalikan_409` |
 | Stok tidak negatif | Potong stok tidak boleh di bawah nol | sama | sama | `stock_locking_http_db::concurrent_reduction_keeps_stock_non_negative` |
-| Skala angka stok dan BOM | Stok `DECIMAL(15,3)`, BOM `DECIMAL(10,2)` | sama (migrasi `0030`) | sama | `inventory_stock_decimal_db::stock_keeps_three_decimals_through_add_and_deduct`, `::stock_rejects_non_positive_deduction` |
+| Skala angka stok dan BOM | Stok `DECIMAL(15,3)`, BOM `DECIMAL(10,2)`, batch dan item transfer `DECIMAL(10,2)` | sama (migrasi `0030`, `0031`) | sama | `inventory_stock_decimal_db::stock_keeps_three_decimals_through_add_and_deduct`, `::stock_rejects_non_positive_deduction`, `stock_transfer_http_db::stock_transfer_keeps_fractional_quantities`, `production_batch_http_db::production_batch_keeps_fractional_planned_quantity` |
 
 Catatan: nama uji `catalog::...` dan `inventory::...` merujuk ke crate pemilik uji.
