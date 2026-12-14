@@ -6,6 +6,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::ToPrimitive;
 use purchasing::presentation::routes::router;
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -38,6 +39,7 @@ async fn reset_all(pool: &MySqlPool) {
          (SELECT id FROM purchase_orders WHERE reference_number LIKE 'PO-GRP%')",
         "DELETE FROM purchase_orders WHERE reference_number LIKE 'PO-GRP%'",
         "DELETE FROM suppliers WHERE code LIKE 'SUP-GRP%'",
+        "DELETE FROM inventory_stocks WHERE product_id IN (SELECT id FROM products WHERE sku LIKE 'SKU-GRP%')",
         "DELETE FROM warehouses WHERE code LIKE 'WH-GRP%'",
         "DELETE FROM products WHERE sku LIKE 'SKU-GRP%'",
     ] {
@@ -84,11 +86,14 @@ async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
 }
 
 async fn stock(pool: &MySqlPool, product_id: &str) -> i32 {
-    sqlx::query_scalar::<_, i32>("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(product_id)
-        .fetch_one(pool)
-        .await
-        .expect("stok terbaca")
+    let q: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(product_id)
+    .fetch_one(pool)
+    .await
+    .expect("stok terbaca");
+    q.to_i32().unwrap_or(0)
 }
 
 #[tokio::test]
@@ -149,6 +154,16 @@ async fn posting_penerimaan_http() {
         .execute(&pool)
         .await
         .expect("seed gudang harus sukses");
+
+    sqlx::query("INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)")
+        .bind(uuid::Uuid::now_v7().to_string())
+        .bind(&warehouse_id)
+        .bind(&product_id)
+        .bind("2")
+        .bind("0")
+        .execute(&pool)
+        .await
+        .expect("seed stok awal harus sukses");
 
     let (status, response) = send(
         &app,

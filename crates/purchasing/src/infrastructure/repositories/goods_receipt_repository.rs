@@ -19,8 +19,8 @@ use finance::{
     infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository,
 };
 use inventory::{
-    cqrs::commands::add_stock::{AddStockCommand, AddStockHandler},
-    infrastructure::repositories::stock_repository::SqlxStockRepository,
+    infrastructure::repositories::inventory_stock_repository::SqlxInventoryStockRepository,
+    ports::inventory_stock_repository::InventoryStockRepository,
 };
 use jiff::Timestamp;
 use shared::{
@@ -195,18 +195,17 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             update_po_status(uow, po_id).await?;
         }
 
-        let stock = SqlxStockRepository::new();
+        let inventory = SqlxInventoryStockRepository::new(self.pool.clone());
         for item in items {
             let received = item.received_quantity();
-            let units = crate::stock_units::to_stock_units(&received)?;
-            if units > 0 {
-                AddStockHandler::new(&stock)
-                    .handle(
+            if received > 0 {
+                inventory
+                    .update_stock(
                         uow,
-                        AddStockCommand {
-                            product_id: item.product_id,
-                            quantity: units,
-                        },
+                        receipt.warehouse_id,
+                        item.product_id,
+                        received,
+                        item.unit_price.clone(),
                     )
                     .await?;
             }

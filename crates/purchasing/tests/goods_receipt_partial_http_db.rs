@@ -84,11 +84,15 @@ async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
 }
 
 async fn stock(pool: &MySqlPool, product_id: &str) -> i32 {
-    sqlx::query_scalar::<_, i32>("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(product_id)
-        .fetch_one(pool)
-        .await
-        .expect("stok terbaca")
+    let q: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(product_id)
+    .fetch_one(pool)
+    .await
+    .expect("stok terbaca");
+    use bigdecimal::ToPrimitive;
+    q.to_i32().unwrap_or(0)
 }
 
 /// Baris pesanan pembelian beserta jumlah diterima dan sisanya.
