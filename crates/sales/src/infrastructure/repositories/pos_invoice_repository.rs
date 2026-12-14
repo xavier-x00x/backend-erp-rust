@@ -116,6 +116,24 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
+    async fn set_status(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        status: &str,
+    ) -> Result<(), AppError> {
+        let result = sqlx::query("UPDATE pos_invoices SET status = ? WHERE id = ?")
+            .bind(status)
+            .bind(id.to_string())
+            .execute(uow.conn())
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(AppError::not_found("invoice tidak ditemukan"));
+        }
+        Ok(())
+    }
+
     async fn create(
         &self,
         uow: &mut UnitOfWork<'_>,

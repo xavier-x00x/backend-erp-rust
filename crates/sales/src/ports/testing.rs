@@ -337,3 +337,77 @@ impl PosSessionRepository for FakePosSessionRepository {
         }
     }
 }
+
+/// Repository in-memory untuk point exclusion. Cukup untuk menguji handler.
+#[derive(Default)]
+pub struct FakePointExclusionRepository {
+    items: Mutex<Vec<crate::domain::point_exclusion::PointExclusion>>,
+}
+
+impl FakePointExclusionRepository {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.lock().expect("mutex test tidak poison").len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::ports::point_exclusion_repository::PointExclusionRepository
+    for FakePointExclusionRepository
+{
+    async fn find_by_id(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<crate::domain::point_exclusion::PointExclusion>, AppError> {
+        let items = self.items.lock().expect("mutex test tidak poison");
+        Ok(items.iter().find(|item| item.id == id).cloned())
+    }
+
+    async fn list(
+        &self,
+        store_id: Option<Uuid>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<Vec<crate::domain::point_exclusion::PointExclusion>, AppError> {
+        let items = self.items.lock().expect("mutex test tidak poison");
+        Ok(items
+            .iter()
+            .filter(|item| match store_id {
+                Some(sid) => item.store_id == Some(sid) || item.store_id.is_none(),
+                None => true,
+            })
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    async fn create(
+        &self,
+        pe: &crate::domain::point_exclusion::PointExclusion,
+    ) -> Result<(), AppError> {
+        self.items
+            .lock()
+            .expect("mutex test tidak poison")
+            .push(pe.clone());
+        Ok(())
+    }
+
+    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+        let mut items = self.items.lock().expect("mutex test tidak poison");
+        match items.iter_mut().find(|item| item.id == id) {
+            Some(item) => {
+                item.is_active = active;
+                Ok(())
+            }
+            None => Err(AppError::not_found("point exclusion tidak ditemukan")),
+        }
+    }
+}

@@ -4,7 +4,7 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct CreatePromotionCommand {
@@ -37,7 +37,11 @@ impl<'a> CreatePromotionHandler<'a> {
         Self { repo }
     }
 
-    pub async fn handle(&self, cmd: CreatePromotionCommand) -> Result<Promotion, AppError> {
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: CreatePromotionCommand,
+    ) -> Result<Promotion, AppError> {
         let promotion_type = PromotionType::parse(&cmd.promotion_type)
             .map_err(|err| AppError::validation(err.to_string()))?;
 
@@ -84,7 +88,7 @@ impl<'a> CreatePromotionHandler<'a> {
             return Err(AppError::conflict("kode promo sudah dipakai"));
         }
 
-        self.repo.create(&promotion).await?;
+        self.repo.create(uow, &promotion).await?;
 
         Ok(promotion)
     }

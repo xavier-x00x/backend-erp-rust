@@ -19,6 +19,13 @@ pub trait PosInvoiceRepository: Send + Sync {
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosInvoice>, AppError>;
     /// Daftar invoice pada satu sesi kasir.
     async fn list_by_session(&self, session_id: Uuid) -> Result<Vec<PosInvoice>, AppError>;
+    /// Mengubah status invoice (mis. menjadi void).
+    async fn set_status(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        status: &str,
+    ) -> Result<(), AppError>;
     /// Simpan invoice dan barisnya di dalam transaksi pemanggil.
     async fn create(
         &self,

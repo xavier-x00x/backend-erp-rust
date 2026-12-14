@@ -35,3 +35,26 @@ pub struct PosSessionZReport {
     pub status: String,
     pub payments: Vec<PosPaymentSummary>,
 }
+
+/// X-report sesi kasir: rekap sementara saat sesi masih terbuka.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PosSessionXReport {
+    pub session_id: Uuid,
+    pub register_id: Uuid,
+    pub register_code: String,
+    pub user_id: Uuid,
+    pub opened_at: Timestamp,
+    pub generated_at: Timestamp,
+    pub starting_cash: BigDecimal,
+    pub total_cash_sales: BigDecimal,
+    pub total_non_cash_sales: BigDecimal,
+    pub total_discounts: BigDecimal,
+    pub total_tax: BigDecimal,
+    pub total_refunds: BigDecimal,
+    pub gross_sales: BigDecimal,
+    pub net_sales: BigDecimal,
+    pub total_transactions: i64,
+    pub expected_ending_cash: BigDecimal,
+    pub payments: Vec<PosPaymentSummary>,
+    pub status: String,
+}

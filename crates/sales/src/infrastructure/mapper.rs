@@ -1,11 +1,12 @@
 use crate::domain::customer::Customer;
+use crate::domain::point_exclusion::PointExclusion;
 use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::{PosRegister, PosRegisterStatus};
 use crate::domain::pos_return::{PosReturn, PosReturnItem};
 use crate::domain::pos_session::{PosSession, PosSessionStatus};
 use crate::infrastructure::models::{
-    CustomerRow, PosInvoiceItemRow, PosInvoiceRow, PosRegisterRow, PosReturnItemRow, PosReturnRow,
-    PosSessionRow,
+    CustomerRow, PointExclusionRow, PosInvoiceItemRow, PosInvoiceRow, PosRegisterRow,
+    PosReturnItemRow, PosReturnRow, PosSessionRow,
 };
 use shared::{error::AppError, time_conv::sql_to_ts};
 use uuid::Uuid;
@@ -162,6 +163,33 @@ impl TryFrom<PosInvoiceItemRow> for PosInvoiceItem {
             quantity: row.quantity,
             unit_price: row.unit_price,
             total_price: row.total_price,
+        })
+    }
+}
+
+impl TryFrom<PointExclusionRow> for PointExclusion {
+    type Error = AppError;
+
+    fn try_from(row: PointExclusionRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id).map_err(|_| {
+                AppError::Internal(anyhow::anyhow!("id point exclusion tidak valid"))
+            })?,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
+            store_name: row.store_name,
+            target_type: row.target_type,
+            target_id: Uuid::parse_str(&row.target_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("target_id tidak valid")))?,
+            target_name: row.target_name,
+            reason: row.reason,
+            is_active: row.is_active,
+            created_at: sql_to_ts(row.created_at)?,
+            updated_at: sql_to_ts(row.updated_at)?,
         })
     }
 }

@@ -163,3 +163,17 @@ pub struct SalesItemPromotionRow {
     pub store_burden: bigdecimal::BigDecimal,
     pub supplier_burden: bigdecimal::BigDecimal,
 }
+
+#[derive(Debug, FromRow)]
+pub struct PointExclusionRow {
+    pub id: String,
+    pub store_id: Option<String>,
+    pub store_name: Option<String>,
+    pub target_type: String,
+    pub target_id: String,
+    pub target_name: Option<String>,
+    pub reason: Option<String>,
+    pub is_active: bool,
+    pub created_at: PrimitiveDateTime,
+    pub updated_at: PrimitiveDateTime,
+}

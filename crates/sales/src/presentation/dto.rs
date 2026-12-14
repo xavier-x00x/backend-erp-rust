@@ -551,3 +551,42 @@ impl From<&crate::domain::sales_item_promotion::SalesItemPromotion> for SalesIte
         }
     }
 }
+
+use crate::domain::point_exclusion::PointExclusion;
+
+#[derive(serde::Deserialize)]
+pub struct CreatePointExclusionRequest {
+    pub store_id: Option<Uuid>,
+    pub store_name: Option<String>,
+    pub target_type: String,
+    pub target_id: Uuid,
+    pub target_name: Option<String>,
+    pub reason: Option<String>,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct PointExclusionResponse {
+    pub id: Uuid,
+    pub store_id: Option<Uuid>,
+    pub store_name: Option<String>,
+    pub target_type: String,
+    pub target_id: Uuid,
+    pub target_name: Option<String>,
+    pub reason: Option<String>,
+    pub is_active: bool,
+}
+
+impl From<&PointExclusion> for PointExclusionResponse {
+    fn from(pe: &PointExclusion) -> Self {
+        Self {
+            id: pe.id,
+            store_id: pe.store_id,
+            store_name: pe.store_name.clone(),
+            target_type: pe.target_type.clone(),
+            target_id: pe.target_id,
+            target_name: pe.target_name.clone(),
+            reason: pe.reason.clone(),
+            is_active: pe.is_active,
+        }
+    }
+}

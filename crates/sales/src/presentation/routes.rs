@@ -21,6 +21,7 @@ use crate::{
         commands::{
             close_pos_session::{ClosePosSessionCommand, ClosePosSessionHandler},
             create_customer::{CreateCustomerCommand, CreateCustomerHandler},
+            create_point_exclusion::{CreatePointExclusionCommand, CreatePointExclusionHandler},
             create_pos_invoice::{
                 CreatePosInvoiceCommand, CreatePosInvoiceHandler, PosInvoiceLineInput,
             },
@@ -46,6 +47,7 @@ use crate::{
             deactivate_customer::{DeactivateCustomerCommand, DeactivateCustomerHandler},
             deactivate_pos_register::{DeactivatePosRegisterCommand, DeactivatePosRegisterHandler},
             deactivate_promotion::{DeactivatePromotionCommand, DeactivatePromotionHandler},
+            delete_point_exclusion::{DeletePointExclusionCommand, DeletePointExclusionHandler},
             delete_promotion_condition::{
                 DeletePromotionConditionCommand, DeletePromotionConditionHandler,
             },
@@ -58,6 +60,7 @@ use crate::{
                 UpdatePromotionConditionCommand, UpdatePromotionConditionHandler,
             },
             update_promotion_reward::{UpdatePromotionRewardCommand, UpdatePromotionRewardHandler},
+            void_pos_invoice::{VoidPosInvoiceCommand, VoidPosInvoiceHandler},
         },
         queries::{
             get_customer::{GetCustomerHandler, GetCustomerQuery},
@@ -70,6 +73,10 @@ use crate::{
             get_promotion_reward::{GetPromotionRewardHandler, GetPromotionRewardQuery},
             list_customers::{
                 DEFAULT_LIMIT as CUSTOMER_DEFAULT_LIMIT, ListCustomersHandler, ListCustomersQuery,
+            },
+            list_point_exclusions::{
+                DEFAULT_LIMIT as POINT_EXCLUSION_DEFAULT_LIMIT, ListPointExclusionsHandler,
+                ListPointExclusionsQuery,
             },
             list_pos_invoices::{
                 DEFAULT_LIMIT as POS_INVOICE_DEFAULT_LIMIT, ListPosInvoicesHandler,
@@ -104,25 +111,28 @@ use crate::{
             list_sales_item_promotions::{
                 ListSalesItemPromotionsHandler, ListSalesItemPromotionsQuery,
             },
+            pos_session_x_report::{GetPosSessionXReportHandler, GetPosSessionXReportQuery},
             pos_session_z_report::{GetPosSessionZReportHandler, GetPosSessionZReportQuery},
             sales_report_summary::{GetSalesSummaryHandler, SalesSummaryQuery},
         },
     },
     domain::pos_register::PosRegisterStatus,
     infrastructure::repositories::{
-        SqlxCustomerRepository, SqlxPosInvoiceRepository, SqlxPosRegisterRepository,
-        SqlxPosReturnRepository, SqlxPosSessionRepository, SqlxProductCatalogReader,
-        SqlxPromotionConditionRepository, SqlxPromotionRepository, SqlxPromotionRewardRepository,
-        SqlxPromotionTargetItemRepository, SqlxPromotionUsageLogRepository,
-        SqlxSalesItemPromotionRepository, SqlxSalesReportRepository,
+        SqlxCustomerRepository, SqlxPointExclusionRepository, SqlxPosInvoiceRepository,
+        SqlxPosRegisterRepository, SqlxPosReturnRepository, SqlxPosSessionRepository,
+        SqlxProductCatalogReader, SqlxPromotionConditionRepository, SqlxPromotionRepository,
+        SqlxPromotionRewardRepository, SqlxPromotionTargetItemRepository,
+        SqlxPromotionUsageLogRepository, SqlxSalesItemPromotionRepository,
+        SqlxSalesReportRepository,
     },
     ports::pos_return_repository::PosReturnRepository,
     presentation::dto::{
-        ClosePosSessionRequest, CreateCustomerRequest, CreatePosInvoiceRequest,
-        CreatePosRegisterRequest, CreatePosReturnRequest, CreatePromotionConditionRequest,
-        CreatePromotionRequest, CreatePromotionRewardRequest, CreatePromotionTargetItemRequest,
-        CreatePromotionUsageLogRequest, CreateSalesItemPromotionRequest, CustomerResponse,
-        OpenPosSessionRequest, PosInvoiceResponse, PosRegisterResponse, PosReturnResponse,
+        ClosePosSessionRequest, CreateCustomerRequest, CreatePointExclusionRequest,
+        CreatePosInvoiceRequest, CreatePosRegisterRequest, CreatePosReturnRequest,
+        CreatePromotionConditionRequest, CreatePromotionRequest, CreatePromotionRewardRequest,
+        CreatePromotionTargetItemRequest, CreatePromotionUsageLogRequest,
+        CreateSalesItemPromotionRequest, CustomerResponse, OpenPosSessionRequest,
+        PointExclusionResponse, PosInvoiceResponse, PosRegisterResponse, PosReturnResponse,
         PosSessionResponse, PromotionConditionResponse, PromotionResponse, PromotionRewardResponse,
         PromotionTargetItemResponse, PromotionUsageLogResponse, SalesItemPromotionResponse,
         UpdateCustomerRequest, UpdatePosRegisterRequest, UpdatePromotionRequest,
@@ -140,6 +150,14 @@ pub fn router() -> Router<AppState> {
             get(get_customer)
                 .put(update_customer)
                 .delete(deactivate_customer),
+        )
+        .route(
+            "/api/v1/sales/point-exclusions",
+            get(list_point_exclusions).post(create_point_exclusion),
+        )
+        .route(
+            "/api/v1/sales/point-exclusions/{id}",
+            delete(delete_point_exclusion),
         )
         .route(
             "/api/v1/sales/pos-registers",
@@ -165,10 +183,18 @@ pub fn router() -> Router<AppState> {
             get(get_pos_session_z_report),
         )
         .route(
+            "/api/v1/sales/pos-sessions/{id}/x-report",
+            get(get_pos_session_x_report),
+        )
+        .route(
             "/api/v1/sales/pos-invoices",
             get(list_pos_invoices).post(create_pos_invoice),
         )
         .route("/api/v1/sales/pos-invoices/{id}", get(get_pos_invoice))
+        .route(
+            "/api/v1/sales/pos-invoices/{id}/void",
+            post(void_pos_invoice),
+        )
         .route(
             "/api/v1/sales/pos-returns",
             get(list_pos_returns).post(create_pos_return),
@@ -753,28 +779,33 @@ async fn create_promotion(
     let value = BigDecimal::from_str(&req.value)
         .map_err(|_| AppError::validation("nilai promo tidak valid"))?;
     let repo = SqlxPromotionRepository::new(state.pool.clone());
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
     let promotion = CreatePromotionHandler::new(&repo)
-        .handle(CreatePromotionCommand {
-            code: req.code,
-            name: req.name,
-            description: req.description,
-            promotion_type: req.promotion_type,
-            value,
-            start_date: req.start_date,
-            end_date: req.end_date,
-            is_active: req.is_active.unwrap_or(true),
-            usage_limit: req.usage_limit,
-            priority: req.priority.unwrap_or(0),
-            is_stackable: req.is_stackable.unwrap_or(false),
-            apply_multiple: req.apply_multiple.unwrap_or(false),
-            max_applications: req.max_applications,
-            limit_per_customer: req.limit_per_customer,
-            limit_reset_period: req.limit_reset_period,
-            sponsor_supplier_id: req.sponsor_supplier_id,
-            supplier_funding_pct: req.supplier_funding_pct,
-            product_ids: req.product_ids.unwrap_or_default(),
-        })
+        .handle(
+            &mut uow,
+            CreatePromotionCommand {
+                code: req.code,
+                name: req.name,
+                description: req.description,
+                promotion_type: req.promotion_type,
+                value,
+                start_date: req.start_date,
+                end_date: req.end_date,
+                is_active: req.is_active.unwrap_or(true),
+                usage_limit: req.usage_limit,
+                priority: req.priority.unwrap_or(0),
+                is_stackable: req.is_stackable.unwrap_or(false),
+                apply_multiple: req.apply_multiple.unwrap_or(false),
+                max_applications: req.max_applications,
+                limit_per_customer: req.limit_per_customer,
+                limit_reset_period: req.limit_reset_period,
+                sponsor_supplier_id: req.sponsor_supplier_id,
+                supplier_funding_pct: req.supplier_funding_pct,
+                product_ids: req.product_ids.unwrap_or_default(),
+            },
+        )
         .await?;
+    uow.commit().await?;
 
     Ok((
         StatusCode::CREATED,
@@ -1200,4 +1231,115 @@ async fn list_sales_item_promotions(
         .await?;
     let data = items.iter().map(SalesItemPromotionResponse::from).collect();
     Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn create_point_exclusion(
+    State(state): State<AppState>,
+    Json(req): Json<CreatePointExclusionRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<PointExclusionResponse>>), AppError> {
+    let repo = SqlxPointExclusionRepository::new(state.pool.clone());
+    let pe = CreatePointExclusionHandler::new(&repo)
+        .handle(CreatePointExclusionCommand {
+            store_id: req.store_id,
+            store_name: req.store_name,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            target_name: req.target_name,
+            reason: req.reason,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::ok(PointExclusionResponse::from(&pe))),
+    ))
+}
+
+async fn list_point_exclusions(
+    State(state): State<AppState>,
+    Query(params): Query<ListPointExclusionsParams>,
+) -> Result<Json<ApiResponse<Vec<PointExclusionResponse>>>, AppError> {
+    let repo = SqlxPointExclusionRepository::new(state.pool.clone());
+    let limit = params.limit.unwrap_or(POINT_EXCLUSION_DEFAULT_LIMIT);
+    let offset = params.offset.unwrap_or(0);
+    let items = ListPointExclusionsHandler::new(&repo)
+        .handle(ListPointExclusionsQuery {
+            store_id: params.store_id,
+            limit,
+            offset,
+        })
+        .await?;
+    let data: Vec<PointExclusionResponse> =
+        items.iter().map(PointExclusionResponse::from).collect();
+    Ok(Json(ApiResponse::ok(data)))
+}
+
+async fn delete_point_exclusion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let id =
+        Uuid::parse_str(&id).map_err(|_| AppError::validation("id point exclusion tidak valid"))?;
+    let repo = SqlxPointExclusionRepository::new(state.pool.clone());
+    DeletePointExclusionHandler::new(&repo)
+        .handle(DeletePointExclusionCommand { id })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct ListPointExclusionsParams {
+    pub store_id: Option<Uuid>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct VoidPosInvoiceRequest {
+    voided_by_id: Uuid,
+    void_reason: String,
+}
+
+async fn void_pos_invoice(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<VoidPosInvoiceRequest>,
+) -> Result<StatusCode, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id invoice tidak valid"))?;
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let mut uow = UnitOfWork::begin(&state.pool).await?;
+    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &stock_repo)
+        .handle(
+            &mut uow,
+            VoidPosInvoiceCommand {
+                invoice_id: id,
+                voided_by_id: req.voided_by_id,
+                void_reason: req.void_reason,
+            },
+        )
+        .await?;
+    uow.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn get_pos_session_x_report(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<crate::domain::pos_report::PosSessionXReport>>, AppError> {
+    let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id sesi tidak valid"))?;
+    let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
+    let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let register_repo = SqlxPosRegisterRepository::new(state.pool.clone());
+    let report = GetPosSessionXReportHandler::new(
+        &session_repo,
+        &invoice_repo,
+        &return_repo,
+        &register_repo,
+    )
+    .handle(GetPosSessionXReportQuery { session_id: id })
+    .await?;
+    Ok(Json(ApiResponse::ok(report)))
 }

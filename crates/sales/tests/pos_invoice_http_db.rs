@@ -1400,3 +1400,116 @@ async fn invoice_promo_non_stackable_tanpa_diskon_tidak_memblokir() {
     assert_eq!(status, StatusCode::CREATED, "{response}");
     assert_eq!(response["data"]["discount_amount"], "1000.00");
 }
+
+#[tokio::test]
+#[serial]
+async fn void_invoice_mengembalikan_expected_cash() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    sqlx::query(
+        "UPDATE pos_sessions SET start_cash = 100000.00, expected_cash = 100000.00 WHERE id = ?",
+    )
+    .bind(session_id.to_string())
+    .execute(&pool)
+    .await
+    .expect("isi kas awal");
+    let product_id = seed_product(&pool, "SKU-UJI-VOID", "10000.00", 10).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id invoice");
+
+    let (status, _resp) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}/void"),
+        Some(json!({ "voided_by_id": user_id, "void_reason": "salah input" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-sessions/{session_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["expected_cash"], "100000.00");
+
+    // void kedua ditolak.
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}/void"),
+        Some(json!({ "voided_by_id": user_id, "void_reason": "lagi" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+#[serial]
+async fn x_report_melewatkan_invoice_void() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-XR", "10000.00", 10).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id invoice");
+
+    // void invoice
+    let (status, _) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}/void"),
+        Some(json!({ "voided_by_id": user_id, "void_reason": "batal" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-sessions/{session_id}/x-report"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["data"]["total_transactions"], 0);
+    assert_eq!(response["data"]["net_sales"], "0");
+}

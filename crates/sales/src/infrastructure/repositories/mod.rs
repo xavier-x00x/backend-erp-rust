@@ -1,4 +1,5 @@
 pub mod customer_repository;
+pub mod point_exclusion_repository;
 pub mod pos_invoice_repository;
 pub mod pos_register_repository;
 pub mod pos_return_repository;
@@ -13,6 +14,7 @@ pub mod sales_item_promotion_repository;
 pub mod sales_report_repository;
 
 pub use customer_repository::SqlxCustomerRepository;
+pub use point_exclusion_repository::SqlxPointExclusionRepository;
 pub use pos_invoice_repository::SqlxPosInvoiceRepository;
 pub use pos_register_repository::SqlxPosRegisterRepository;
 pub use pos_return_repository::SqlxPosReturnRepository;

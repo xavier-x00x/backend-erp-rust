@@ -1,4 +1,5 @@
 pub mod customer_repository;
+pub mod point_exclusion_repository;
 pub mod pos_invoice_repository;
 pub mod pos_register_repository;
 pub mod pos_return_repository;

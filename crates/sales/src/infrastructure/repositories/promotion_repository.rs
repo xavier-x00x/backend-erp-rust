@@ -143,9 +143,11 @@ impl PromotionRepository for SqlxPromotionRepository {
         Ok(result)
     }
 
-    async fn create(&self, promotion: &Promotion) -> Result<(), AppError> {
-        let mut tx = self.pool.begin().await?;
-
+    async fn create(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        promotion: &Promotion,
+    ) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO promotions (id, code, name, description, type, value, start_date, \
              end_date, is_active, usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at) \
@@ -172,7 +174,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(&promotion.supplier_funding_pct)
         .bind(ts_to_sql(promotion.created_at))
         .bind(ts_to_sql(promotion.updated_at))
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await
         .map_err(|err| {
             shared::error::map_write_violation(err, "kode promo sudah dipakai", "supplier sponsor tidak ditemukan")
@@ -182,14 +184,12 @@ impl PromotionRepository for SqlxPromotionRepository {
             sqlx::query("INSERT INTO promotions_products (promotion_id, product_id) VALUES (?, ?)")
                 .bind(promotion.id.to_string())
                 .bind(product_id.to_string())
-                .execute(&mut *tx)
+                .execute(uow.conn())
                 .await
                 .map_err(|err| {
                     shared::error::map_foreign_key_violation(err, "produk tidak ditemukan")
                 })?;
         }
-
-        tx.commit().await?;
 
         Ok(())
     }

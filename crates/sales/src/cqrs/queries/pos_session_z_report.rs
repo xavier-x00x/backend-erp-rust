@@ -68,6 +68,9 @@ impl<'a> GetPosSessionZReportHandler<'a> {
         let mut payment_map: BTreeMap<String, (BigDecimal, i64)> = BTreeMap::new();
 
         for invoice in &invoices {
+            if invoice.status == crate::domain::pos_invoice::STATUS_VOID {
+                continue;
+            }
             gross_sales += invoice.subtotal.clone();
             net_sales += invoice.total_amount.clone();
             total_discounts += invoice.discount_amount.clone();

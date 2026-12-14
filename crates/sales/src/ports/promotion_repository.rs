@@ -12,7 +12,8 @@ pub trait PromotionRepository: Send + Sync {
         limit: u32,
         offset: u32,
     ) -> Result<Vec<Promotion>, AppError>;
-    async fn create(&self, promotion: &Promotion) -> Result<(), AppError>;
+    async fn create(&self, uow: &mut UnitOfWork<'_>, promotion: &Promotion)
+    -> Result<(), AppError>;
     async fn update(&self, uow: &mut UnitOfWork<'_>, promotion: &Promotion)
     -> Result<(), AppError>;
 
