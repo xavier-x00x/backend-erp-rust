@@ -1238,21 +1238,16 @@ async fn create_point_exclusion(
     Json(req): Json<CreatePointExclusionRequest>,
 ) -> Result<(StatusCode, Json<ApiResponse<PointExclusionResponse>>), AppError> {
     let repo = SqlxPointExclusionRepository::new(state.pool.clone());
-    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let pe = CreatePointExclusionHandler::new(&repo)
-        .handle(
-            &mut uow,
-            CreatePointExclusionCommand {
-                store_id: req.store_id,
-                store_name: req.store_name,
-                target_type: req.target_type,
-                target_id: req.target_id,
-                target_name: req.target_name,
-                reason: req.reason,
-            },
-        )
+        .handle(CreatePointExclusionCommand {
+            store_id: req.store_id,
+            store_name: req.store_name,
+            target_type: req.target_type,
+            target_id: req.target_id,
+            target_name: req.target_name,
+            reason: req.reason,
+        })
         .await?;
-    uow.commit().await?;
 
     Ok((
         StatusCode::CREATED,
@@ -1286,11 +1281,9 @@ async fn delete_point_exclusion(
     let id =
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id point exclusion tidak valid"))?;
     let repo = SqlxPointExclusionRepository::new(state.pool.clone());
-    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     DeletePointExclusionHandler::new(&repo)
-        .handle(&mut uow, DeletePointExclusionCommand { id })
+        .handle(DeletePointExclusionCommand { id })
         .await?;
-    uow.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
