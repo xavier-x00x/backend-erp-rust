@@ -11,16 +11,18 @@ pub trait PurchaseReturnRepository: Send + Sync {
         purchase_return_id: Uuid,
     ) -> Result<Vec<PurchaseReturnItem>, AppError>;
 
-    /// Simpan retur beserta barisnya dalam satu transaksi.
+    /// Simpan retur beserta barisnya dalam transaksi milik pemanggil.
     async fn create(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         purchase_return: &PurchaseReturn,
         items: &[PurchaseReturnItem],
     ) -> Result<(), AppError>;
 
-    /// Posting retur: status, pengurangan stok, dan jurnal pembalik.
+    /// Posting retur dalam transaksi milik pemanggil: status, stok, jurnal.
     async fn post(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         purchase_return: &PurchaseReturn,
         items: &[PurchaseReturnItem],
     ) -> Result<(), AppError>;

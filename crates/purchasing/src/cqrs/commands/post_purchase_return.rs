@@ -3,7 +3,7 @@ use crate::{
     ports::purchase_return_repository::PurchaseReturnRepository,
 };
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct PostPurchaseReturnCommand {
@@ -20,7 +20,11 @@ impl<'a> PostPurchaseReturnHandler<'a> {
         Self { repo }
     }
 
-    pub async fn handle(&self, cmd: PostPurchaseReturnCommand) -> Result<PurchaseReturn, AppError> {
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: PostPurchaseReturnCommand,
+    ) -> Result<PurchaseReturn, AppError> {
         let mut purchase_return = self
             .repo
             .find_by_id(cmd.id)
@@ -36,7 +40,7 @@ impl<'a> PostPurchaseReturnHandler<'a> {
             .post(cmd.user_id, Timestamp::now())
             .map_err(|err| AppError::conflict(err.to_string()))?;
 
-        self.repo.post(&purchase_return, &items).await?;
+        self.repo.post(uow, &purchase_return, &items).await?;
 
         Ok(purchase_return)
     }

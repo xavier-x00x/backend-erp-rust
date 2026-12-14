@@ -4,7 +4,7 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct PurchaseInvoiceAllocation {
@@ -27,6 +27,7 @@ impl<'a> AllocatePurchaseInvoicesHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: AllocatePurchaseInvoicesCommand,
     ) -> Result<Vec<PurchaseInvoice>, AppError> {
         if cmd.allocations.is_empty() {
@@ -53,7 +54,7 @@ impl<'a> AllocatePurchaseInvoicesHandler<'a> {
             prepared.push((invoice, allocation.amount));
         }
 
-        self.repo.allocate(&prepared).await?;
+        self.repo.allocate(uow, &prepared).await?;
 
         Ok(prepared.into_iter().map(|(invoice, _)| invoice).collect())
     }

@@ -7,7 +7,7 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use jiff::civil::Date;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 /// Satu baris retur yang diajukan.
@@ -40,6 +40,7 @@ impl<'a> CreatePurchaseReturnHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreatePurchaseReturnCommand,
     ) -> Result<PurchaseReturn, AppError> {
         if cmd.items.is_empty() {
@@ -81,7 +82,7 @@ impl<'a> CreatePurchaseReturnHandler<'a> {
             item.purchase_return_id = purchase_return.id;
         }
 
-        self.returns.create(&purchase_return, &items).await?;
+        self.returns.create(uow, &purchase_return, &items).await?;
 
         Ok(purchase_return)
     }

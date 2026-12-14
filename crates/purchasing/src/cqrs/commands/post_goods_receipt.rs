@@ -6,7 +6,7 @@ use crate::{
     },
 };
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct PostGoodsReceiptCommand {
@@ -26,7 +26,11 @@ impl<'a> PostGoodsReceiptHandler<'a> {
         Self { receipts, items }
     }
 
-    pub async fn handle(&self, cmd: PostGoodsReceiptCommand) -> Result<GoodsReceipt, AppError> {
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: PostGoodsReceiptCommand,
+    ) -> Result<GoodsReceipt, AppError> {
         let mut receipt = self
             .receipts
             .find_by_id(cmd.id)
@@ -42,7 +46,7 @@ impl<'a> PostGoodsReceiptHandler<'a> {
             .receive(Timestamp::now())
             .map_err(|err| AppError::conflict(err.to_string()))?;
 
-        self.receipts.post(&receipt, &items).await?;
+        self.receipts.post(uow, &receipt, &items).await?;
 
         Ok(receipt)
     }

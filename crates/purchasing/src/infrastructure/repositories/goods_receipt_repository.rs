@@ -89,18 +89,54 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     }
 
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError> {
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
-        insert_receipt(&mut uow, receipt).await?;
-        uow.commit().await
+        if let Some(po_id) = receipt.purchase_order_id {
+            let po_status: Option<String> =
+                sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
+                    .bind(po_id.to_string())
+                    .fetch_optional(&self.pool)
+                    .await?;
+            match po_status.as_deref() {
+                Some("approved") | Some("partially_received") => {}
+                _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
+            }
+        }
+
+        sqlx::query(
+            "INSERT INTO goods_receipts (id, purchase_order_id, supplier_id, reference_number, \
+             warehouse_id, received_by, status, is_over_received_override, override_approved_by_id, \
+             notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(receipt.id.to_string())
+        .bind(receipt.purchase_order_id.map(|value| value.to_string()))
+        .bind(receipt.supplier_id.map(|value| value.to_string()))
+        .bind(&receipt.reference_number)
+        .bind(receipt.warehouse_id.to_string())
+        .bind(receipt.received_by.map(|value| value.to_string()))
+        .bind(&receipt.status)
+        .bind(receipt.is_over_received_override)
+        .bind(receipt.override_approved_by.map(|value| value.to_string()))
+        .bind(&receipt.notes)
+        .bind(shared::time_conv::ts_to_sql(receipt.created_at))
+        .execute(&self.pool)
+        .await
+        .map_err(|err| {
+            shared::error::map_write_violation(
+                err,
+                "nomor referensi penerimaan sudah dipakai",
+                "purchase order, supplier, gudang, atau pengguna tidak ditemukan",
+            )
+        })?;
+
+        Ok(())
     }
 
     async fn create_with_items(
         &self,
+        uow: &mut UnitOfWork<'_>,
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError> {
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
-        insert_receipt(&mut uow, receipt).await?;
+        insert_receipt(uow, receipt).await?;
 
         for item in items {
             sqlx::query(
@@ -128,7 +164,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             })?;
         }
 
-        uow.commit().await
+        Ok(())
     }
 
     async fn approve_over_receive(
@@ -169,6 +205,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
     async fn post(
         &self,
+        uow: &mut UnitOfWork<'_>,
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError> {
@@ -176,7 +213,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             let po_status: Option<String> =
                 sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
                     .bind(po_id.to_string())
-                    .fetch_optional(&self.pool)
+                    .fetch_optional(uow.conn())
                     .await?;
             match po_status.as_deref() {
                 Some("approved") | Some("partially_received") => {}
@@ -188,12 +225,10 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             .received_at
             .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu terima belum diisi")))?;
 
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
-
-        mark_received(&mut uow, receipt, received_at).await?;
+        mark_received(uow, receipt, received_at).await?;
 
         if let Some(po_id) = receipt.purchase_order_id {
-            update_po_status(&mut uow, po_id).await?;
+            update_po_status(uow, po_id).await?;
         }
 
         let stock = SqlxStockRepository::new();
@@ -203,7 +238,7 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             if units > 0 {
                 AddStockHandler::new(&stock)
                     .handle(
-                        &mut uow,
+                        uow,
                         AddStockCommand {
                             product_id: item.product_id,
                             quantity: units,
@@ -215,10 +250,10 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         let journal = SqlxJournalPostingRepository::new();
         PostJournalEntryHandler::new(&journal)
-            .handle(&mut uow, journal_command(receipt, items, received_at)?)
+            .handle(uow, journal_command(receipt, items, received_at)?)
             .await?;
 
-        uow.commit().await
+        Ok(())
     }
 }
 

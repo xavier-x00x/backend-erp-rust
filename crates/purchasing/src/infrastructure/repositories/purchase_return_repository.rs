@@ -89,11 +89,10 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
 
     async fn create(
         &self,
+        uow: &mut UnitOfWork<'_>,
         purchase_return: &PurchaseReturn,
         items: &[PurchaseReturnItem],
     ) -> Result<(), AppError> {
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
-
         sqlx::query(
             "INSERT INTO purchase_returns (id, return_number, return_date, purchase_invoice_id, \
              supplier_id, status, subtotal, tax_amount, total_amount, notes, created_by, \
@@ -140,19 +139,18 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
             })?;
         }
 
-        uow.commit().await
+        Ok(())
     }
 
     async fn post(
         &self,
+        uow: &mut UnitOfWork<'_>,
         purchase_return: &PurchaseReturn,
         items: &[PurchaseReturnItem],
     ) -> Result<(), AppError> {
         let posted_at = purchase_return
             .posted_at
             .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu posting belum diisi")))?;
-
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
 
         let result = sqlx::query(
             "UPDATE purchase_returns SET status = ?, posted_by = ?, posted_at = ?, updated_at = ? \
@@ -177,7 +175,7 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
             if units > 0 {
                 ReduceStockHandler::new(&stock)
                     .handle(
-                        &mut uow,
+                        uow,
                         ReduceStockCommand {
                             product_id: item.product_id,
                             quantity: units,
@@ -189,10 +187,10 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
 
         let journal = SqlxJournalPostingRepository::new();
         PostJournalEntryHandler::new(&journal)
-            .handle(&mut uow, journal_command(purchase_return, posted_at)?)
+            .handle(uow, journal_command(purchase_return, posted_at)?)
             .await?;
 
-        uow.commit().await
+        Ok(())
     }
 }
 

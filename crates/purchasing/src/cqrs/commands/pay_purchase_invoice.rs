@@ -4,7 +4,7 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct PayPurchaseInvoiceCommand {
@@ -23,6 +23,7 @@ impl<'a> PayPurchaseInvoiceHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: PayPurchaseInvoiceCommand,
     ) -> Result<PurchaseInvoice, AppError> {
         let mut invoice = self
@@ -78,7 +79,9 @@ impl<'a> PayPurchaseInvoiceHandler<'a> {
                 _ => AppError::validation(err.to_string()),
             })?;
 
-        self.repo.pay(&invoice, &cash_amount, &settled_ids).await?;
+        self.repo
+            .pay(uow, &invoice, &cash_amount, &settled_ids)
+            .await?;
 
         Ok(invoice)
     }

@@ -13,9 +13,10 @@ pub trait GoodsReceiptRepository: Send + Sync {
     ) -> Result<Vec<GoodsReceipt>, AppError>;
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError>;
 
-    /// Buat penerimaan bersama barisnya dalam satu transaksi.
+    /// Buat penerimaan bersama barisnya dalam satu transaksi milik pemanggil.
     async fn create_with_items(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError>;
@@ -30,9 +31,10 @@ pub trait GoodsReceiptRepository: Send + Sync {
         approver_id: Uuid,
     ) -> Result<GoodsReceipt, AppError>;
 
-    /// Tulis efek posting dalam satu transaksi: status penerimaan, stok, jurnal.
+    /// Tulis efek posting dalam transaksi milik pemanggil: status, stok, jurnal.
     async fn post(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         receipt: &GoodsReceipt,
         items: &[GoodsReceiptItem],
     ) -> Result<(), AppError>;

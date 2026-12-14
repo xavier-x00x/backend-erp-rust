@@ -114,6 +114,7 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
     async fn pay(
         &self,
+        uow: &mut UnitOfWork<'_>,
         invoice: &PurchaseInvoice,
         amount: &bigdecimal::BigDecimal,
         settled_ids: &[Uuid],
@@ -121,8 +122,6 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         let paid_at = invoice
             .paid_at
             .ok_or_else(|| AppError::Internal(anyhow::anyhow!("waktu bayar belum diisi")))?;
-
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
 
         let result = sqlx::query(
             "UPDATE purchase_invoices SET status = ?, paid_amount = ?, paid_at = ?, updated_at = ? \
@@ -157,11 +156,11 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         if amount > &bigdecimal::BigDecimal::from(0) {
             let journal = SqlxJournalPostingRepository::new();
             PostJournalEntryHandler::new(&journal)
-                .handle(&mut uow, journal_command(invoice, amount, paid_at)?)
+                .handle(uow, journal_command(invoice, amount, paid_at)?)
                 .await?;
         }
 
-        uow.commit().await
+        Ok(())
     }
 
     async fn unsettled_supplier_promotion_burdens(
@@ -189,13 +188,12 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
 
     async fn allocate(
         &self,
+        uow: &mut UnitOfWork<'_>,
         allocations: &[(PurchaseInvoice, bigdecimal::BigDecimal)],
     ) -> Result<(), AppError> {
         if allocations.is_empty() {
             return Err(AppError::validation("alokasi pembayaran kosong"));
         }
-
-        let mut uow = UnitOfWork::begin(&self.pool).await?;
 
         for (invoice, _) in allocations {
             let paid_at = invoice
@@ -231,7 +229,7 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         let journal = SqlxJournalPostingRepository::new();
         PostJournalEntryHandler::new(&journal)
             .handle(
-                &mut uow,
+                uow,
                 PostJournalEntryCommand {
                     reference_number: format!("ALLOC-{}", uuid::Uuid::now_v7()),
                     description: Some("Alokasi pembayaran supplier".to_string()),
@@ -256,7 +254,7 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
             )
             .await?;
 
-        uow.commit().await
+        Ok(())
     }
 
     async fn aging(

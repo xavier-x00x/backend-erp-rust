@@ -3,7 +3,7 @@ use crate::{
     ports::goods_receipt_repository::GoodsReceiptRepository,
 };
 use bigdecimal::BigDecimal;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 /// Satu baris penerimaan langsung.
@@ -34,6 +34,7 @@ impl<'a> CreateDirectGoodsReceiptHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreateDirectGoodsReceiptCommand,
     ) -> Result<GoodsReceipt, AppError> {
         if cmd.items.is_empty() {
@@ -66,7 +67,7 @@ impl<'a> CreateDirectGoodsReceiptHandler<'a> {
             );
         }
 
-        self.repo.create_with_items(&receipt, &items).await?;
+        self.repo.create_with_items(uow, &receipt, &items).await?;
 
         Ok(receipt)
     }

@@ -949,9 +949,11 @@ async fn post_goods_receipt(
     let receipts = SqlxGoodsReceiptRepository::new(state.pool.clone());
     let items = SqlxGoodsReceiptItemRepository::new(state.pool.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let receipt = PostGoodsReceiptHandler::new(&receipts, &items)
-        .handle(PostGoodsReceiptCommand { id })
+        .handle(&mut uow, PostGoodsReceiptCommand { id })
         .await?;
+    uow.commit().await?;
 
     Ok(Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))))
 }
@@ -1124,9 +1126,11 @@ async fn allocate_purchase_invoices(
         })
         .collect();
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let invoices = AllocatePurchaseInvoicesHandler::new(&repo)
-        .handle(AllocatePurchaseInvoicesCommand { allocations })
+        .handle(&mut uow, AllocatePurchaseInvoicesCommand { allocations })
         .await?;
+    uow.commit().await?;
 
     Ok(Json(ApiResponse::ok(
         invoices.iter().map(PurchaseInvoiceResponse::from).collect(),
@@ -1144,9 +1148,11 @@ async fn pay_purchase_invoice(
 
     let amount = body.and_then(|json| json.amount.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let invoice = PayPurchaseInvoiceHandler::new(&repo)
-        .handle(PayPurchaseInvoiceCommand { id, amount })
+        .handle(&mut uow, PayPurchaseInvoiceCommand { id, amount })
         .await?;
+    uow.commit().await?;
 
     Ok(Json(ApiResponse::ok(PurchaseInvoiceResponse::from(
         &invoice,
@@ -1339,9 +1345,11 @@ async fn create_direct_goods_receipt(
             })
             .collect(),
     };
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let receipt = CreateDirectGoodsReceiptHandler::new(&repo)
-        .handle(cmd)
+        .handle(&mut uow, cmd)
         .await?;
+    uow.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::ok(GoodsReceiptResponse::from(&receipt))),
@@ -1389,9 +1397,11 @@ async fn create_purchase_return(
             })
             .collect(),
     };
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let ret = CreatePurchaseReturnHandler::new(&returns, &invoices)
-        .handle(cmd)
+        .handle(&mut uow, cmd)
         .await?;
+    uow.commit().await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::ok(ret))))
 }
 
@@ -1414,9 +1424,11 @@ async fn post_purchase_return(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<PurchaseReturn>>, AppError> {
     let repo = SqlxPurchaseReturnRepository::new(state.pool.clone());
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let ret = PostPurchaseReturnHandler::new(&repo)
-        .handle(PostPurchaseReturnCommand { id, user_id: None })
+        .handle(&mut uow, PostPurchaseReturnCommand { id, user_id: None })
         .await?;
+    uow.commit().await?;
     Ok(Json(ApiResponse::ok(ret)))
 }
 

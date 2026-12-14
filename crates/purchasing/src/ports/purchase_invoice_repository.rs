@@ -20,6 +20,7 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
     /// supplier yang diakui saat pembayaran.
     async fn pay(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         invoice: &PurchaseInvoice,
         amount: &bigdecimal::BigDecimal,
         settled_ids: &[Uuid],
@@ -28,6 +29,7 @@ pub trait PurchaseInvoiceRepository: Send + Sync {
     /// Alokasikan pembayaran ke beberapa tagihan dalam satu transaksi.
     async fn allocate(
         &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
         allocations: &[(PurchaseInvoice, bigdecimal::BigDecimal)],
     ) -> Result<(), AppError>;
 
