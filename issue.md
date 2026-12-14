@@ -81,20 +81,19 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 - Rencana produksi Rust mengurangi `reserved_qty`; Go tidak.
 - Langkah: putuskan migrasi mengikuti Go atau aturan baru, tulis di dokumen
   paritas.
-- Keputusan: `docs/parity.md`. Stok dan `reserved_qty` mengikuti Go
-  `DECIMAL(15,3)`; BOM tetap `DECIMAL(10,2)`; rencana produksi tidak lagi
+- Keputusan: `docs/parity.md`. Aturan keras: kuantitas `DECIMAL(15,3)`,
+  persentase `DECIMAL(5,2)`, uang `DECIMAL(19,2)`. Migrasi
+  `0033_quantity_scale_rule.sql` menyelaraskan kolom decimal yang sudah ada dan
+  uji penjaga `number_scale_rule_db` menolak kolom baru yang melanggar. Skala
+  Go menjadi rujukan perilaku, bukan skala kolom. Rencana produksi tidak lagi
   mengurangi `reserved_qty`, sedangkan rencana transfer/pembelian tetap
-  mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Skala
-  stok sudah `DECIMAL(15,3)` lewat migrasi `0030`; tipe domain dan laporan
-  memakai `BigDecimal`; uji pecahan ada di `inventory_stock_decimal_db`.
-  Migrasi `0031` membuat `production_batches` dan `stock_transfer_items`
-  `DECIMAL(10,2)`; domain batch dan item transfer memakai `BigDecimal`, dengan
-  uji di `production_batch_http_db` dan `stock_transfer_http_db`. Hasil
-  produksi sekarang masuk `inventory_stocks` (sumber kebenaran) tanpa
-  pembulatan;   `products.stock_quantity` hanya untuk batch lama tanpa gudang. Pemakaian
-  bahan BOM juga masuk `inventory_stocks`. Kolom kuantitas di dokumen lain
-  (koreksi, pemusnahan, penerimaan, jual/beli) masih `INT` dan menunggu
-  migrasi per modul.
+  mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Tipe
+  domain dan laporan memakai `BigDecimal`; uji pecahan ada di
+  `inventory_stock_decimal_db`. Hasil produksi sekarang masuk `inventory_stocks`
+  (sumber kebenaran) tanpa pembulatan; `products.stock_quantity` hanya untuk
+  batch lama tanpa gudang. Pemakaian bahan BOM juga masuk `inventory_stocks`.
+  Kolom kuantitas `INT` di modul pembelian, penjualan, dan catalog masih
+  menunggu migrasi per modul (`docs/decimal-migration-plan.md`).
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,

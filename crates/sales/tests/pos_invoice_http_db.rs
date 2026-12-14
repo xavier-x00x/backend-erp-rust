@@ -992,8 +992,8 @@ async fn invoice_memisahkan_beban_promo_ke_supplier() {
     .fetch_one(&pool)
     .await
     .expect("baca supplier burden");
-    assert_eq!(store_burden.to_string(), "700.0000");
-    assert_eq!(supplier_burden.to_string(), "300.0000");
+    assert_eq!(store_burden.to_string(), "700.00");
+    assert_eq!(supplier_burden.to_string(), "300.00");
 }
 
 #[tokio::test]

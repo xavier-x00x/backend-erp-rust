@@ -94,7 +94,7 @@ impl ProductionBatch {
             }
             total += output.planned_qty.clone();
         }
-        let quantity_planned = total.with_scale_round(2, bigdecimal::RoundingMode::HalfUp);
+        let quantity_planned = total.with_scale_round(3, bigdecimal::RoundingMode::HalfUp);
         if quantity_planned <= 0 {
             return Err(ProductionBatchError::InvalidQuantityPlanned);
         }

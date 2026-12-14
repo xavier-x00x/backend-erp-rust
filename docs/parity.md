@@ -6,31 +6,61 @@ tertulis di sini.
 
 ## 1. Aturan angka (P2 item 7)
 
+### 1.0 Aturan keras
+
+Berlaku untuk semua modul, tanpa kecuali selain yang tertulis di 1.1.
+
+| Jenis angka | Tipe kolom | Domain Rust | JSON |
+| --- | --- | --- | --- |
+| Kuantitas | `DECIMAL(15,3)` | `BigDecimal` | string |
+| Persentase | `DECIMAL(5,2)` | `BigDecimal` | string |
+| Uang | `DECIMAL(19,2)` | `BigDecimal` | string |
+
+- Tiga angka desimal untuk kuantitas. Dua angka desimal untuk persentase dan
+  uang. Jangan memakai `INT`, `FLOAT`, atau `DOUBLE` untuk angka baru.
+- Pembulatan half-up ke skala kolom saat menyimpan. Hitung tanpa pembulatan
+  awal.
+- Uji penjaga: `number_scale_rule_db::schema_follows_hard_number_scale_rule`
+  membaca `information_schema` dan gagal bila ada kolom baru yang melanggar.
+- Migrasi `0033_quantity_scale_rule.sql` menyelaraskan kolom yang sudah ada.
+
 ### 1.1 Skala kolom kuantitas persediaan
 
-Rust mengikuti Go. Kolom kuantitas persediaan memakai `DECIMAL(15,3)`.
+Rust memakai skala tetap: kuantitas `DECIMAL(15,3)`, uang `DECIMAL(19,2)`.
+Skala Go menjadi rujukan perilaku, bukan skala kolom.
 
 | Kolom | Go | Rust sekarang | Keputusan |
 | --- | --- | --- | --- |
 | `inventory_stocks.quantity` | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama (migrasi `0030`) |
 | `inventory_stocks.reserved_qty` | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama (migrasi `0030`) |
-| `product_compositions.quantity` (BOM) | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama |
+| `product_compositions.quantity` (BOM) | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
 | `product_compositions.scrap_percentage` | ada, persen | `DECIMAL(5,2)` | sudah sama |
-| `production_batches.quantity_planned` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
-| `production_batches.quantity_produced` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
-| `production_batch_outputs.planned_qty` / `actual_qty` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama |
-| `stock_transfer_items.qty_*` | `decimal(10,2)` | `DECIMAL(10,2)` | sudah sama (migrasi `0031`) |
-| `stock_adjustments.quantity`, `stock_disposals.quantity` | kuantitas stok | `INT` | ubah ke `DECIMAL(15,3)` |
+| `production_batches.quantity_planned` | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
+| `production_batches.quantity_produced` | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
+| `production_batch_outputs.planned_qty` / `actual_qty` | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
+| `stock_transfer_items.qty_*` | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
+| `stock_adjustments.quantity`, `stock_disposals.quantity` | kuantitas stok | `DECIMAL(15,3)` | aturan keras (`0033`) |
 | `store_product_assortments` (`safety_stock_qty`, `max_stock_qty`, `reorder_point_qty`) | `decimal(15,3)` | `DECIMAL(15,3)` | sudah sama |
+| `production_plans`, `stock_transfer_plannings` | `decimal(10,2)` | `DECIMAL(15,3)` | aturan keras (`0033`) |
+
+Pengecualian yang disengaja:
+
+- `products.stock_quantity`: agregat lama `INT`, hanya untuk batch tanpa gudang.
+  Menunggu penghapusan (tahap terakhir).
+- `promotion_usage_logs.qty_used`: penghitung pemakaian promosi, bukan kuantitas
+  stok.
+- `product_uom_conversions.conversion_rate`: faktor konversi satuan,
+  `DECIMAL(19,4)`.
+- `products.length`, `width`, `height`, `weight`: dimensi produk,
+  `DECIMAL(10,2)`.
 
 Ringkasan aturan:
 
-- Saldo dan cadangan stok: `DECIMAL(15,3)`. Tiga angka desimal.
-- Bahan BOM dan angka rencana/batch: `DECIMAL(10,2)`. Dua angka desimal.
-- Uang: `DECIMAL(19,2)`.
-- Kuantitas dokumen penjualan dan pembelian (`pos_invoice_items`,
-  `purchase_order_items`, dan sejenisnya) tetap `INT` sampai modulnya diaudit.
-  Setiap perubahan harus dicatat di tabel ini.
+- Kuantitas: `DECIMAL(15,3)`. Tiga angka desimal.
+- Persentase: `DECIMAL(5,2)`. Uang: `DECIMAL(19,2)`.
+- Kuantitas dokumen pembelian dan penjualan (`pos_invoice_items`,
+  `purchase_order_items`, dan sejenisnya) masih `INT`. Migrasinya per modul
+  sesuai `docs/decimal-migration-plan.md` dan wajib memakai skala 3.
 
 ### 1.2 Aritmetika
 

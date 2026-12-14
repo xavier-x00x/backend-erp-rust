@@ -183,7 +183,7 @@ async fn pembayaran_tagihan_mengkredit_beban_supplier() {
     .await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response["data"]["status"], "paid");
-    assert_eq!(response["data"]["paid_amount"], "30.0000");
+    assert_eq!(response["data"]["paid_amount"], "30.00");
 
     let unsettled: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM sales_item_promotions sip JOIN promotions p ON p.id = sip.promotion_id \

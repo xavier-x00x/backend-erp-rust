@@ -190,7 +190,7 @@ fn to_stock_units(value: &BigDecimal) -> Result<i32, AppError> {
 
 /// Bagi jumlah jadi ke tiap output sesuai porsi kuantitas rencana.
 ///
-/// Hasil memakai skala 2 angka desimal, dan sisa pembulatan masuk ke output
+/// Hasil memakai skala 3 angka desimal, dan sisa pembulatan masuk ke output
 /// terakhir sehingga jumlahnya selalu sama dengan jumlah yang diminta.
 fn allocate_produced(
     outputs: &[crate::domain::production_batch::ProductionBatchOutput],
@@ -216,7 +216,7 @@ fn allocate_produced(
             result.push(remaining);
             break;
         }
-        let share = (qty * total / &planned_sum).with_scale_round(2, RoundingMode::HalfUp);
+        let share = (qty * total / &planned_sum).with_scale_round(3, RoundingMode::HalfUp);
         let share = if share < 0 {
             BigDecimal::from(0)
         } else if share > remaining {
