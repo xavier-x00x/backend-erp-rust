@@ -330,7 +330,11 @@ impl RoleRepository for FakeRoleRepository {
         Ok(())
     }
 
-    async fn update_role(&self, role: &Role) -> Result<(), AppError> {
+    async fn update_role(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        role: &Role,
+    ) -> Result<(), AppError> {
         let mut roles = self.roles.lock().expect("mutex test tidak poison");
 
         if roles
@@ -349,7 +353,11 @@ impl RoleRepository for FakeRoleRepository {
         Ok(())
     }
 
-    async fn delete_role(&self, id: Uuid) -> Result<(), AppError> {
+    async fn delete_role(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError> {
         let mut roles = self.roles.lock().expect("mutex test tidak poison");
         let posisi = roles
             .iter()
@@ -360,7 +368,12 @@ impl RoleRepository for FakeRoleRepository {
         Ok(())
     }
 
-    async fn set_role_permissions(&self, role_id: Uuid, codes: &[String]) -> Result<(), AppError> {
+    async fn set_role_permissions(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        role_id: Uuid,
+        codes: &[String],
+    ) -> Result<(), AppError> {
         let permissions = self
             .permissions
             .lock()
@@ -444,7 +457,11 @@ impl RoleRepository for FakeRoleRepository {
         Ok(())
     }
 
-    async fn delete_permission(&self, id: Uuid) -> Result<(), AppError> {
+    async fn delete_permission(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError> {
         let mut permissions = self.permissions.lock().expect("mutex test tidak poison");
         let posisi = permissions
             .iter()

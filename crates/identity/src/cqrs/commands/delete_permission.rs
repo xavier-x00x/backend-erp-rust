@@ -1,6 +1,6 @@
 //! Command menghapus permission (`DELETE` pada API).
 
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::ports::role_repository::RoleRepository;
@@ -24,8 +24,12 @@ impl<'a> DeletePermissionHandler<'a> {
     /// `role_permissions`-nya dibuang agar akses langsung hilang. Menghapus
     /// permission yang sudah terhapus tetap sukses; `NotFound` hanya untuk ID
     /// yang tidak pernah ada.
-    pub async fn handle(&self, cmd: DeletePermissionCommand) -> Result<(), AppError> {
-        self.repo.delete_permission(cmd.id).await
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: DeletePermissionCommand,
+    ) -> Result<(), AppError> {
+        self.repo.delete_permission(uow, cmd.id).await
     }
 }
 
@@ -37,11 +41,12 @@ mod tests {
     #[tokio::test]
     async fn delete_permission_menghapus_permission() {
         let repo = FakeRoleRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let permission = Permission::new("Baca user", "identity.user.read", None).expect("valid");
         repo.seed_permission(permission.clone());
 
         DeletePermissionHandler::new(&repo)
-            .handle(DeletePermissionCommand { id: permission.id })
+            .handle(&mut uow, DeletePermissionCommand { id: permission.id })
             .await
             .expect("hapus sukses");
 
@@ -56,9 +61,10 @@ mod tests {
     #[tokio::test]
     async fn delete_permission_mengembalikan_not_found() {
         let repo = FakeRoleRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
 
         let err = DeletePermissionHandler::new(&repo)
-            .handle(DeletePermissionCommand { id: Uuid::now_v7() })
+            .handle(&mut uow, DeletePermissionCommand { id: Uuid::now_v7() })
             .await
             .expect_err("ID tidak ada harus 404");
 

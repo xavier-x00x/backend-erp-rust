@@ -20,19 +20,32 @@ pub trait RoleRepository: Send + Sync {
     /// Mengganti nama dan deskripsi role. `Conflict` bila nama sudah dipakai
     /// role lain, atau bila nama diganti sementara masih ada user yang memakai
     /// nama lama. `NotFound` bila role tidak ada atau sudah dihapus.
-    async fn update_role(&self, role: &Role) -> Result<(), AppError>;
+    async fn update_role(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        role: &Role,
+    ) -> Result<(), AppError>;
 
     /// Menandai role terhapus (`deleted_at`) dan membuang pemetaannya.
     /// `Conflict` bila masih ada user yang memakai role ini. Idempoten:
     /// menghapus role yang sudah terhapus tetap `Ok`; `NotFound` hanya bila
     /// ID tidak pernah ada.
-    async fn delete_role(&self, id: Uuid) -> Result<(), AppError>;
+    async fn delete_role(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError>;
 
     /// Mengganti seluruh pemetaan `role_permissions` milik satu role.
     ///
     /// Harus atomik: bila ada kode permission yang tidak dikenal, tidak boleh
     /// ada perubahan tersimpan.
-    async fn set_role_permissions(&self, role_id: Uuid, codes: &[String]) -> Result<(), AppError>;
+    async fn set_role_permissions(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        role_id: Uuid,
+        codes: &[String],
+    ) -> Result<(), AppError>;
 
     /// Semua permission, diurutkan berdasarkan kode.
     async fn list_permissions(&self) -> Result<Vec<Permission>, AppError>;
@@ -51,5 +64,9 @@ pub trait RoleRepository: Send + Sync {
     /// Menandai permission terhapus (`deleted_at`) dan membuang pemetaannya.
     /// Idempoten: menghapus permission yang sudah terhapus tetap `Ok`;
     /// `NotFound` hanya bila ID tidak pernah ada.
-    async fn delete_permission(&self, id: Uuid) -> Result<(), AppError>;
+    async fn delete_permission(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError>;
 }

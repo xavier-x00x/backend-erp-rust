@@ -1,6 +1,6 @@
 //! Command menghapus role (`DELETE` pada API).
 
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::ports::role_repository::RoleRepository;
@@ -23,8 +23,12 @@ impl<'a> DeleteRoleHandler<'a> {
     /// Role tidak dihapus fisik; kolom `deleted_at` diisi dan pemetaan
     /// permission-nya dibuang. Menghapus role yang sudah terhapus tetap
     /// sukses; `NotFound` hanya muncul untuk ID yang tidak pernah ada.
-    pub async fn handle(&self, cmd: DeleteRoleCommand) -> Result<(), AppError> {
-        self.repo.delete_role(cmd.id).await
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: DeleteRoleCommand,
+    ) -> Result<(), AppError> {
+        self.repo.delete_role(uow, cmd.id).await
     }
 }
 
@@ -36,11 +40,12 @@ mod tests {
     #[tokio::test]
     async fn delete_role_menghapus_role() {
         let repo = FakeRoleRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let role = Role::new("kasir", None).expect("role valid");
         repo.seed_role(role.clone());
 
         DeleteRoleHandler::new(&repo)
-            .handle(DeleteRoleCommand { id: role.id })
+            .handle(&mut uow, DeleteRoleCommand { id: role.id })
             .await
             .expect("hapus sukses");
 
@@ -55,9 +60,10 @@ mod tests {
     #[tokio::test]
     async fn delete_role_mengembalikan_not_found() {
         let repo = FakeRoleRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
 
         let err = DeleteRoleHandler::new(&repo)
-            .handle(DeleteRoleCommand { id: Uuid::now_v7() })
+            .handle(&mut uow, DeleteRoleCommand { id: Uuid::now_v7() })
             .await
             .expect_err("ID tidak ada harus 404");
 

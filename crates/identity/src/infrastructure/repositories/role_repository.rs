@@ -76,16 +76,19 @@ impl RoleRepository for SqlxRoleRepository {
         Ok(())
     }
 
-    async fn update_role(&self, role: &Role) -> Result<(), AppError> {
+    async fn update_role(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        role: &Role,
+    ) -> Result<(), AppError> {
         let role_id = role.id.to_string();
-        let mut tx = self.pool.begin().await?;
 
         // `FOR UPDATE` mengunci baris agar nama lama tidak berubah di tengah jalan.
         let lama: Option<String> = sqlx::query_scalar(
             "SELECT name FROM roles WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
         )
         .bind(&role_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(uow.conn())
         .await?;
         let Some(lama) = lama else {
             return Err(AppError::not_found("role tidak ditemukan"));
@@ -97,7 +100,7 @@ impl RoleRepository for SqlxRoleRepository {
             let dipakai: i64 =
                 sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
                     .bind(&lama)
-                    .fetch_one(&mut *tx)
+                    .fetch_one(uow.conn())
                     .await?;
             if dipakai > 0 {
                 return Err(AppError::conflict(
@@ -114,17 +117,19 @@ impl RoleRepository for SqlxRoleRepository {
         .bind(&role.description)
         .bind(shared::time_conv::ts_to_sql(role.updated_at))
         .bind(&role_id)
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await
         .map_err(|err| map_unique(err, "nama role sudah dipakai"))?;
 
-        tx.commit().await?;
         Ok(())
     }
 
-    async fn delete_role(&self, id: Uuid) -> Result<(), AppError> {
+    async fn delete_role(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError> {
         let role_id = id.to_string();
-        let mut tx = self.pool.begin().await?;
 
         // `deleted_at` ikut dibaca agar hapus ulang tetap sukses: baris yang
         // sudah tidak aktif tidak perlu diubah lagi. `NotFound` hanya untuk ID
@@ -132,7 +137,7 @@ impl RoleRepository for SqlxRoleRepository {
         let baris: Option<(String, Option<time::PrimitiveDateTime>)> =
             sqlx::query_as("SELECT name, deleted_at FROM roles WHERE id = ? FOR UPDATE")
                 .bind(&role_id)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(uow.conn())
                 .await?;
         let Some((nama, deleted_at)) = baris else {
             return Err(AppError::not_found("role tidak ditemukan"));
@@ -147,7 +152,7 @@ impl RoleRepository for SqlxRoleRepository {
         let dipakai: i64 =
             sqlx::query_scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM users WHERE role = ?")
                 .bind(&nama)
-                .fetch_one(&mut *tx)
+                .fetch_one(uow.conn())
                 .await?;
         if dipakai > 0 {
             return Err(AppError::conflict("role masih dipakai user"));
@@ -159,25 +164,27 @@ impl RoleRepository for SqlxRoleRepository {
         .bind(shared::time_conv::ts_to_sql(jiff::Timestamp::now()))
         .bind(shared::time_conv::ts_to_sql(jiff::Timestamp::now()))
         .bind(&role_id)
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await?;
 
         sqlx::query("DELETE FROM role_permissions WHERE role_id = ?")
             .bind(&role_id)
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
 
-        tx.commit().await?;
         Ok(())
     }
 
-    async fn set_role_permissions(&self, role_id: Uuid, codes: &[String]) -> Result<(), AppError> {
-        let mut tx = self.pool.begin().await?;
-
+    async fn set_role_permissions(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        role_id: Uuid,
+        codes: &[String],
+    ) -> Result<(), AppError> {
         let ada: Option<String> =
             sqlx::query_scalar("SELECT id FROM roles WHERE id = ? AND deleted_at IS NULL")
                 .bind(role_id.to_string())
-                .fetch_optional(&mut *tx)
+                .fetch_optional(uow.conn())
                 .await?;
         if ada.is_none() {
             return Err(AppError::not_found("role tidak ditemukan"));
@@ -185,7 +192,7 @@ impl RoleRepository for SqlxRoleRepository {
 
         sqlx::query("DELETE FROM role_permissions WHERE role_id = ?")
             .bind(role_id.to_string())
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
 
         for code in codes {
@@ -197,18 +204,16 @@ impl RoleRepository for SqlxRoleRepository {
             )
             .bind(role_id.to_string())
             .bind(code)
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
 
             if result.rows_affected() == 0 {
-                // Transaksi di-drop tanpa commit, sehingga perubahan dibatalkan.
                 return Err(AppError::validation(format!(
                     "permission {code} tidak dikenal"
                 )));
             }
         }
 
-        tx.commit().await?;
         Ok(())
     }
 
@@ -257,17 +262,20 @@ impl RoleRepository for SqlxRoleRepository {
         Ok(())
     }
 
-    async fn delete_permission(&self, id: Uuid) -> Result<(), AppError> {
+    async fn delete_permission(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+    ) -> Result<(), AppError> {
         let permission_id = id.to_string();
         let now = shared::time_conv::ts_to_sql(jiff::Timestamp::now());
-        let mut tx = self.pool.begin().await?;
 
         // `deleted_at` dibaca tanpa filter agar hapus ulang tetap sukses;
         // `NotFound` hanya untuk ID yang tidak pernah ada.
         let baris: Option<Option<time::PrimitiveDateTime>> =
             sqlx::query_scalar("SELECT deleted_at FROM permissions WHERE id = ?")
                 .bind(&permission_id)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(uow.conn())
                 .await?;
         let Some(deleted_at) = baris else {
             return Err(AppError::not_found("permission tidak ditemukan"));
@@ -284,15 +292,14 @@ impl RoleRepository for SqlxRoleRepository {
         .bind(now)
         .bind(now)
         .bind(&permission_id)
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await?;
 
         sqlx::query("DELETE FROM role_permissions WHERE permission_id = ?")
             .bind(&permission_id)
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
 
-        tx.commit().await?;
         Ok(())
     }
 

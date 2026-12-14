@@ -125,13 +125,18 @@ async fn update_role(
     let id = parse_id(&id)?;
     let repo = SqlxRoleRepository::new(state.pool.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     UpdateRoleHandler::new(&repo)
-        .handle(UpdateRoleCommand {
-            id,
-            name: req.name,
-            description: req.description,
-        })
+        .handle(
+            &mut uow,
+            UpdateRoleCommand {
+                id,
+                name: req.name,
+                description: req.description,
+            },
+        )
         .await?;
+    uow.commit().await?;
 
     let role = repo
         .find_role_by_id(id)
@@ -149,9 +154,11 @@ async fn delete_role(
     let id = parse_id(&id)?;
     let repo = SqlxRoleRepository::new(state.pool.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     DeleteRoleHandler::new(&repo)
-        .handle(DeleteRoleCommand { id })
+        .handle(&mut uow, DeleteRoleCommand { id })
         .await?;
+    uow.commit().await?;
 
     state.permissions.clear().await;
 
@@ -170,12 +177,17 @@ async fn set_role_permissions(
     let id = parse_id(&id)?;
     let repo = SqlxRoleRepository::new(state.pool.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     SetRolePermissionsHandler::new(&repo)
-        .handle(SetRolePermissionsCommand {
-            role_id: id,
-            permission_codes: req.permission_codes,
-        })
+        .handle(
+            &mut uow,
+            SetRolePermissionsCommand {
+                role_id: id,
+                permission_codes: req.permission_codes,
+            },
+        )
         .await?;
+    uow.commit().await?;
 
     state.permissions.clear().await;
 
@@ -272,9 +284,11 @@ async fn delete_permission(
     let id = parse_uuid(&id, "id permission")?;
     let repo = SqlxRoleRepository::new(state.pool.clone());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     DeletePermissionHandler::new(&repo)
-        .handle(DeletePermissionCommand { id })
+        .handle(&mut uow, DeletePermissionCommand { id })
         .await?;
+    uow.commit().await?;
 
     state.permissions.clear().await;
 
