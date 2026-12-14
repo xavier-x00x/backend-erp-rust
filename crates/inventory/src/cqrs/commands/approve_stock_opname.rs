@@ -42,14 +42,28 @@ impl<'a> ApproveStockOpnameHandler<'a> {
             return Err(AppError::conflict("stok opname sudah disetujui"));
         }
 
+        use bigdecimal::{RoundingMode, ToPrimitive};
         if item.variance > 0 {
-            self.stock_repo
-                .add_stock(uow, item.product_id, item.variance)
-                .await?;
+            let units = item
+                .variance
+                .with_scale_round(0, RoundingMode::HalfUp)
+                .to_i32()
+                .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas terlalu besar")))?;
+            if units > 0 {
+                self.stock_repo
+                    .add_stock(uow, item.product_id, units)
+                    .await?;
+            }
         } else if item.variance < 0 {
-            self.stock_repo
-                .reduce_stock(uow, item.product_id, -item.variance)
-                .await?;
+            let units = (-&item.variance)
+                .with_scale_round(0, RoundingMode::HalfUp)
+                .to_i32()
+                .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas terlalu besar")))?;
+            if units > 0 {
+                self.stock_repo
+                    .reduce_stock(uow, item.product_id, units)
+                    .await?;
+            }
         }
 
         item.approve(cmd.checked_by)

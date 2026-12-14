@@ -1,3 +1,4 @@
+use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use uuid::Uuid;
 
@@ -6,9 +7,9 @@ pub struct StockOpname {
     pub id: Uuid,
     pub warehouse_id: Uuid,
     pub product_id: Uuid,
-    pub physical_count: i32,
-    pub system_count: i32,
-    pub variance: i32,
+    pub physical_count: BigDecimal,
+    pub system_count: BigDecimal,
+    pub variance: BigDecimal,
     pub checked_by: Option<Uuid>,
     pub status: String,
     pub notes: Option<String>,
@@ -19,8 +20,8 @@ impl StockOpname {
     pub fn new(
         warehouse_id: Uuid,
         product_id: Uuid,
-        physical_count: i32,
-        system_count: i32,
+        physical_count: BigDecimal,
+        system_count: BigDecimal,
         checked_by: Option<Uuid>,
         notes: Option<String>,
     ) -> Result<Self, StockOpnameError> {
@@ -34,9 +35,9 @@ impl StockOpname {
             id: Uuid::now_v7(),
             warehouse_id,
             product_id,
-            physical_count,
-            system_count,
-            variance: physical_count - system_count,
+            physical_count: physical_count.clone(),
+            system_count: system_count.clone(),
+            variance: &physical_count - &system_count,
             checked_by,
             status: "pending".to_string(),
             notes,

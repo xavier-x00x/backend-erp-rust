@@ -130,7 +130,7 @@ async fn stock_opname_crud() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(json["data"]["id"].as_str().is_some());
-    assert_eq!(json["data"]["variance"], 2);
+    assert_eq!(json["data"]["variance"], "2");
     assert_eq!(json["data"]["status"], "pending");
     let req = Request::builder()
         .method("GET")

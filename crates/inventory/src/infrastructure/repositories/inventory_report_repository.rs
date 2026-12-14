@@ -275,7 +275,7 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         #[derive(sqlx::FromRow)]
         struct Opn {
             opname_date: PrimitiveDateTime,
-            variance: Option<i32>,
+            variance: Option<bigdecimal::BigDecimal>,
         }
         let opn_rows: Vec<Opn> = sqlx::query_as(
             "SELECT opname_date, variance FROM stock_opnames \
@@ -290,17 +290,20 @@ impl InventoryReportRepository for SqlxInventoryReportRepository {
         .await
         .unwrap_or_default();
         for o in opn_rows {
-            let diff = o.variance.unwrap_or(0);
+            let diff = o
+                .variance
+                .clone()
+                .unwrap_or_else(|| bigdecimal::BigDecimal::from(0));
             let (inq, outq, notes) = if diff > 0 {
                 (
-                    BigDecimal::from(diff),
+                    diff.clone(),
                     BigDecimal::from(0),
                     "Stok Opname (Selisih Lebih)".to_string(),
                 )
             } else if diff < 0 {
                 (
                     BigDecimal::from(0),
-                    BigDecimal::from(-diff),
+                    -diff.clone(),
                     "Stok Opname (Selisih Kurang)".to_string(),
                 )
             } else {

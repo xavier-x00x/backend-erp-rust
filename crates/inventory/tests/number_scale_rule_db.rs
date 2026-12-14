@@ -37,6 +37,9 @@ fn is_quantity(column: &str) -> bool {
         || name.starts_with("qty")
         || name.ends_with("_stock")
         || name == "average_daily_sales"
+        || name == "physical_count"
+        || name == "system_count"
+        || name == "variance"
 }
 
 fn is_percent(column: &str) -> bool {

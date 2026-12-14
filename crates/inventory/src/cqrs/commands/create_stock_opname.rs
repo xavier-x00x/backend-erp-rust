@@ -6,8 +6,8 @@ use uuid::Uuid;
 pub struct CreateStockOpnameCommand {
     pub warehouse_id: Uuid,
     pub product_id: Uuid,
-    pub physical_count: i32,
-    pub system_count: i32,
+    pub physical_count: bigdecimal::BigDecimal,
+    pub system_count: bigdecimal::BigDecimal,
     pub checked_by: Option<Uuid>,
     pub notes: Option<String>,
 }
