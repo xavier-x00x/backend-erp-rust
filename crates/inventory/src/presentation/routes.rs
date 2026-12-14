@@ -857,9 +857,9 @@ async fn approve_stock_opname(
     let id =
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id stock opname tidak valid"))?;
     let opname_repo = SqlxStockOpnameRepository::new(state.pool.clone());
-    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
+    let inventory_repo = SqlxInventoryStockRepository::new(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    let item = ApproveStockOpnameHandler::new(&opname_repo, &stock_repo)
+    let item = ApproveStockOpnameHandler::new(&opname_repo, &inventory_repo)
         .handle(
             &mut uow,
             ApproveStockOpnameCommand {

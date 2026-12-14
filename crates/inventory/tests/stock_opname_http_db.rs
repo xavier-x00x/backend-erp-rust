@@ -160,12 +160,15 @@ async fn stock_opname_crud() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["data"]["status"], "approved");
-    let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(stock, 2);
+    let stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT quantity FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stock, bigdecimal::BigDecimal::from(2));
 
     // setujui dua kali harus 409
     let req = Request::builder()

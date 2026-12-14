@@ -1,7 +1,11 @@
 use crate::{
     domain::stock_opname::StockOpname,
-    ports::{stock_opname_repository::StockOpnameRepository, stock_repository::StockRepository},
+    ports::{
+        inventory_stock_repository::InventoryStockRepository,
+        stock_opname_repository::StockOpnameRepository,
+    },
 };
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -12,17 +16,17 @@ pub struct ApproveStockOpnameCommand {
 
 pub struct ApproveStockOpnameHandler<'a> {
     opname_repo: &'a dyn StockOpnameRepository,
-    stock_repo: &'a dyn StockRepository,
+    inventory_repo: &'a dyn InventoryStockRepository,
 }
 
 impl<'a> ApproveStockOpnameHandler<'a> {
     pub fn new(
         opname_repo: &'a dyn StockOpnameRepository,
-        stock_repo: &'a dyn StockRepository,
+        inventory_repo: &'a dyn InventoryStockRepository,
     ) -> Self {
         Self {
             opname_repo,
-            stock_repo,
+            inventory_repo,
         }
     }
 
@@ -42,28 +46,20 @@ impl<'a> ApproveStockOpnameHandler<'a> {
             return Err(AppError::conflict("stok opname sudah disetujui"));
         }
 
-        use bigdecimal::{RoundingMode, ToPrimitive};
         if item.variance > 0 {
-            let units = item
-                .variance
-                .with_scale_round(0, RoundingMode::HalfUp)
-                .to_i32()
-                .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas terlalu besar")))?;
-            if units > 0 {
-                self.stock_repo
-                    .add_stock(uow, item.product_id, units)
-                    .await?;
-            }
+            self.inventory_repo
+                .update_stock(
+                    uow,
+                    item.warehouse_id,
+                    item.product_id,
+                    item.variance.clone(),
+                    BigDecimal::from(0),
+                )
+                .await?;
         } else if item.variance < 0 {
-            let units = (-&item.variance)
-                .with_scale_round(0, RoundingMode::HalfUp)
-                .to_i32()
-                .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas terlalu besar")))?;
-            if units > 0 {
-                self.stock_repo
-                    .reduce_stock(uow, item.product_id, units)
-                    .await?;
-            }
+            self.inventory_repo
+                .deduct_stock(uow, item.warehouse_id, item.product_id, -&item.variance)
+                .await?;
         }
 
         item.approve(cmd.checked_by)
