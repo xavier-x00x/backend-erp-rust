@@ -152,11 +152,12 @@ async fn supplier_dibuat_lewat_proposal() {
 
     let suppliers = SqlxSupplierRepository::new(pool.clone());
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let buat = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "SUPPLIER".into(),
             action_type: ACTION_CREATE.into(),
             proposed_by_id: user,
@@ -171,6 +172,7 @@ async fn supplier_dibuat_lewat_proposal() {
         })
         .await
         .expect("pengajuan supplier baru sukses");
+    uow.commit().await.unwrap();
 
     assert!(buat.reference_number.starts_with("SUP/"));
 
@@ -219,11 +221,12 @@ async fn supplier_diubah_dan_dinonaktifkan_lewat_proposal() {
     suppliers.create(&awal).await.expect("seed supplier sukses");
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let ubah = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "SUPPLIER".into(),
             action_type: ACTION_UPDATE.into(),
             proposed_by_id: user,
@@ -238,6 +241,7 @@ async fn supplier_diubah_dan_dinonaktifkan_lewat_proposal() {
         })
         .await
         .expect("pengajuan ubah supplier sukses");
+    uow.commit().await.unwrap();
 
     assert!(
         ubah.items[0].snapshot_json.is_some(),
@@ -266,20 +270,25 @@ async fn supplier_diubah_dan_dinonaktifkan_lewat_proposal() {
     );
     assert_eq!(setelah.code, kode, "kode lama tetap dipakai");
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let hapus = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "SUPPLIER".into(),
-            action_type: ACTION_DELETE.into(),
-            proposed_by_id: user,
-            reason: Some("nonaktifkan".into()),
-            items: vec![SubmitItem {
-                entity_id: Some(awal.id),
-                action_type: None,
-                payload_json: "{}".into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "SUPPLIER".into(),
+                action_type: ACTION_DELETE.into(),
+                proposed_by_id: user,
+                reason: Some("nonaktifkan".into()),
+                items: vec![SubmitItem {
+                    entity_id: Some(awal.id),
+                    action_type: None,
+                    payload_json: "{}".into(),
+                }],
+            },
+        )
         .await
         .expect("pengajuan nonaktif supplier sukses");
+    uow.commit().await.unwrap();
 
     ApproveProposalHandler::new(&proposals, &registry)
         .handle(ApproveProposalCommand {
@@ -310,11 +319,12 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
 
     let items = SqlxProductSupplierRepository::new(pool.clone());
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let buat = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "PRODUCT_SUPPLIER".into(),
             action_type: ACTION_CREATE.into(),
             proposed_by_id: user,
@@ -329,6 +339,7 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
         })
         .await
         .expect("pengajuan hubungan baru sukses");
+    uow.commit().await.unwrap();
 
     assert!(buat.reference_number.starts_with("PSP/"));
 
@@ -348,8 +359,9 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
     assert_eq!(hubungan[0].lead_time_days, 5);
     let hubungan_id = hubungan[0].id;
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let ubah = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "PRODUCT_SUPPLIER".into(),
             action_type: ACTION_UPDATE.into(),
             proposed_by_id: user,
@@ -364,6 +376,7 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
         })
         .await
         .expect("pengajuan ubah hubungan sukses");
+    uow.commit().await.unwrap();
 
     assert!(
         ubah.items[0].snapshot_json.is_some(),
@@ -395,20 +408,25 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
     );
 
     // ubah sebagian: min order dan harga tidak dikirim, nilainya harus tetap
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let ubah_sebagian = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "PRODUCT_SUPPLIER".into(),
-            action_type: ACTION_UPDATE.into(),
-            proposed_by_id: user,
-            reason: Some("ubah lead time saja".into()),
-            items: vec![SubmitItem {
-                entity_id: Some(hubungan_id),
-                action_type: None,
-                payload_json: r#"{"lead_time_days":11}"#.into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "PRODUCT_SUPPLIER".into(),
+                action_type: ACTION_UPDATE.into(),
+                proposed_by_id: user,
+                reason: Some("ubah lead time saja".into()),
+                items: vec![SubmitItem {
+                    entity_id: Some(hubungan_id),
+                    action_type: None,
+                    payload_json: r#"{"lead_time_days":11}"#.into(),
+                }],
+            },
+        )
         .await
         .expect("pengajuan ubah sebagian sukses");
+    uow.commit().await.unwrap();
 
     ApproveProposalHandler::new(&proposals, &registry)
         .handle(ApproveProposalCommand {
@@ -440,20 +458,25 @@ async fn produk_supplier_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
     assert_eq!(sebagian.product_id, product);
     assert_eq!(sebagian.supplier_id, supplier);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let hapus = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "PRODUCT_SUPPLIER".into(),
-            action_type: ACTION_DELETE.into(),
-            proposed_by_id: user,
-            reason: Some("nonaktifkan hubungan".into()),
-            items: vec![SubmitItem {
-                entity_id: Some(hubungan_id),
-                action_type: None,
-                payload_json: "{}".into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "PRODUCT_SUPPLIER".into(),
+                action_type: ACTION_DELETE.into(),
+                proposed_by_id: user,
+                reason: Some("nonaktifkan hubungan".into()),
+                items: vec![SubmitItem {
+                    entity_id: Some(hubungan_id),
+                    action_type: None,
+                    payload_json: "{}".into(),
+                }],
+            },
+        )
         .await
         .expect("pengajuan nonaktif hubungan sukses");
+    uow.commit().await.unwrap();
 
     ApproveProposalHandler::new(&proposals, &registry)
         .handle(ApproveProposalCommand {
@@ -481,25 +504,30 @@ async fn payload_supplier_rusak_ditolak_saat_pengajuan() {
     let user = seed_user(&pool).await;
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let err = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "SUPPLIER".into(),
-            action_type: ACTION_CREATE.into(),
-            proposed_by_id: user,
-            reason: None,
-            items: vec![SubmitItem {
-                entity_id: None,
-                action_type: None,
-                payload_json: r#"{"code":"MCS-X"}"#.into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "SUPPLIER".into(),
+                action_type: ACTION_CREATE.into(),
+                proposed_by_id: user,
+                reason: None,
+                items: vec![SubmitItem {
+                    entity_id: None,
+                    action_type: None,
+                    payload_json: r#"{"code":"MCS-X"}"#.into(),
+                }],
+            },
+        )
         .await
         .expect_err("payload tanpa nama harus ditolak");
 
     assert!(matches!(err, shared::error::AppError::Validation(_)));
 
+    drop(uow);
     reset(&pool).await;
 }

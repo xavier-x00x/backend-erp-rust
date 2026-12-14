@@ -111,17 +111,22 @@ async fn pengajuan_menyimpan_proposal_dan_nomor_urut_di_database() {
     let user = seed_user(&pool).await;
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let (registry, _) = registry();
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let pertama = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(command(user, r#"{"kode":"A"}"#))
+        .handle(&mut uow, command(user, r#"{"kode":"A"}"#))
         .await
         .expect("pengajuan pertama sukses");
+    uow.commit().await.unwrap();
+
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let kedua = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(command(user, r#"{"kode":"B"}"#))
+        .handle(&mut uow, command(user, r#"{"kode":"B"}"#))
         .await
         .expect("pengajuan kedua sukses");
+    uow.commit().await.unwrap();
 
     assert!(pertama.reference_number.starts_with("SYS/"));
     assert!(pertama.reference_number.ends_with("/00001"));
@@ -138,13 +143,16 @@ async fn pengajuan_menyimpan_proposal_dan_nomor_urut_di_database() {
     assert_eq!(tersimpan.items[0].payload_json, r#"{"kode":"A"}"#);
     assert!(tersimpan.items[0].snapshot_json.is_none());
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let nomor = sequences
         .next_number(
+            &mut uow,
             PREFIX,
             &system::domain::proposal::period_of(jiff::Timestamp::now()),
         )
         .await
         .expect("nomor urut berikutnya sukses");
+    uow.commit().await.unwrap();
     assert_eq!(nomor, 3);
 
     reset(&pool).await;
@@ -159,13 +167,15 @@ async fn persetujuan_menjalankan_item_dan_mengubah_status() {
     let reviewer = seed_user(&pool).await;
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let (registry, processor) = registry();
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let proposal = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(command(user, r#"{"kode":"A"}"#))
+        .handle(&mut uow, command(user, r#"{"kode":"A"}"#))
         .await
         .expect("pengajuan sukses");
+    uow.commit().await.unwrap();
 
     let disetujui = ApproveProposalHandler::new(&proposals, &registry)
         .handle(ApproveProposalCommand {
@@ -209,11 +219,12 @@ async fn pengaju_tidak_dikenal_ditolak_foreign_key() {
     reset(&pool).await;
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let (registry, _) = registry();
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let err = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(command(Uuid::now_v7(), r#"{"kode":"A"}"#))
+        .handle(&mut uow, command(Uuid::now_v7(), r#"{"kode":"A"}"#))
         .await
         .expect_err("pengaju tidak ada harus ditolak");
 
@@ -222,5 +233,6 @@ async fn pengaju_tidak_dikenal_ditolak_foreign_key() {
         AppError::Validation(_) | AppError::Internal(_)
     ));
 
+    drop(uow);
     reset(&pool).await;
 }

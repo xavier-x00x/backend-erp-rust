@@ -40,9 +40,11 @@ impl SqlxProposalRepository {
 
 #[async_trait::async_trait]
 impl ProposalRepository for SqlxProposalRepository {
-    async fn create(&self, proposal: &Proposal) -> Result<(), AppError> {
-        let mut tx = self.pool.begin().await?;
-
+    async fn create(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        proposal: &Proposal,
+    ) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO master_data_proposals (id, reference_number, entity_type, action_type, \
              total_items, status, proposed_by_id, reviewed_by_id, reviewed_at, reason, \
@@ -59,7 +61,7 @@ impl ProposalRepository for SqlxProposalRepository {
         .bind(&proposal.reason)
         .bind(ts_to_sql(proposal.created_at))
         .bind(ts_to_sql(proposal.updated_at))
-        .execute(&mut *tx)
+        .execute(uow.conn())
         .await
         .map_err(|err| map_unique_violation(err, "nomor referensi proposal sudah dipakai"))?;
 
@@ -76,11 +78,9 @@ impl ProposalRepository for SqlxProposalRepository {
             .bind(&item.payload_json)
             .bind(&item.snapshot_json)
             .bind(ts_to_sql(proposal.created_at))
-            .execute(&mut *tx)
+            .execute(uow.conn())
             .await?;
         }
-
-        tx.commit().await?;
 
         Ok(())
     }

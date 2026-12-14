@@ -46,7 +46,11 @@ impl FakeProposalRepository {
 
 #[async_trait::async_trait]
 impl ProposalRepository for FakeProposalRepository {
-    async fn create(&self, proposal: &Proposal) -> Result<(), AppError> {
+    async fn create(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        proposal: &Proposal,
+    ) -> Result<(), AppError> {
         let mut proposals = self.proposals.lock().expect("mutex test tidak poison");
 
         if proposals
@@ -137,7 +141,12 @@ impl FakeNumberSequenceRepository {
 
 #[async_trait::async_trait]
 impl NumberSequenceRepository for FakeNumberSequenceRepository {
-    async fn next_number(&self, prefix: &str, period: &str) -> Result<i32, AppError> {
+    async fn next_number(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        prefix: &str,
+        period: &str,
+    ) -> Result<i32, AppError> {
         let mut counters = self.counters.lock().expect("mutex test tidak poison");
 
         match counters

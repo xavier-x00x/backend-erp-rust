@@ -10,33 +10,39 @@
 //! id baris baru, bukan nomor urut.
 
 use shared::error::AppError;
-use sqlx::MySqlPool;
 
 use crate::ports::number_sequence_repository::NumberSequenceRepository;
 
 /// Penerbit nomor urut berbasis tabel `number_sequences`.
-pub struct SqlxNumberSequenceRepository {
-    pool: MySqlPool,
-}
+pub struct SqlxNumberSequenceRepository {}
 
 impl SqlxNumberSequenceRepository {
-    pub fn new(pool: MySqlPool) -> Self {
-        Self { pool }
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl Default for SqlxNumberSequenceRepository {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
 #[async_trait::async_trait]
 impl NumberSequenceRepository for SqlxNumberSequenceRepository {
-    async fn next_number(&self, prefix: &str, period: &str) -> Result<i32, AppError> {
-        let mut tx = self.pool.begin().await?;
-
+    async fn next_number(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        prefix: &str,
+        period: &str,
+    ) -> Result<i32, AppError> {
         let terakhir: Option<i32> = sqlx::query_scalar(
             "SELECT last_number FROM number_sequences \
              WHERE prefix = ? AND period = ? FOR UPDATE",
         )
         .bind(prefix)
         .bind(period)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(uow.conn())
         .await?;
 
         let nomor = match terakhir {
@@ -54,7 +60,7 @@ impl NumberSequenceRepository for SqlxNumberSequenceRepository {
                 .bind(berikut)
                 .bind(prefix)
                 .bind(period)
-                .execute(&mut *tx)
+                .execute(uow.conn())
                 .await?;
 
                 berikut
@@ -65,14 +71,12 @@ impl NumberSequenceRepository for SqlxNumberSequenceRepository {
                 )
                 .bind(prefix)
                 .bind(period)
-                .execute(&mut *tx)
+                .execute(uow.conn())
                 .await?;
 
                 1
             }
         };
-
-        tx.commit().await?;
 
         Ok(nomor)
     }

@@ -9,5 +9,10 @@ pub trait NumberSequenceRepository: Send + Sync {
     ///
     /// Baris dibuat dengan nilai 1 bila belum ada. Harus aman dipanggil dua
     /// request bersamaan: nilai diambil lewat satu pernyataan atomik.
-    async fn next_number(&self, prefix: &str, period: &str) -> Result<i32, AppError>;
+    async fn next_number(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        prefix: &str,
+        period: &str,
+    ) -> Result<i32, AppError>;
 }

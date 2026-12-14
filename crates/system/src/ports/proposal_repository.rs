@@ -18,7 +18,11 @@ pub struct ProposalFilter {
 #[async_trait::async_trait]
 pub trait ProposalRepository: Send + Sync {
     /// Menyimpan proposal dan seluruh itemnya dalam satu transaksi.
-    async fn create(&self, proposal: &Proposal) -> Result<(), AppError>;
+    async fn create(
+        &self,
+        uow: &mut shared::uow::UnitOfWork<'_>,
+        proposal: &Proposal,
+    ) -> Result<(), AppError>;
 
     /// Mengembalikan `None` jika proposal tidak ada.
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Proposal>, AppError>;

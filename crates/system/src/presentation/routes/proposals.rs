@@ -61,7 +61,7 @@ async fn submit_proposal(
         .map_err(|err| AppError::validation(err.to_string()))?;
 
     let proposals = SqlxProposalRepository::new(state.pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(state.pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
 
     let items = req
         .items
@@ -73,15 +73,20 @@ async fn submit_proposal(
         })
         .collect();
 
+    let mut uow = shared::uow::UnitOfWork::begin(&state.pool).await?;
     let proposal = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: req.entity_type,
-            action_type: req.action_type,
-            proposed_by_id: user.user_id,
-            reason: req.reason,
-            items,
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: req.entity_type,
+                action_type: req.action_type,
+                proposed_by_id: user.user_id,
+                reason: req.reason,
+                items,
+            },
+        )
         .await?;
+    uow.commit().await?;
 
     Ok((
         StatusCode::CREATED,

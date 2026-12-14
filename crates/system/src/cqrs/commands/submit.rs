@@ -1,7 +1,7 @@
 //! Command pengajuan proposal (maker).
 
 use jiff::Timestamp;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 use crate::{
@@ -56,7 +56,11 @@ impl<'a> SubmitProposalHandler<'a> {
     ///
     /// Snapshot hanya diambil untuk `UPDATE` dan `DELETE`, karena hanya dua
     /// aksi itu yang mengubah data yang sudah ada.
-    pub async fn handle(&self, cmd: SubmitProposalCommand) -> Result<Proposal, AppError> {
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: SubmitProposalCommand,
+    ) -> Result<Proposal, AppError> {
         let entity_type = normalize_entity_type(&cmd.entity_type)
             .map_err(|err| AppError::validation(err.to_string()))?;
         let processor = self.registry.get(&entity_type)?;
@@ -90,7 +94,7 @@ impl<'a> SubmitProposalHandler<'a> {
 
         let prefix = entity_prefix(&entity_type);
         let period = period_of(Timestamp::now());
-        let nomor = self.sequences.next_number(&prefix, &period).await?;
+        let nomor = self.sequences.next_number(uow, &prefix, &period).await?;
         let reference_number = format_reference_number(&prefix, &period, nomor);
 
         let proposal = Proposal::new(
@@ -103,7 +107,7 @@ impl<'a> SubmitProposalHandler<'a> {
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 
-        self.proposals.create(&proposal).await?;
+        self.proposals.create(uow, &proposal).await?;
 
         Ok(proposal)
     }
@@ -144,10 +148,11 @@ mod tests {
     async fn pengajuan_menyimpan_proposal_dengan_nomor_referensi() {
         let proposals = FakeProposalRepository::new();
         let sequences = FakeNumberSequenceRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let (registry, processor) = registry();
 
         let proposal = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-            .handle(command())
+            .handle(&mut uow, command())
             .await
             .expect("pengajuan harus sukses");
 
@@ -166,11 +171,18 @@ mod tests {
     async fn pengajuan_kedua_mendapat_nomor_berikutnya() {
         let proposals = FakeProposalRepository::new();
         let sequences = FakeNumberSequenceRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let (registry, _) = registry();
         let handler = SubmitProposalHandler::new(&proposals, &sequences, &registry);
 
-        let pertama = handler.handle(command()).await.expect("pengajuan sukses");
-        let kedua = handler.handle(command()).await.expect("pengajuan sukses");
+        let pertama = handler
+            .handle(&mut uow, command())
+            .await
+            .expect("pengajuan sukses");
+        let kedua = handler
+            .handle(&mut uow, command())
+            .await
+            .expect("pengajuan sukses");
 
         assert!(pertama.reference_number.ends_with("/00001"));
         assert!(kedua.reference_number.ends_with("/00002"));
@@ -180,6 +192,7 @@ mod tests {
     async fn update_mengambil_snapshot_data_lama() {
         let proposals = FakeProposalRepository::new();
         let sequences = FakeNumberSequenceRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let (registry, _) = registry();
         let entity_id = Uuid::now_v7();
         let mut cmd = command();
@@ -191,7 +204,7 @@ mod tests {
         }];
 
         let proposal = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-            .handle(cmd)
+            .handle(&mut uow, cmd)
             .await
             .expect("pengajuan update sukses");
 
@@ -206,12 +219,13 @@ mod tests {
     async fn entity_tanpa_pemroses_ditolak() {
         let proposals = FakeProposalRepository::new();
         let sequences = FakeNumberSequenceRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let (registry, _) = registry();
         let mut cmd = command();
         cmd.entity_type = "CUSTOMER".into();
 
         let err = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-            .handle(cmd)
+            .handle(&mut uow, cmd)
             .await
             .expect_err("entity tanpa pemroses harus ditolak");
 
@@ -223,12 +237,13 @@ mod tests {
     async fn payload_bukan_json_ditolak_sebelum_disimpan() {
         let proposals = FakeProposalRepository::new();
         let sequences = FakeNumberSequenceRepository::new();
+        let mut uow = shared::uow::UnitOfWork::test_unit_of_work().await;
         let (registry, _) = registry();
         let mut cmd = command();
         cmd.items[0].payload_json = "bukan json".into();
 
         let err = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-            .handle(cmd)
+            .handle(&mut uow, cmd)
             .await
             .expect_err("payload rusak harus ditolak");
 

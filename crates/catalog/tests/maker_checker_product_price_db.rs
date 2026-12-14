@@ -150,11 +150,12 @@ async fn harga_produk_dibuat_diubah_dan_dihapus_lewat_proposal() {
 
     let prices = SqlxProductPriceRepository::new(pool.clone());
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let buat = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "PRODUCT_PRICE".into(),
             action_type: ACTION_CREATE.into(),
             proposed_by_id: user,
@@ -169,6 +170,7 @@ async fn harga_produk_dibuat_diubah_dan_dihapus_lewat_proposal() {
         })
         .await
         .expect("pengajuan harga baru sukses");
+    uow.commit().await.unwrap();
 
     assert!(buat.reference_number.starts_with("PRC/"));
 
@@ -188,8 +190,9 @@ async fn harga_produk_dibuat_diubah_dan_dihapus_lewat_proposal() {
     assert_eq!(harga[0].sell_price.to_string(), "12500.50");
     let harga_id = harga[0].id;
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let ubah = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
+        .handle(&mut uow, SubmitProposalCommand {
             entity_type: "PRODUCT_PRICE".into(),
             action_type: ACTION_UPDATE.into(),
             proposed_by_id: user,
@@ -204,6 +207,7 @@ async fn harga_produk_dibuat_diubah_dan_dihapus_lewat_proposal() {
         })
         .await
         .expect("pengajuan perubahan harga sukses");
+    uow.commit().await.unwrap();
 
     assert!(
         ubah.items[0].snapshot_json.is_some(),
@@ -226,20 +230,25 @@ async fn harga_produk_dibuat_diubah_dan_dihapus_lewat_proposal() {
     assert_eq!(setelah.sell_price.to_string(), "13000.00");
     assert_eq!(setelah.markup_pct.to_string(), "15.00");
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let hapus = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "PRODUCT_PRICE".into(),
-            action_type: ACTION_DELETE.into(),
-            proposed_by_id: user,
-            reason: Some("hapus harga".into()),
-            items: vec![SubmitItem {
-                entity_id: Some(harga_id),
-                action_type: None,
-                payload_json: "{}".into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "PRODUCT_PRICE".into(),
+                action_type: ACTION_DELETE.into(),
+                proposed_by_id: user,
+                reason: Some("hapus harga".into()),
+                items: vec![SubmitItem {
+                    entity_id: Some(harga_id),
+                    action_type: None,
+                    payload_json: "{}".into(),
+                }],
+            },
+        )
         .await
         .expect("pengajuan hapus harga sukses");
+    uow.commit().await.unwrap();
 
     ApproveProposalHandler::new(&proposals, &registry)
         .handle(ApproveProposalCommand {
@@ -269,25 +278,30 @@ async fn payload_harga_produk_tidak_valid_ditolak_saat_pengajuan() {
     let user = seed_user(&pool).await;
 
     let proposals = SqlxProposalRepository::new(pool.clone());
-    let sequences = SqlxNumberSequenceRepository::new(pool.clone());
+    let sequences = SqlxNumberSequenceRepository::new();
     let registry = registry(&pool);
 
+    let mut uow = shared::uow::UnitOfWork::begin(&pool).await.unwrap();
     let err = SubmitProposalHandler::new(&proposals, &sequences, &registry)
-        .handle(SubmitProposalCommand {
-            entity_type: "PRODUCT_PRICE".into(),
-            action_type: ACTION_CREATE.into(),
-            proposed_by_id: user,
-            reason: None,
-            items: vec![SubmitItem {
-                entity_id: None,
-                action_type: None,
-                payload_json: r#"{"sell_price":""}"#.into(),
-            }],
-        })
+        .handle(
+            &mut uow,
+            SubmitProposalCommand {
+                entity_type: "PRODUCT_PRICE".into(),
+                action_type: ACTION_CREATE.into(),
+                proposed_by_id: user,
+                reason: None,
+                items: vec![SubmitItem {
+                    entity_id: None,
+                    action_type: None,
+                    payload_json: r#"{"sell_price":""}"#.into(),
+                }],
+            },
+        )
         .await
         .expect_err("payload tanpa harga jual harus ditolak");
 
     assert!(matches!(err, shared::error::AppError::Validation(_)));
 
+    drop(uow);
     reset(&pool).await;
 }

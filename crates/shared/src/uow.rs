@@ -33,4 +33,15 @@ impl<'a> UnitOfWork<'a> {
         self.tx.rollback().await?;
         Ok(())
     }
+
+    /// Pembantu test: unit of work ke database uji lokal.
+    ///
+    /// Hanya untuk pengujian; jangan dipakai di kode produksi.
+    pub async fn test_unit_of_work() -> Self {
+        let pool = sqlx::MySqlPool::connect("mysql://root@127.0.0.1:3306/noto_test")
+            .await
+            .expect("koneksi db uji");
+        let pool = Box::leak(Box::new(pool));
+        Self::begin(pool).await.expect("mulai uow uji")
+    }
 }
