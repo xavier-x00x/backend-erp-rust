@@ -302,11 +302,10 @@ async fn over_receive_disetujui_dengan_pin() {
     let supplier_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
     let product_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO products (id, sku, name, stock_quantity) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
         .bind(&product_id)
         .bind("SKU-OVR-1")
         .bind("Produk Over")
-        .bind(0)
         .execute(&pool)
         .await
         .expect("seed produk harus sukses");

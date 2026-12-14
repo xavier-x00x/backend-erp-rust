@@ -249,7 +249,6 @@ async fn put_product_mengembalikan_200_dan_memperbarui() {
                 "brand_id": null,
                 "price": "200",
                 "cost_price": "150",
-                "stock_quantity": 5,
                 "is_tracked": false,
                 "is_active": false
             })
@@ -267,7 +266,6 @@ async fn put_product_mengembalikan_200_dan_memperbarui() {
         .expect("produk harus ada");
     assert_eq!(tersimpan.sku, "SKU-002");
     assert_eq!(tersimpan.name, "Produk B");
-    assert_eq!(tersimpan.stock_quantity, 5);
     assert!(!tersimpan.is_tracked);
     assert!(!tersimpan.is_active);
 }
@@ -755,7 +753,6 @@ async fn put_dengan_id_relasi_tidak_ada_mengembalikan_422() {
                 "brand_id": null,
                 "price": "10",
                 "cost_price": null,
-                "stock_quantity": 0,
                 "is_tracked": true,
                 "is_active": true
             }),

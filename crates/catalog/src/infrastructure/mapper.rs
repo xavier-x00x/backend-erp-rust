@@ -122,7 +122,6 @@ impl TryFrom<ProductRow> for Product {
             brand_id,
             price: row.price,
             cost_price: row.cost_price,
-            stock_quantity: row.stock_quantity,
             is_active: row.is_active,
             is_tracked: row.is_tracked,
             created_at: sql_to_ts(row.created_at)?,

@@ -21,7 +21,6 @@ pub struct Product {
     pub brand_id: Option<Uuid>,
     pub price: BigDecimal,
     pub cost_price: Option<BigDecimal>,
-    pub stock_quantity: i32,
     pub is_active: bool,
     pub is_tracked: bool,
     pub created_at: Timestamp,
@@ -39,7 +38,6 @@ impl Product {
         brand_id: Option<Uuid>,
         price: BigDecimal,
         cost_price: Option<BigDecimal>,
-        stock_quantity: i32,
         is_tracked: bool,
     ) -> Result<Self, ProductError> {
         let sku = sku.into().trim().to_string();
@@ -68,10 +66,6 @@ impl Product {
             return Err(ProductError::NegativeCostPrice);
         }
 
-        if stock_quantity < 0 {
-            return Err(ProductError::NegativeStock);
-        }
-
         let description = description
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
@@ -87,7 +81,6 @@ impl Product {
             brand_id,
             price,
             cost_price,
-            stock_quantity,
             is_active: true,
             is_tracked,
             created_at: now,
@@ -112,7 +105,6 @@ impl Product {
         brand_id: Option<Uuid>,
         price: BigDecimal,
         cost_price: Option<BigDecimal>,
-        stock_quantity: i32,
         is_tracked: bool,
         is_active: bool,
     ) -> Result<(), ProductError> {
@@ -142,10 +134,6 @@ impl Product {
             return Err(ProductError::NegativeCostPrice);
         }
 
-        if stock_quantity < 0 {
-            return Err(ProductError::NegativeStock);
-        }
-
         let description = description
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
@@ -157,7 +145,6 @@ impl Product {
         self.brand_id = brand_id;
         self.price = price;
         self.cost_price = cost_price;
-        self.stock_quantity = stock_quantity;
         self.is_tracked = is_tracked;
         self.is_active = is_active;
         self.updated_at = Timestamp::now();
@@ -181,8 +168,6 @@ pub enum ProductError {
     NegativePrice,
     #[error("harga pokok tidak boleh negatif")]
     NegativeCostPrice,
-    #[error("stok tidak boleh negatif")]
-    NegativeStock,
 }
 
 #[cfg(test)]
@@ -201,7 +186,6 @@ mod tests {
             None,
             BigDecimal::from_str("12500.50").expect("desimal valid"),
             Some(BigDecimal::from_str("10000.00").expect("desimal valid")),
-            5,
             true,
         )
         .expect("data valid");
@@ -222,7 +206,6 @@ mod tests {
             None,
             None,
             BigDecimal::from(0),
-            None,
             0,
             true,
         )
@@ -239,7 +222,6 @@ mod tests {
             None,
             None,
             None,
-            BigDecimal::from(-1),
             None,
             0,
             true,

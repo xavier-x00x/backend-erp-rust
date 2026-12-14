@@ -11,7 +11,7 @@ pub mod production_plan_repository;
 pub mod stock_adjustment_repository;
 pub mod stock_disposal_repository;
 pub mod stock_opname_repository;
-pub mod stock_repository;
+
 pub mod stock_transfer_planning_repository;
 pub mod stock_transfer_repository;
 pub use inventory_report_repository::InventoryReportRepository;
@@ -22,7 +22,7 @@ pub use production_plan_repository::ProductionPlanRepository;
 pub use stock_adjustment_repository::StockAdjustmentRepository;
 pub use stock_disposal_repository::StockDisposalRepository;
 pub use stock_opname_repository::StockOpnameRepository;
-pub use stock_repository::StockRepository;
+
 pub use stock_transfer_planning_repository::StockTransferPlanningRepository;
 pub use stock_transfer_repository::StockTransferRepository;
 pub use store_repository::StoreRepository;

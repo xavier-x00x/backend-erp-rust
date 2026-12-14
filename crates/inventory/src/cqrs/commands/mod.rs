@@ -1,4 +1,4 @@
-pub mod add_stock;
+
 pub mod approve_production_plan;
 pub mod approve_stock_opname;
 pub mod approve_stock_transfer_planning;
@@ -21,7 +21,7 @@ pub mod delete_work_center;
 pub mod ignore_production_plan;
 pub mod ignore_stock_transfer_planning;
 pub mod receive_stock_transfer;
-pub mod reduce_stock;
+
 pub mod ship_stock_transfer;
 pub mod update_production_batch_status;
 pub mod update_production_plan;

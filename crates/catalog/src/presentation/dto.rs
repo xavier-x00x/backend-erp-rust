@@ -234,8 +234,6 @@ pub struct CreateProductRequest {
     pub price: String,
     /// Harga pokok (opsional) sebagai string.
     pub cost_price: Option<String>,
-    #[serde(default)]
-    pub stock_quantity: Option<i32>,
     #[serde(default = "default_true")]
     pub is_tracked: bool,
 }
@@ -266,7 +264,6 @@ pub struct ProductResponse {
     pub brand_id: Option<Uuid>,
     pub price: String,
     pub cost_price: Option<String>,
-    pub stock_quantity: i32,
     pub is_active: bool,
     pub is_tracked: bool,
     pub created_at: String,
@@ -284,7 +281,6 @@ impl From<&Product> for ProductResponse {
             brand_id: product.brand_id,
             price: product.price.to_string(),
             cost_price: product.cost_price.as_ref().map(ToString::to_string),
-            stock_quantity: product.stock_quantity,
             is_active: product.is_active,
             is_tracked: product.is_tracked,
             created_at: product.created_at.to_string(),
@@ -650,7 +646,6 @@ pub struct UpdateProductRequest {
     pub brand_id: Option<Uuid>,
     pub price: String,
     pub cost_price: Option<String>,
-    pub stock_quantity: i32,
     pub is_tracked: bool,
     pub is_active: bool,
 }

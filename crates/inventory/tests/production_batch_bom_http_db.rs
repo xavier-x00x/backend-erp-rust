@@ -81,13 +81,12 @@ async fn production_batch_consumes_bom() {
         .unwrap();
     for (id, sku) in [(&parent_id, "PARENT"), (&component_id, "COMP")] {
         sqlx::query(
-            "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
         )
         .bind(id)
         .bind(sku)
         .bind(sku)
         .bind(10.0)
-        .bind(0)
         .execute(&mut *conn)
         .await
         .unwrap();
@@ -226,13 +225,12 @@ async fn production_batch_completion_processes_all_outputs() {
         (&c2, "C2", 50),
     ] {
         sqlx::query(
-            "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
         )
         .bind(id)
         .bind(sku)
         .bind(sku)
         .bind(10.0)
-        .bind(stock)
         .execute(&pool)
         .await
         .unwrap();
@@ -381,13 +379,12 @@ async fn production_batch_completion_uses_requested_quantity_for_all_outputs() {
         .unwrap();
     for (id, sku) in [(&p1, "P1"), (&p2, "P2")] {
         sqlx::query(
-            "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
         )
         .bind(id)
         .bind(sku)
         .bind(sku)
         .bind(10.0)
-        .bind(0)
         .execute(&pool)
         .await
         .unwrap();
@@ -546,13 +543,12 @@ async fn production_batch_completion_keeps_fractional_stock_in_inventory() {
         .await
         .unwrap();
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
     )
     .bind(&product_id)
     .bind("P1")
     .bind("P1")
     .bind(10.0)
-    .bind(0)
     .execute(&pool)
     .await
     .unwrap();

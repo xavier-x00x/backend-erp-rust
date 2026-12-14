@@ -110,8 +110,8 @@ async fn seed_refs(pool: &MySqlPool) -> (Uuid, Uuid, Uuid) {
         .expect("insert daftar harga uji sukses");
 
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity, is_active, is_tracked) \
-         VALUES (?, ?, 'Produk Harga Uji', 1000.00, 0, TRUE, TRUE)",
+        "INSERT INTO products (id, sku, name, price, is_active, is_tracked) \
+         VALUES (?, ?, 'Produk Harga Uji', 1000.00, TRUE, TRUE)",
     )
     .bind(product.to_string())
     .bind(format!("MPP-{product}"))

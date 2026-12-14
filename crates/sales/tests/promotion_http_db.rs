@@ -41,8 +41,8 @@ async fn reset_all(pool: &MySqlPool) {
 async fn seed_product(pool: &MySqlPool) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity, is_active) \
-         VALUES (?, ?, 'Produk Promo', 10000, 10, TRUE)",
+        "INSERT INTO products (id, sku, name, price, is_active) \
+         VALUES (?, ?, 'Produk Promo', 10000, TRUE)",
     )
     .bind(id.to_string())
     .bind(format!("SKU-PROMO-{id}"))

@@ -153,7 +153,7 @@ async fn produk_dibuat_diubah_dan_dinonaktifkan_lewat_proposal() {
                 entity_id: Some(produk.id),
                 action_type: None,
                 payload_json: format!(
-                    r#"{{"sku":"{sku}","name":"Nama Baru","price":"13000.00","stock_quantity":0,"is_tracked":true,"is_active":true}}"#
+                    r#"{{"sku":"{sku}","name":"Nama Baru","price":"13000.00","is_tracked":true,"is_active":true}}"#
                 ),
             }],
         })

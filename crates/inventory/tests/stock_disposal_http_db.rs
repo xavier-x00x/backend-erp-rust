@@ -100,7 +100,7 @@ async fn stock_disposal_crud() {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
     )
     .bind(&product_id)
     .bind("P1")

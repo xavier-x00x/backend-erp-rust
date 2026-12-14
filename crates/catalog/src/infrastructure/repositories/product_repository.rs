@@ -29,7 +29,7 @@ impl ProductRepository for SqlxProductRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Product>, AppError> {
         let row = sqlx::query_as::<_, ProductRow>(
             "SELECT id, sku, name, description, category_id, brand_id, price, cost_price, \
-             stock_quantity, is_active, is_tracked, created_at, updated_at \
+             is_active, is_tracked, created_at, updated_at \
              FROM products WHERE id = ?",
         )
         .bind(id.to_string())
@@ -42,7 +42,7 @@ impl ProductRepository for SqlxProductRepository {
     async fn find_by_sku(&self, sku: &str) -> Result<Option<Product>, AppError> {
         let row = sqlx::query_as::<_, ProductRow>(
             "SELECT id, sku, name, description, category_id, brand_id, price, cost_price, \
-             stock_quantity, is_active, is_tracked, created_at, updated_at \
+             is_active, is_tracked, created_at, updated_at \
              FROM products WHERE sku = ? LIMIT 1",
         )
         .bind(sku.trim())
@@ -67,7 +67,7 @@ impl ProductRepository for SqlxProductRepository {
 
         let rows = sqlx::query_as::<_, ProductRow>(
             "SELECT id, sku, name, description, category_id, brand_id, price, cost_price, \
-             stock_quantity, is_active, is_tracked, created_at, updated_at \
+             is_active, is_tracked, created_at, updated_at \
              FROM products \
              WHERE (? IS NULL OR category_id = ?) \
                AND (? IS NULL OR brand_id = ?) \
@@ -126,8 +126,8 @@ impl ProductRepository for SqlxProductRepository {
     async fn create(&self, product: &Product) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO products (id, sku, name, description, category_id, brand_id, price, \
-             cost_price, stock_quantity, is_active, is_tracked, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             cost_price, is_active, is_tracked, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(product.id.to_string())
         .bind(&product.sku)
@@ -137,7 +137,6 @@ impl ProductRepository for SqlxProductRepository {
         .bind(product.brand_id.map(|id| id.to_string()))
         .bind(&product.price)
         .bind(&product.cost_price)
-        .bind(product.stock_quantity)
         .bind(product.is_active)
         .bind(product.is_tracked)
         .bind(ts_to_sql(product.created_at))
@@ -161,7 +160,7 @@ impl ProductRepository for SqlxProductRepository {
     async fn update(&self, product: &Product) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE products SET sku = ?, name = ?, description = ?, category_id = ?, brand_id = ?, \
-             price = ?, cost_price = ?, stock_quantity = ?, is_active = ?, is_tracked = ?, updated_at = ? WHERE id = ?",
+             price = ?, cost_price = ?, is_active = ?, is_tracked = ?, updated_at = ? WHERE id = ?",
         )
         .bind(&product.sku)
         .bind(&product.name)
@@ -170,7 +169,6 @@ impl ProductRepository for SqlxProductRepository {
         .bind(product.brand_id.map(|id| id.to_string()))
         .bind(&product.price)
         .bind(&product.cost_price)
-        .bind(product.stock_quantity)
         .bind(product.is_active)
         .bind(product.is_tracked)
         .bind(ts_to_sql(product.updated_at))

@@ -106,8 +106,8 @@ async fn seed_product_and_supplier(pool: &MySqlPool) -> (Uuid, Uuid) {
     let supplier = Uuid::now_v7();
 
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity, is_active, is_tracked) \
-         VALUES (?, ?, 'Produk Uji Hubungan', 1000.00, 0, TRUE, TRUE)",
+        "INSERT INTO products (id, sku, name, price, is_active, is_tracked) \
+         VALUES (?, ?, 'Produk Uji Hubungan', 1000.00, TRUE, TRUE)",
     )
     .bind(product.to_string())
     .bind(format!("MCS-{product}"))

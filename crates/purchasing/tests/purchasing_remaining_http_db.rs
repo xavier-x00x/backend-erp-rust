@@ -107,11 +107,10 @@ async fn purchasing_remaining_http() {
     let supplier_id = response["data"]["id"].as_str().unwrap().to_string();
 
     let product_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO products (id, sku, name, stock_quantity) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
         .bind(&product_id)
         .bind("SKU-RPT-1")
         .bind("Produk RPT")
-        .bind(0)
         .execute(&pool)
         .await
         .expect("seed produk");
@@ -326,7 +325,7 @@ async fn purchasing_remaining_http() {
     .expect("set param planning");
 
     // stok 0 agar <= ROP
-    sqlx::query("UPDATE products SET stock_quantity = 0 WHERE id = ?")
+    sqlx::query("DELETE FROM inventory_stocks WHERE product_id = ?")
         .bind(&product_id)
         .execute(&pool)
         .await
@@ -453,11 +452,10 @@ async fn purchasing_remaining_negative_http() {
     let supplier_id = response["data"]["id"].as_str().unwrap().to_string();
 
     let product_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO products (id, sku, name, stock_quantity) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
         .bind(&product_id)
         .bind("SKU-RPT-2")
         .bind("Produk Neg")
-        .bind(0)
         .execute(&pool)
         .await
         .expect("seed produk");

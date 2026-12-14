@@ -16,7 +16,6 @@ pub struct CreateProductCommand {
     pub brand_id: Option<Uuid>,
     pub price: BigDecimal,
     pub cost_price: Option<BigDecimal>,
-    pub stock_quantity: i32,
     pub is_tracked: bool,
 }
 
@@ -40,7 +39,6 @@ impl<'a> CreateProductHandler<'a> {
             cmd.brand_id,
             cmd.price,
             cmd.cost_price,
-            cmd.stock_quantity,
             cmd.is_tracked,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
@@ -76,7 +74,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from_str("12500.50").expect("desimal valid"),
                 cost_price: Some(BigDecimal::from_str("10000.00").expect("desimal valid")),
-                stock_quantity: 5,
                 is_tracked: true,
             })
             .await
@@ -101,7 +98,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from(0),
                 cost_price: None,
-                stock_quantity: 0,
                 is_tracked: true,
             })
             .await
@@ -125,7 +121,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from(10),
                 cost_price: None,
-                stock_quantity: 0,
                 is_tracked: true,
             })
             .await
@@ -140,7 +135,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from(12),
                 cost_price: None,
-                stock_quantity: 0,
                 is_tracked: true,
             })
             .await

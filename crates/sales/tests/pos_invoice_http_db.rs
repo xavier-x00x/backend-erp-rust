@@ -134,13 +134,12 @@ async fn seed_session(pool: &MySqlPool, status: &str) -> (Uuid, Uuid) {
 async fn seed_product(pool: &MySqlPool, sku: &str, price: &str, stock: i32) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO products (id, sku, name, price, stock_quantity, is_active) \
-         VALUES (?, ?, 'Produk Uji', ?, ?, TRUE)",
+        "INSERT INTO products (id, sku, name, price, is_active) \
+         VALUES (?, ?, 'Produk Uji', ?, TRUE)",
     )
     .bind(id.to_string())
     .bind(sku)
     .bind(BigDecimal::from_str(price).expect("harga valid"))
-    .bind(stock)
     .execute(pool)
     .await
     .expect("seed produk");

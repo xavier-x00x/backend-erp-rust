@@ -110,7 +110,6 @@ impl ProposalProcessor for CatalogProposalProcessor {
             brand_id: req.brand_id,
             price: parse_decimal(&req.price, "harga")?,
             cost_price: None,
-            stock_quantity: req.stock_quantity.unwrap_or(0),
             is_tracked: req.is_tracked,
         };
         cmd.cost_price = req
@@ -139,7 +138,6 @@ impl ProposalProcessor for CatalogProposalProcessor {
             brand_id: req.brand_id,
             price: parse_decimal(&req.price, "harga")?,
             cost_price: None,
-            stock_quantity: req.stock_quantity,
             is_tracked: req.is_tracked,
             is_active: req.is_active,
         };

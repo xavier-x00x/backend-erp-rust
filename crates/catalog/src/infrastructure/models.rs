@@ -135,7 +135,6 @@ pub struct ProductRow {
     pub brand_id: Option<String>,
     pub price: bigdecimal::BigDecimal,
     pub cost_price: Option<bigdecimal::BigDecimal>,
-    pub stock_quantity: i32,
     pub is_active: bool,
     pub is_tracked: bool,
     pub created_at: PrimitiveDateTime,

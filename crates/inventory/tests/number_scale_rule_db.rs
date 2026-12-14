@@ -13,7 +13,6 @@ const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
 /// Kolom kuantitas lama yang masih `INT`. Hapus entri saat modulnya
 /// dimigrasikan (lihat `docs/decimal-migration-plan.md`).
 const LEGACY_INT_QUANTITIES: &[(&str, &str)] = &[
-    ("products", "stock_quantity"),
     ("promotion_usage_logs", "qty_used"),
 ];
 

@@ -17,7 +17,6 @@ pub struct UpdateProductCommand {
     pub brand_id: Option<Uuid>,
     pub price: BigDecimal,
     pub cost_price: Option<BigDecimal>,
-    pub stock_quantity: i32,
     pub is_tracked: bool,
     pub is_active: bool,
 }
@@ -55,7 +54,6 @@ impl<'a> UpdateProductHandler<'a> {
                 cmd.brand_id,
                 cmd.price,
                 cmd.cost_price,
-                cmd.stock_quantity,
                 cmd.is_tracked,
                 cmd.is_active,
             )
@@ -85,7 +83,6 @@ mod tests {
             None,
             BigDecimal::from_str("100").expect("desimal valid"),
             None,
-            0,
             true,
         )
         .expect("data valid");
@@ -101,7 +98,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from_str("200").expect("desimal valid"),
                 cost_price: Some(BigDecimal::from_str("150").expect("desimal valid")),
-                stock_quantity: 5,
                 is_tracked: false,
                 is_active: false,
             })
@@ -110,7 +106,6 @@ mod tests {
 
         assert_eq!(hasil.sku, "SKU-002");
         assert_eq!(hasil.name, "Produk B");
-        assert_eq!(hasil.stock_quantity, 5);
         assert!(!hasil.is_tracked);
         assert!(!hasil.is_active);
     }
@@ -126,7 +121,6 @@ mod tests {
             None,
             BigDecimal::from(0),
             None,
-            0,
             true,
         )
         .expect("data valid");
@@ -138,7 +132,6 @@ mod tests {
             None,
             BigDecimal::from(0),
             None,
-            0,
             true,
         )
         .expect("data valid");
@@ -155,7 +148,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from(0),
                 cost_price: None,
-                stock_quantity: 0,
                 is_tracked: true,
                 is_active: true,
             })
@@ -179,7 +171,6 @@ mod tests {
                 brand_id: None,
                 price: BigDecimal::from(0),
                 cost_price: None,
-                stock_quantity: 0,
                 is_tracked: true,
                 is_active: true,
             })

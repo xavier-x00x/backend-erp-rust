@@ -73,7 +73,7 @@ async fn seed_user(pool: &MySqlPool) -> Uuid {
 
 async fn seed_product(pool: &MySqlPool, sku: &str, price: &str, warehouse_id: Uuid) -> Uuid {
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO products (id, sku, name, price, is_active, stock_quantity) VALUES (?, ?, 'Produk Uji', ?, TRUE, 100)")
+    sqlx::query("INSERT INTO products (id, sku, name, price, is_active) VALUES (?, ?, 'Produk Uji', ?, TRUE)")
         .bind(id.to_string())
         .bind(sku)
         .bind(price)

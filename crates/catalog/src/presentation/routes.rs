@@ -569,7 +569,6 @@ async fn create_product(
             brand_id: req.brand_id,
             price,
             cost_price,
-            stock_quantity: req.stock_quantity.unwrap_or(0),
             is_tracked: req.is_tracked,
         })
         .await?;
@@ -1322,7 +1321,6 @@ async fn update_product(
             brand_id: req.brand_id,
             price,
             cost_price,
-            stock_quantity: req.stock_quantity,
             is_tracked: req.is_tracked,
             is_active: req.is_active,
         })

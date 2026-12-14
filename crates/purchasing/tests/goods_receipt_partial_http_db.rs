@@ -227,7 +227,7 @@ async fn penerimaan_parsial_lalu_sisa_http() {
     let supplier_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
     let product_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO products (id, sku, name, stock_quantity) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
         .bind(&product_id)
         .bind("SKU-PRP-1")
         .bind("Produk Parsial")
