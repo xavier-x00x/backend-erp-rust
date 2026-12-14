@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 pub struct ApprovePlanningCommand {
     pub id: Uuid,
-    pub order_qty: Option<i32>,
+    pub order_qty: Option<BigDecimal>,
     pub user_id: Option<Uuid>,
 }
 
@@ -67,7 +67,7 @@ impl<'a> ApprovePlanningHandler<'a> {
             .ok_or_else(|| AppError::not_found("hubungan produk-supplier tidak ditemukan"))?;
 
         let unit_price = link.preferred_price.unwrap_or_else(|| BigDecimal::from(0));
-        let total_price = unit_price.clone() * BigDecimal::from(planning.order_qty);
+        let total_price = unit_price.clone() * planning.order_qty.clone();
 
         let order = PurchaseOrder::new(
             link.supplier_id,
@@ -86,7 +86,7 @@ impl<'a> ApprovePlanningHandler<'a> {
         let item = PurchaseOrderItem::new(
             order.id,
             planning.product_id,
-            planning.order_qty,
+            planning.order_qty.clone(),
             unit_price,
             BigDecimal::from(0),
             BigDecimal::from(0),

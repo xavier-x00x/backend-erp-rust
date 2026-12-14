@@ -292,14 +292,14 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
             None => return Ok(()),
         };
 
-        let po_rows = sqlx::query_as::<_, (String, i32, bigdecimal::BigDecimal)>(
+        let po_rows = sqlx::query_as::<_, (String, bigdecimal::BigDecimal, bigdecimal::BigDecimal)>(
             "SELECT product_id, quantity, unit_price FROM purchase_order_items WHERE purchase_order_id = ?",
         )
         .bind(po_id.to_string())
         .fetch_all(&self.pool)
         .await?;
 
-        let gr_rows = sqlx::query_as::<_, (String, i32)>(
+        let gr_rows = sqlx::query_as::<_, (String, bigdecimal::BigDecimal)>(
             "SELECT gri.product_id, gri.quantity \
              FROM goods_receipt_items gri \
              JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
@@ -309,14 +309,14 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         .fetch_all(&self.pool)
         .await?;
 
-        let pi_rows = sqlx::query_as::<_, (String, i32, bigdecimal::BigDecimal)>(
+        let pi_rows = sqlx::query_as::<_, (String, bigdecimal::BigDecimal, bigdecimal::BigDecimal)>(
             "SELECT product_id, quantity, unit_price FROM purchase_invoice_items WHERE purchase_invoice_id = ?",
         )
         .bind(invoice.id.to_string())
         .fetch_all(&self.pool)
         .await?;
 
-        let all_pi_rows = sqlx::query_as::<_, (String, i32)>(
+        let all_pi_rows = sqlx::query_as::<_, (String, bigdecimal::BigDecimal)>(
             "SELECT pii.product_id, pii.quantity \
              FROM purchase_invoice_items pii \
              JOIN purchase_invoices pi ON pi.id = pii.purchase_invoice_id \
@@ -327,38 +327,48 @@ impl PurchaseInvoiceRepository for SqlxPurchaseInvoiceRepository {
         .await?;
 
         use std::collections::BTreeMap;
-        let mut ordered: BTreeMap<String, (i32, bigdecimal::BigDecimal)> = BTreeMap::new();
+        let mut ordered: BTreeMap<String, (bigdecimal::BigDecimal, bigdecimal::BigDecimal)> =
+            BTreeMap::new();
         for (product_id, quantity, unit_price) in po_rows {
-            let entry = ordered.entry(product_id).or_insert((0, unit_price.clone()));
+            let entry = ordered
+                .entry(product_id)
+                .or_insert_with(|| (bigdecimal::BigDecimal::from(0), unit_price.clone()));
             entry.0 += quantity;
         }
 
-        let mut received: BTreeMap<String, i32> = BTreeMap::new();
+        let mut received: BTreeMap<String, bigdecimal::BigDecimal> = BTreeMap::new();
         for (product_id, quantity) in gr_rows {
-            *received.entry(product_id).or_insert(0) += quantity;
+            *received
+                .entry(product_id)
+                .or_insert_with(|| bigdecimal::BigDecimal::from(0)) += quantity;
         }
 
         for (product_id, received_qty) in &received {
             let (ordered_qty, _) = ordered
                 .get(product_id)
                 .ok_or_else(|| AppError::validation("produk penerimaan tidak ada di pesanan"))?;
-            if *received_qty > *ordered_qty {
+            if received_qty > ordered_qty {
                 return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
             }
         }
 
-        let mut billed: BTreeMap<String, i32> = BTreeMap::new();
+        let mut billed: BTreeMap<String, bigdecimal::BigDecimal> = BTreeMap::new();
         for (product_id, quantity) in all_pi_rows {
-            *billed.entry(product_id).or_insert(0) += quantity;
+            *billed
+                .entry(product_id)
+                .or_insert_with(|| bigdecimal::BigDecimal::from(0)) += quantity;
         }
         for (product_id, billed_qty) in &billed {
             let (ordered_qty, _) = ordered
                 .get(product_id)
                 .ok_or_else(|| AppError::validation("produk tagihan tidak ada di pesanan"))?;
-            if *billed_qty > *ordered_qty {
+            if billed_qty > ordered_qty {
                 return Err(AppError::validation("jumlah tagihan melebihi pesanan"));
             }
-            let received_qty = received.get(product_id).copied().unwrap_or(0);
+            let received_qty = received
+                .get(product_id)
+                .cloned()
+                .unwrap_or_else(|| bigdecimal::BigDecimal::from(0));
             if *billed_qty > received_qty {
                 return Err(AppError::validation("jumlah tagihan melebihi penerimaan"));
             }

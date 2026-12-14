@@ -7,7 +7,7 @@ pub struct PurchaseInvoiceItem {
     pub id: Uuid,
     pub purchase_invoice_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
 }
@@ -16,11 +16,11 @@ impl PurchaseInvoiceItem {
     pub fn new(
         purchase_invoice_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         unit_price: BigDecimal,
         total_price: BigDecimal,
     ) -> Result<Self, PurchaseInvoiceItemError> {
-        if quantity < 1 {
+        if quantity <= 0 {
             return Err(PurchaseInvoiceItemError::JumlahTidakValid);
         }
 

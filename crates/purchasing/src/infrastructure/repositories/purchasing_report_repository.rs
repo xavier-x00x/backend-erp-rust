@@ -43,7 +43,7 @@ struct SummaryRow {
 #[derive(sqlx::FromRow)]
 struct ProductRow {
     product_id: String,
-    total_quantity: i64,
+    total_quantity: BigDecimal,
     total_value: BigDecimal,
 }
 
@@ -55,8 +55,8 @@ struct UnfulfilledRow {
     status: String,
     expected_delivery: Option<time::Date>,
     product_id: String,
-    quantity_ordered: i64,
-    quantity_received: i64,
+    quantity_ordered: BigDecimal,
+    quantity_received: BigDecimal,
     unit_price: BigDecimal,
 }
 
@@ -132,8 +132,9 @@ impl PurchasingReportRepository for SqlxPurchasingReportRepository {
     ) -> Result<ProductPurchaseAnalysis, AppError> {
         let supplier_id = supplier_id.map(|value| value.to_string());
         let rows = sqlx::query_as::<_, ProductRow>(
-            "SELECT pii.product_id, CAST(COALESCE(SUM(pii.quantity), 0) AS SIGNED) \
-             AS total_quantity, COALESCE(SUM(pii.total_price), 0) AS total_value \
+            "SELECT pii.product_id, \
+             CAST(COALESCE(SUM(pii.quantity), 0) AS DECIMAL(15,3)) AS total_quantity, \
+             COALESCE(SUM(pii.total_price), 0) AS total_value \
              FROM purchase_invoice_items pii \
              JOIN purchase_invoices pi ON pi.id = pii.purchase_invoice_id \
              WHERE pi.issue_date >= ? AND pi.issue_date <= ? \
@@ -148,14 +149,15 @@ impl PurchasingReportRepository for SqlxPurchasingReportRepository {
         .await?;
 
         let mut items = Vec::with_capacity(rows.len());
-        let (mut total_quantity, mut total_value) = (0, BigDecimal::from(0));
+        let mut total_quantity = BigDecimal::from(0);
+        let mut total_value = BigDecimal::from(0);
 
         for row in rows {
-            total_quantity += row.total_quantity;
+            total_quantity += row.total_quantity.clone();
             total_value += row.total_value.clone();
 
             let average_unit_price = if row.total_quantity > 0 {
-                (row.total_value.clone() / BigDecimal::from(row.total_quantity)).with_scale(2)
+                (row.total_value.clone() / row.total_quantity.clone()).with_scale(2)
             } else {
                 BigDecimal::from(0)
             };
@@ -188,9 +190,9 @@ impl PurchasingReportRepository for SqlxPurchasingReportRepository {
         let rows = sqlx::query_as::<_, UnfulfilledRow>(
             "SELECT po.id AS purchase_order_id, po.reference_number, po.supplier_id, po.status, \
              po.expected_delivery, poi.product_id, \
-             CAST(poi.quantity AS SIGNED) AS quantity_ordered, \
+             CAST(poi.quantity AS DECIMAL(15,3)) AS quantity_ordered, \
              CAST(COALESCE(SUM(CASE WHEN gr.status = 'received' \
-                 THEN gri.quantity - gri.rejected_quantity ELSE 0 END), 0) AS SIGNED) \
+                 THEN gri.quantity - gri.rejected_quantity ELSE 0 END), 0) AS DECIMAL(15,3)) \
                  AS quantity_received, \
              poi.unit_price \
              FROM purchase_order_items poi \
@@ -220,16 +222,20 @@ impl PurchasingReportRepository for SqlxPurchasingReportRepository {
         let mut orders = std::collections::BTreeSet::new();
 
         for row in rows {
-            let quantity_ordered = row.quantity_ordered as i32;
-            let quantity_received = (row.quantity_received as i32).min(quantity_ordered);
-            let quantity_remaining = (quantity_ordered - quantity_received).max(0);
-            if quantity_remaining == 0 {
+            let quantity_ordered = row.quantity_ordered;
+            let quantity_received = if row.quantity_received > quantity_ordered {
+                quantity_ordered.clone()
+            } else {
+                row.quantity_received.clone()
+            };
+            let quantity_remaining = &quantity_ordered - &quantity_received;
+            if quantity_remaining <= 0 {
                 continue;
             }
 
-            let remaining_amount = row.unit_price.clone() * BigDecimal::from(quantity_remaining);
-            ordered_value += row.unit_price.clone() * BigDecimal::from(quantity_ordered);
-            received_value += row.unit_price.clone() * BigDecimal::from(quantity_received);
+            let remaining_amount = row.unit_price.clone() * quantity_remaining.clone();
+            ordered_value += row.unit_price.clone() * quantity_ordered.clone();
+            received_value += row.unit_price.clone() * quantity_received.clone();
             unfulfilled_value += remaining_amount.clone();
             orders.insert(row.purchase_order_id.clone());
 

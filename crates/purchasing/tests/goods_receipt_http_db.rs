@@ -246,7 +246,7 @@ async fn goods_receipt_dan_item_http() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(response["data"]["quantity"], 3);
+    assert_eq!(response["data"]["quantity"], "3.000");
     let item_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
     // penerimaan tidak ada harus 422, bukan 500

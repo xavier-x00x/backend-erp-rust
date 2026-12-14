@@ -9,7 +9,7 @@ use uuid::Uuid;
 /// Satu baris penerimaan langsung.
 pub struct DirectGoodsReceiptItem {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
 }
 
@@ -53,7 +53,7 @@ impl<'a> CreateDirectGoodsReceiptHandler<'a> {
 
         let mut items = Vec::with_capacity(cmd.items.len());
         for item in cmd.items {
-            let total_price = item.unit_price.clone() * BigDecimal::from(item.quantity);
+            let total_price = item.unit_price.clone() * item.quantity.clone();
             items.push(
                 GoodsReceiptItem::new(
                     receipt.id,

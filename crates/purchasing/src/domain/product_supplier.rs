@@ -3,7 +3,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 pub const DEFAULT_LEAD_TIME_DAYS: i32 = 7;
-pub const DEFAULT_MIN_ORDER_QUANTITY: i32 = 1;
+pub const DEFAULT_MIN_ORDER_QUANTITY: i64 = 1;
 
 /// Hubungan antara produk dan supplier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,7 +12,7 @@ pub struct ProductSupplier {
     pub product_id: Uuid,
     pub supplier_id: Uuid,
     pub lead_time_days: i32,
-    pub min_order_quantity: i32,
+    pub min_order_quantity: BigDecimal,
     pub preferred_price: Option<BigDecimal>,
     pub is_active: bool,
     pub created_at: Timestamp,
@@ -24,7 +24,7 @@ impl ProductSupplier {
         product_id: Uuid,
         supplier_id: Uuid,
         lead_time_days: Option<i32>,
-        min_order_quantity: Option<i32>,
+        min_order_quantity: Option<BigDecimal>,
         preferred_price: Option<BigDecimal>,
     ) -> Result<Self, ProductSupplierError> {
         let lead_time_days = lead_time_days.unwrap_or(DEFAULT_LEAD_TIME_DAYS);
@@ -32,7 +32,8 @@ impl ProductSupplier {
             return Err(ProductSupplierError::LeadTimeNegatif);
         }
 
-        let min_order_quantity = min_order_quantity.unwrap_or(DEFAULT_MIN_ORDER_QUANTITY);
+        let min_order_quantity =
+            min_order_quantity.unwrap_or_else(|| BigDecimal::from(DEFAULT_MIN_ORDER_QUANTITY));
         if min_order_quantity < 1 {
             return Err(ProductSupplierError::MinOrderTidakValid);
         }
@@ -58,12 +59,13 @@ impl ProductSupplier {
 
     /// Mengubah hubungan produk-supplier. `is_active` ikut diubah agar bisa
     /// diaktifkan lagi.
+    #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         product_id: Uuid,
         supplier_id: Uuid,
         lead_time_days: Option<i32>,
-        min_order_quantity: Option<i32>,
+        min_order_quantity: Option<BigDecimal>,
         preferred_price: Option<BigDecimal>,
         is_active: bool,
     ) -> Result<(), ProductSupplierError> {
@@ -72,7 +74,8 @@ impl ProductSupplier {
             return Err(ProductSupplierError::LeadTimeNegatif);
         }
 
-        let min_order_quantity = min_order_quantity.unwrap_or(DEFAULT_MIN_ORDER_QUANTITY);
+        let min_order_quantity =
+            min_order_quantity.unwrap_or_else(|| BigDecimal::from(DEFAULT_MIN_ORDER_QUANTITY));
         if min_order_quantity < 1 {
             return Err(ProductSupplierError::MinOrderTidakValid);
         }

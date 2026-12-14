@@ -28,7 +28,7 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
                            CAST(COALESCE((SELECT SUM(gri.quantity - gri.rejected_quantity) FROM goods_receipt_items gri \
               JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
               WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
-              AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \
+              AND gr.status = 'received'), 0) AS DECIMAL(15,3)) AS received_quantity \
              FROM purchase_order_items poi WHERE poi.id = ?",
         )
         .bind(id.to_string())
@@ -52,7 +52,7 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
                            CAST(COALESCE((SELECT SUM(gri.quantity - gri.rejected_quantity) FROM goods_receipt_items gri \
               JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
               WHERE gr.purchase_order_id = poi.purchase_order_id AND gri.product_id = poi.product_id \
-              AND gr.status = 'received'), 0) AS SIGNED) AS received_quantity \
+              AND gr.status = 'received'), 0) AS DECIMAL(15,3)) AS received_quantity \
              FROM purchase_order_items poi \
              WHERE (? IS NULL OR poi.purchase_order_id = ?) \
              ORDER BY poi.id ASC LIMIT ? OFFSET ?",
@@ -75,7 +75,7 @@ impl PurchaseOrderItemRepository for SqlxPurchaseOrderItemRepository {
         .bind(item.id.to_string())
         .bind(item.purchase_order_id.to_string())
         .bind(item.product_id.to_string())
-        .bind(item.quantity)
+        .bind(&item.quantity)
         .bind(&item.unit_price)
         .bind(&item.discount_percent)
         .bind(&item.tax_rate)

@@ -130,7 +130,7 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
             .bind(item.id.to_string())
             .bind(purchase_return.id.to_string())
             .bind(item.product_id.to_string())
-            .bind(item.quantity)
+            .bind(&item.quantity)
             .bind(&item.unit_price)
             .bind(&item.total_price)
             .execute(uow.conn())
@@ -173,15 +173,18 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
 
         let stock = SqlxStockRepository::new();
         for item in items {
-            ReduceStockHandler::new(&stock)
-                .handle(
-                    &mut uow,
-                    ReduceStockCommand {
-                        product_id: item.product_id,
-                        quantity: item.quantity,
-                    },
-                )
-                .await?;
+            let units = crate::stock_units::to_stock_units(&item.quantity)?;
+            if units > 0 {
+                ReduceStockHandler::new(&stock)
+                    .handle(
+                        &mut uow,
+                        ReduceStockCommand {
+                            product_id: item.product_id,
+                            quantity: units,
+                        },
+                    )
+                    .await?;
+            }
         }
 
         let journal = SqlxJournalPostingRepository::new();

@@ -7,7 +7,7 @@ use uuid::Uuid;
 pub struct CreatePurchaseInvoiceItemCommand {
     pub purchase_invoice_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
 }

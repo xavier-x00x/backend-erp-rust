@@ -13,22 +13,10 @@ const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
 /// Kolom kuantitas lama yang masih `INT`. Hapus entri saat modulnya
 /// dimigrasikan (lihat `docs/decimal-migration-plan.md`).
 const LEGACY_INT_QUANTITIES: &[(&str, &str)] = &[
-    ("goods_receipt_items", "quantity"),
-    ("goods_receipt_items", "rejected_quantity"),
     ("pos_invoice_items", "quantity"),
     ("pos_return_items", "quantity"),
-    ("product_suppliers", "max_stock_quantity"),
-    ("product_suppliers", "min_order_quantity"),
-    ("product_suppliers", "safety_stock_quantity"),
     ("products", "stock_quantity"),
     ("promotion_usage_logs", "qty_used"),
-    ("purchase_invoice_items", "quantity"),
-    ("purchase_order_items", "quantity"),
-    ("purchase_order_plannings", "current_stock"),
-    ("purchase_order_plannings", "order_qty"),
-    ("purchase_order_plannings", "recommended_order_qty"),
-    ("purchase_order_plannings", "safety_stock"),
-    ("purchase_return_items", "quantity"),
     ("store_product_assortments", "display_facing_qty"),
 ];
 

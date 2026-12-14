@@ -190,7 +190,7 @@ async fn purchase_order_dan_item_http() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(response["data"]["quantity"], 2);
+    assert_eq!(response["data"]["quantity"], "2.000");
     let item_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
     // PO tidak ada harus 422, bukan 500

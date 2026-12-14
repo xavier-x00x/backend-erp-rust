@@ -410,7 +410,7 @@ fn validate_item(
     product_id: Uuid,
     supplier_id: Uuid,
     lead_time_days: Option<i32>,
-    min_order_quantity: Option<i32>,
+    min_order_quantity: Option<bigdecimal::BigDecimal>,
     preferred_price: Option<bigdecimal::BigDecimal>,
 ) -> Result<(), AppError> {
     ProductSupplier::new(
@@ -446,7 +446,7 @@ fn check_field(value: Option<&str>, max: usize) -> Result<(), AppError> {
 /// Cek field produk-supplier yang dikirim saat pengajuan ubah.
 fn validate_item_update(
     lead_time_days: Option<i32>,
-    min_order_quantity: Option<i32>,
+    min_order_quantity: Option<bigdecimal::BigDecimal>,
     preferred_price: Option<Option<bigdecimal::BigDecimal>>,
 ) -> Result<(), AppError> {
     if lead_time_days.is_some_and(|value| value < 0) {

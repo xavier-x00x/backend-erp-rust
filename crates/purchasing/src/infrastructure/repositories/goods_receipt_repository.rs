@@ -112,8 +112,8 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
             .bind(item.goods_receipt_id.to_string())
             .bind(item.purchase_order_item_id.map(|value| value.to_string()))
             .bind(item.product_id.to_string())
-            .bind(item.quantity)
-            .bind(item.rejected_quantity)
+            .bind(&item.quantity)
+            .bind(&item.rejected_quantity)
             .bind(&item.unit_price)
             .bind(&item.total_price)
             .bind(&item.reject_reason)
@@ -198,14 +198,15 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
 
         let stock = SqlxStockRepository::new();
         for item in items {
-            let received = item.quantity - item.rejected_quantity;
-            if received > 0 {
+            let received = item.received_quantity();
+            let units = crate::stock_units::to_stock_units(&received)?;
+            if units > 0 {
                 AddStockHandler::new(&stock)
                     .handle(
                         &mut uow,
                         AddStockCommand {
                             product_id: item.product_id,
-                            quantity: received,
+                            quantity: units,
                         },
                     )
                     .await?;
@@ -289,8 +290,8 @@ async fn mark_received(
 
 /// Perbarui status PO berdasarkan jumlah yang sudah diterima.
 async fn update_po_status(uow: &mut UnitOfWork<'_>, po_id: Uuid) -> Result<(), AppError> {
-    let ordered: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT product_id, CAST(COALESCE(SUM(quantity), 0) AS SIGNED) \
+    let ordered: Vec<(String, BigDecimal)> = sqlx::query_as(
+        "SELECT product_id, CAST(COALESCE(SUM(quantity), 0) AS DECIMAL(15,3)) \
          FROM purchase_order_items WHERE purchase_order_id = ? GROUP BY product_id",
     )
     .bind(po_id.to_string())
@@ -298,9 +299,9 @@ async fn update_po_status(uow: &mut UnitOfWork<'_>, po_id: Uuid) -> Result<(), A
     .await?;
 
     // Barang ditolak tidak dihitung sebagai diterima.
-    let received_rows: Vec<(String, i64)> = sqlx::query_as(
+    let received_rows: Vec<(String, BigDecimal)> = sqlx::query_as(
         "SELECT gri.product_id, \
-         CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) AS SIGNED) \
+         CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) AS DECIMAL(15,3)) \
          FROM goods_receipt_items gri \
          JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
          WHERE gr.purchase_order_id = ? AND gr.status = 'received' \
@@ -318,7 +319,10 @@ async fn update_po_status(uow: &mut UnitOfWork<'_>, po_id: Uuid) -> Result<(), A
     let mut any_received = false;
     let mut all_received = !ordered.is_empty();
     for (product_id, qty_ordered) in &ordered {
-        let received = received_map.get(product_id).copied().unwrap_or(0);
+        let received = received_map
+            .get(product_id)
+            .cloned()
+            .unwrap_or_else(|| BigDecimal::from(0));
         if received > 0 {
             any_received = true;
         }
@@ -357,9 +361,7 @@ fn journal_command(
 ) -> Result<PostJournalEntryCommand, AppError> {
     let total: BigDecimal = items
         .iter()
-        .map(|item| {
-            item.unit_price.clone() * BigDecimal::from(item.quantity - item.rejected_quantity)
-        })
+        .map(|item| item.unit_price.clone() * item.received_quantity())
         .sum();
     let description = format!("Penerimaan barang {}", receipt.reference_number);
     let entry_date = received_at

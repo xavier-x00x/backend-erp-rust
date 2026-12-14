@@ -8,8 +8,8 @@ pub struct GoodsReceiptItem {
     pub goods_receipt_id: Uuid,
     pub purchase_order_item_id: Option<Uuid>,
     pub product_id: Uuid,
-    pub quantity: i32,
-    pub rejected_quantity: i32,
+    pub quantity: BigDecimal,
+    pub rejected_quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
     pub reject_reason: Option<String>,
@@ -19,7 +19,7 @@ impl GoodsReceiptItem {
     pub fn new(
         goods_receipt_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         unit_price: BigDecimal,
         total_price: BigDecimal,
     ) -> Result<Self, GoodsReceiptItemError> {
@@ -28,7 +28,7 @@ impl GoodsReceiptItem {
             None,
             product_id,
             quantity,
-            0,
+            BigDecimal::from(0),
             unit_price,
             total_price,
             None,
@@ -40,13 +40,13 @@ impl GoodsReceiptItem {
         goods_receipt_id: Uuid,
         purchase_order_item_id: Option<Uuid>,
         product_id: Uuid,
-        quantity: i32,
-        rejected_quantity: i32,
+        quantity: BigDecimal,
+        rejected_quantity: BigDecimal,
         unit_price: BigDecimal,
         total_price: BigDecimal,
         reject_reason: Option<String>,
     ) -> Result<Self, GoodsReceiptItemError> {
-        if quantity < 1 {
+        if quantity <= 0 {
             return Err(GoodsReceiptItemError::JumlahTidakValid);
         }
         if rejected_quantity < 0 || rejected_quantity > quantity {
@@ -83,8 +83,8 @@ impl GoodsReceiptItem {
     }
 
     /// Jumlah barang yang diterima dalam kondisi baik.
-    pub fn received_quantity(&self) -> i32 {
-        self.quantity - self.rejected_quantity
+    pub fn received_quantity(&self) -> BigDecimal {
+        &self.quantity - &self.rejected_quantity
     }
 }
 

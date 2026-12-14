@@ -425,7 +425,7 @@ async fn over_receive_disetujui_dengan_pin() {
     // Sekarang baris melebihi pesanan diterima.
     let (status, response) = receive(3).await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(response["data"]["received_quantity"], 3);
+    assert_eq!(response["data"]["received_quantity"], "3.000");
 
     let (status, response) = send(
         &app,
@@ -448,8 +448,8 @@ async fn over_receive_disetujui_dengan_pin() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(response["data"][0]["received_quantity"], 3);
-    assert_eq!(response["data"][0]["remaining_quantity"], 0);
+    assert_eq!(response["data"][0]["received_quantity"], "3.000");
+    assert_eq!(response["data"][0]["remaining_quantity"], "0");
 
     // Persetujuan pada penerimaan yang sudah diposting ditolak.
     let (status, response) = approve(&app, &receipt_id, &approver_id, PIN).await;

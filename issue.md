@@ -92,8 +92,9 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   `inventory_stock_decimal_db`. Hasil produksi sekarang masuk `inventory_stocks`
   (sumber kebenaran) tanpa pembulatan; `products.stock_quantity` hanya untuk
   batch lama tanpa gudang. Pemakaian bahan BOM juga masuk `inventory_stocks`.
-  Kolom kuantitas `INT` di modul pembelian, penjualan, dan catalog masih
-  menunggu migrasi per modul (`docs/decimal-migration-plan.md`).
+  Kuantitas pembelian sudah pindah ke `DECIMAL(15,3)` lewat migrasi `0034`.
+  Kolom kuantitas `INT` di modul penjualan dan catalog masih menunggu migrasi
+  per modul (`docs/decimal-migration-plan.md`).
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,

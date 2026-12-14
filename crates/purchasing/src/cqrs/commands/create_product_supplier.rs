@@ -8,7 +8,7 @@ pub struct CreateProductSupplierCommand {
     pub product_id: Uuid,
     pub supplier_id: Uuid,
     pub lead_time_days: Option<i32>,
-    pub min_order_quantity: Option<i32>,
+    pub min_order_quantity: Option<BigDecimal>,
     pub preferred_price: Option<BigDecimal>,
 }
 

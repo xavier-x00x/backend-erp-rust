@@ -220,7 +220,7 @@ async fn purchase_invoice_dan_item_http() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(response["data"]["quantity"], 4);
+    assert_eq!(response["data"]["quantity"], "4.000");
     let item_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
     // tagihan tidak ada harus 422, bukan 500

@@ -2,12 +2,13 @@ use crate::{
     domain::purchase_order_planning::PurchaseOrderPlanning,
     ports::purchase_order_planning_repository::PurchaseOrderPlanningRepository,
 };
+use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
 pub struct UpdatePlanningCommand {
     pub id: Uuid,
-    pub order_qty: i32,
+    pub order_qty: BigDecimal,
 }
 
 pub struct UpdatePlanningHandler<'a> {

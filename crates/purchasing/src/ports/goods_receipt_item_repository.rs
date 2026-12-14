@@ -1,4 +1,5 @@
 use crate::domain::goods_receipt_item::GoodsReceiptItem;
+use bigdecimal::BigDecimal;
 use shared::error::AppError;
 use uuid::Uuid;
 
@@ -19,7 +20,7 @@ pub trait GoodsReceiptItemRepository: Send + Sync {
         goods_receipt_id: Uuid,
         purchase_order_item_id: Option<Uuid>,
         product_id: Uuid,
-        quantity: i32,
-        rejected_quantity: i32,
+        quantity: BigDecimal,
+        rejected_quantity: BigDecimal,
     ) -> Result<(), AppError>;
 }

@@ -17,13 +17,13 @@ pub struct PurchaseOrderPlanning {
     pub product_id: Uuid,
     pub product_supplier_id: Uuid,
     pub supplier_id: Uuid,
-    pub current_stock: i32,
-    pub safety_stock: i32,
-    pub reorder_point: i32,
+    pub current_stock: BigDecimal,
+    pub safety_stock: BigDecimal,
+    pub reorder_point: BigDecimal,
     pub average_daily_sales: BigDecimal,
     pub lead_time_days: i32,
-    pub recommended_order_qty: i32,
-    pub order_qty: i32,
+    pub recommended_order_qty: BigDecimal,
+    pub order_qty: BigDecimal,
     pub status: String,
     pub processed_by: Option<Uuid>,
     pub processed_at: Option<Timestamp>,
@@ -40,12 +40,12 @@ impl PurchaseOrderPlanning {
         product_id: Uuid,
         product_supplier_id: Uuid,
         supplier_id: Uuid,
-        current_stock: i32,
-        safety_stock: i32,
-        reorder_point: i32,
+        current_stock: BigDecimal,
+        safety_stock: BigDecimal,
+        reorder_point: BigDecimal,
         average_daily_sales: BigDecimal,
         lead_time_days: i32,
-        recommended_order_qty: i32,
+        recommended_order_qty: BigDecimal,
         calculated_date: Timestamp,
     ) -> Result<Self, PurchaseOrderPlanningError> {
         if current_stock < 0 {
@@ -65,13 +65,13 @@ impl PurchaseOrderPlanning {
             product_id,
             product_supplier_id,
             supplier_id,
-            current_stock,
-            safety_stock,
-            reorder_point,
-            average_daily_sales,
+            current_stock: current_stock.with_scale(3),
+            safety_stock: safety_stock.with_scale(3),
+            reorder_point: reorder_point.with_scale(3),
+            average_daily_sales: average_daily_sales.with_scale(3),
             lead_time_days,
-            recommended_order_qty,
-            order_qty: recommended_order_qty,
+            recommended_order_qty: recommended_order_qty.with_scale(3),
+            order_qty: recommended_order_qty.with_scale(3),
             status: STATUS_PENDING.to_string(),
             processed_by: None,
             processed_at: None,
@@ -83,14 +83,17 @@ impl PurchaseOrderPlanning {
     }
 
     /// Ubah jumlah pesanan selama masih menunggu keputusan.
-    pub fn set_order_qty(&mut self, order_qty: i32) -> Result<(), PurchaseOrderPlanningError> {
+    pub fn set_order_qty(
+        &mut self,
+        order_qty: BigDecimal,
+    ) -> Result<(), PurchaseOrderPlanningError> {
         if self.status != STATUS_PENDING {
             return Err(PurchaseOrderPlanningError::SudahDiproses);
         }
         if order_qty < 1 {
             return Err(PurchaseOrderPlanningError::JumlahNegatif);
         }
-        self.order_qty = order_qty;
+        self.order_qty = order_qty.with_scale(3);
         self.updated_at = Timestamp::now();
         Ok(())
     }

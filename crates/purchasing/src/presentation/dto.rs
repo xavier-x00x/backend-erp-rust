@@ -119,7 +119,7 @@ pub struct CreateProductSupplierRequest {
     pub product_id: Uuid,
     pub supplier_id: Uuid,
     pub lead_time_days: Option<i32>,
-    pub min_order_quantity: Option<i32>,
+    pub min_order_quantity: Option<bigdecimal::BigDecimal>,
     pub preferred_price: Option<bigdecimal::BigDecimal>,
 }
 
@@ -132,7 +132,7 @@ pub struct UpdateProductSupplierRequest {
     pub product_id: Option<Uuid>,
     pub supplier_id: Option<Uuid>,
     pub lead_time_days: Option<i32>,
-    pub min_order_quantity: Option<i32>,
+    pub min_order_quantity: Option<bigdecimal::BigDecimal>,
     #[serde(default, deserialize_with = "double_option")]
     pub preferred_price: Option<Option<bigdecimal::BigDecimal>>,
     pub is_active: Option<bool>,
@@ -151,7 +151,7 @@ pub struct CreateDirectGoodsReceiptRequest {
 #[derive(Deserialize)]
 pub struct DirectGoodsReceiptItemRequest {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
 }
 
@@ -167,7 +167,7 @@ pub struct CreatePurchaseReturnRequest {
 #[derive(Deserialize)]
 pub struct CreatePurchaseReturnItemRequest {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
 }
 
@@ -179,12 +179,12 @@ pub struct CalculatePlanningRequest {
 
 #[derive(Deserialize)]
 pub struct UpdatePlanningRequest {
-    pub order_qty: i32,
+    pub order_qty: bigdecimal::BigDecimal,
 }
 
 #[derive(Deserialize)]
 pub struct ApprovePlanningRequest {
-    pub order_qty: Option<i32>,
+    pub order_qty: Option<bigdecimal::BigDecimal>,
     pub user_id: Option<Uuid>,
 }
 
@@ -194,7 +194,7 @@ pub struct ProductSupplierResponse {
     pub product_id: Uuid,
     pub supplier_id: Uuid,
     pub lead_time_days: i32,
-    pub min_order_quantity: i32,
+    pub min_order_quantity: bigdecimal::BigDecimal,
     pub preferred_price: Option<bigdecimal::BigDecimal>,
     pub is_active: bool,
 }
@@ -246,7 +246,7 @@ impl From<&PurchaseOrder> for PurchaseOrderResponse {
 pub struct CreatePurchaseOrderItemRequest {
     pub purchase_order_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub discount_percent: Option<bigdecimal::BigDecimal>,
     pub tax_rate: Option<bigdecimal::BigDecimal>,
@@ -258,28 +258,35 @@ pub struct PurchaseOrderItemResponse {
     pub id: Uuid,
     pub purchase_order_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub discount_percent: bigdecimal::BigDecimal,
     pub tax_rate: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
-    pub received_quantity: i32,
-    pub remaining_quantity: i32,
+    pub received_quantity: bigdecimal::BigDecimal,
+    pub remaining_quantity: bigdecimal::BigDecimal,
+}
+
+/// Kuantitas selalu tiga angka desimal, sesuai aturan keras angka.
+fn quantity(value: &bigdecimal::BigDecimal) -> bigdecimal::BigDecimal {
+    value.with_scale(3)
 }
 
 impl From<&PurchaseOrderItem> for PurchaseOrderItemResponse {
     fn from(item: &PurchaseOrderItem) -> Self {
+        let remaining = (item.quantity.clone() - item.received_quantity.clone())
+            .max(bigdecimal::BigDecimal::from(0));
         Self {
             id: item.id,
             purchase_order_id: item.purchase_order_id,
             product_id: item.product_id,
-            quantity: item.quantity,
+            quantity: quantity(&item.quantity),
             unit_price: item.unit_price.clone(),
             discount_percent: item.discount_percent.clone(),
             tax_rate: item.tax_rate.clone(),
             total_price: item.total_price.clone(),
-            received_quantity: item.received_quantity,
-            remaining_quantity: (item.quantity - item.received_quantity).max(0),
+            received_quantity: quantity(&item.received_quantity),
+            remaining_quantity: quantity(&remaining),
         }
     }
 }
@@ -336,9 +343,9 @@ pub struct CreateGoodsReceiptItemRequest {
     pub goods_receipt_id: Uuid,
     pub purchase_order_item_id: Option<Uuid>,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     #[serde(default)]
-    pub rejected_quantity: i32,
+    pub rejected_quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
     pub reject_reason: Option<String>,
@@ -350,9 +357,9 @@ pub struct GoodsReceiptItemResponse {
     pub goods_receipt_id: Uuid,
     pub purchase_order_item_id: Option<Uuid>,
     pub product_id: Uuid,
-    pub quantity: i32,
-    pub rejected_quantity: i32,
-    pub received_quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
+    pub rejected_quantity: bigdecimal::BigDecimal,
+    pub received_quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
     pub reject_reason: Option<String>,
@@ -365,9 +372,9 @@ impl From<&GoodsReceiptItem> for GoodsReceiptItemResponse {
             goods_receipt_id: item.goods_receipt_id,
             purchase_order_item_id: item.purchase_order_item_id,
             product_id: item.product_id,
-            quantity: item.quantity,
-            rejected_quantity: item.rejected_quantity,
-            received_quantity: item.received_quantity(),
+            quantity: quantity(&item.quantity),
+            rejected_quantity: quantity(&item.rejected_quantity),
+            received_quantity: quantity(&item.received_quantity()),
             unit_price: item.unit_price.clone(),
             total_price: item.total_price.clone(),
             reject_reason: item.reject_reason.clone(),
@@ -445,7 +452,7 @@ impl From<&PurchaseInvoice> for PurchaseInvoiceResponse {
 pub struct CreatePurchaseInvoiceItemRequest {
     pub purchase_invoice_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
 }
@@ -455,7 +462,7 @@ pub struct PurchaseInvoiceItemResponse {
     pub id: Uuid,
     pub purchase_invoice_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
 }
@@ -466,7 +473,7 @@ impl From<&PurchaseInvoiceItem> for PurchaseInvoiceItemResponse {
             id: item.id,
             purchase_invoice_id: item.purchase_invoice_id,
             product_id: item.product_id,
-            quantity: item.quantity,
+            quantity: quantity(&item.quantity),
             unit_price: item.unit_price.clone(),
             total_price: item.total_price.clone(),
         }
@@ -494,7 +501,7 @@ impl From<&ProductSupplier> for ProductSupplierResponse {
             product_id: item.product_id,
             supplier_id: item.supplier_id,
             lead_time_days: item.lead_time_days,
-            min_order_quantity: item.min_order_quantity,
+            min_order_quantity: quantity(&item.min_order_quantity),
             preferred_price: item.preferred_price.clone(),
             is_active: item.is_active,
         }

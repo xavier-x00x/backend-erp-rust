@@ -97,7 +97,7 @@ pub struct PurchaseReturnItem {
     pub id: Uuid,
     pub purchase_return_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
 }
@@ -106,10 +106,10 @@ impl PurchaseReturnItem {
     pub fn new(
         purchase_return_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         unit_price: BigDecimal,
     ) -> Result<Self, PurchaseReturnItemError> {
-        if quantity < 1 {
+        if quantity <= 0 {
             return Err(PurchaseReturnItemError::JumlahTidakValid);
         }
         let zero = BigDecimal::from(0);
@@ -117,7 +117,7 @@ impl PurchaseReturnItem {
             return Err(PurchaseReturnItemError::HargaNegatif);
         }
 
-        let total_price = unit_price.clone() * BigDecimal::from(quantity);
+        let total_price = unit_price.clone() * quantity.clone();
         Ok(Self {
             id: Uuid::now_v7(),
             purchase_return_id,

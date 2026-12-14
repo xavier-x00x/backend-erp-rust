@@ -58,9 +58,12 @@ Ringkasan aturan:
 
 - Kuantitas: `DECIMAL(15,3)`. Tiga angka desimal.
 - Persentase: `DECIMAL(5,2)`. Uang: `DECIMAL(19,2)`.
-- Kuantitas dokumen pembelian dan penjualan (`pos_invoice_items`,
-  `purchase_order_items`, dan sejenisnya) masih `INT`. Migrasinya per modul
-  sesuai `docs/decimal-migration-plan.md` dan wajib memakai skala 3.
+- Dokumen pembelian sudah memakai `DECIMAL(15,3)` lewat migrasi `0034`. Domain
+  purchasing memakai `BigDecimal`; respons JSON kuantitas berupa string tiga
+  angka desimal.
+- Kuantitas dokumen penjualan (`pos_invoice_items`, `pos_return_items`) dan
+  `store_product_assortments.display_facing_qty` masih `INT`. Migrasinya per
+  modul sesuai `docs/decimal-migration-plan.md` dan wajib memakai skala 3.
 
 ### 1.2 Aritmetika
 

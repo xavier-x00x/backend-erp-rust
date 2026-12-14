@@ -13,7 +13,7 @@ use uuid::Uuid;
 /// Satu baris retur yang diajukan.
 pub struct CreatePurchaseReturnItem {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
 }
 

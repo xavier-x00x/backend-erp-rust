@@ -8,5 +8,6 @@ pub mod infrastructure;
 pub mod ports;
 pub mod presentation;
 pub mod proposal_processor;
+pub mod stock_units;
 
 pub use presentation::router;

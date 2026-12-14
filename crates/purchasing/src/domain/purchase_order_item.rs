@@ -7,25 +7,26 @@ pub struct PurchaseOrderItem {
     pub id: Uuid,
     pub purchase_order_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub discount_percent: BigDecimal,
     pub tax_rate: BigDecimal,
     pub total_price: BigDecimal,
-    pub received_quantity: i32,
+    pub received_quantity: BigDecimal,
 }
 
 impl PurchaseOrderItem {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         purchase_order_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         unit_price: BigDecimal,
         discount_percent: BigDecimal,
         tax_rate: BigDecimal,
         total_price: BigDecimal,
     ) -> Result<Self, PurchaseOrderItemError> {
-        if quantity < 1 {
+        if quantity <= 0 {
             return Err(PurchaseOrderItemError::JumlahTidakValid);
         }
 
@@ -54,7 +55,7 @@ impl PurchaseOrderItem {
             discount_percent,
             tax_rate,
             total_price,
-            received_quantity: 0,
+            received_quantity: BigDecimal::from(0),
         })
     }
 }

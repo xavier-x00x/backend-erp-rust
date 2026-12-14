@@ -116,7 +116,7 @@ async fn product_supplier_create_list_get_dan_konflik() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(response["data"]["lead_time_days"], 7);
-    assert_eq!(response["data"]["min_order_quantity"], 1);
+    assert_eq!(response["data"]["min_order_quantity"], "1.000");
     assert_eq!(response["data"]["is_active"], true);
     let id = response["data"]["id"].as_str().expect("id ada").to_string();
 
@@ -260,7 +260,7 @@ async fn product_supplier_update_sebagian() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(response["data"]["lead_time_days"], 9);
-    assert_eq!(response["data"]["min_order_quantity"], 10);
+    assert_eq!(response["data"]["min_order_quantity"], "10.000");
     assert_eq!(response["data"]["preferred_price"], "1500.00");
     assert_eq!(response["data"]["product_id"], product_id);
     assert_eq!(response["data"]["supplier_id"], supplier_id);
@@ -288,7 +288,7 @@ async fn product_supplier_update_sebagian() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(response["data"]["preferred_price"], Value::Null);
     assert_eq!(response["data"]["lead_time_days"], 9);
-    assert_eq!(response["data"]["min_order_quantity"], 10);
+    assert_eq!(response["data"]["min_order_quantity"], "10.000");
 
     // ubah id yang tidak ada harus 404
     let (status, _) = send(

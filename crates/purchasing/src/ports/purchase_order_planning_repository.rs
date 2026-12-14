@@ -11,8 +11,8 @@ pub struct PlanningCandidate {
     pub supplier_id: Uuid,
     pub lead_time_days: i32,
     pub average_daily_sales: BigDecimal,
-    pub safety_stock_quantity: i32,
-    pub max_stock_quantity: i32,
+    pub safety_stock_quantity: BigDecimal,
+    pub max_stock_quantity: BigDecimal,
 }
 
 #[async_trait::async_trait]

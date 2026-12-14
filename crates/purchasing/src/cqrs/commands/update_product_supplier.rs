@@ -18,7 +18,7 @@ pub struct UpdateProductSupplierCommand {
     pub product_id: Option<Uuid>,
     pub supplier_id: Option<Uuid>,
     pub lead_time_days: Option<i32>,
-    pub min_order_quantity: Option<i32>,
+    pub min_order_quantity: Option<BigDecimal>,
     pub preferred_price: Option<Option<BigDecimal>>,
     pub is_active: Option<bool>,
 }
@@ -46,7 +46,9 @@ impl<'a> UpdateProductSupplierHandler<'a> {
         let product_id = cmd.product_id.unwrap_or(item.product_id);
         let supplier_id = cmd.supplier_id.unwrap_or(item.supplier_id);
         let lead_time_days = cmd.lead_time_days.unwrap_or(item.lead_time_days);
-        let min_order_quantity = cmd.min_order_quantity.unwrap_or(item.min_order_quantity);
+        let min_order_quantity = cmd
+            .min_order_quantity
+            .unwrap_or_else(|| item.min_order_quantity.clone());
         let preferred_price = cmd
             .preferred_price
             .unwrap_or_else(|| item.preferred_price.clone());

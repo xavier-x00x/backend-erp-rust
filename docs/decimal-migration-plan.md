@@ -14,6 +14,15 @@ Tanggal audit: 2026-12-13. Aturan keras: `docs/parity.md` bagian 1.0.
   sudah ada: kuantitas batch, item transfer, koreksi, pemusnahan, BOM, rencana
   produksi/transfer, dan `average_daily_sales` menjadi `DECIMAL(15,3)`; uang
   promosi `DECIMAL(19,4)` menjadi `DECIMAL(19,2)`.
+- Migrasi `0034_purchasing_quantity_decimal.sql` mengubah semua kuantitas
+  pembelian menjadi `DECIMAL(15,3)`: `goods_receipt_items.quantity` dan
+  `rejected_quantity`, `purchase_order_items.quantity`,
+  `purchase_invoice_items.quantity`, `purchase_return_items.quantity`,
+  `product_suppliers` (`min_order_quantity`, `safety_stock_quantity`,
+  `max_stock_quantity`), dan `purchase_order_plannings` (`current_stock`,
+  `safety_stock`, `reorder_point`, `recommended_order_qty`, `order_qty`).
+  Kode purchasing memakai `BigDecimal`; entri pembelian sudah dihapus dari
+  `LEGACY_INT_QUANTITIES`.
 - `inventory_stocks.quantity` dan `reserved_qty`: `DECIMAL(15,3)` (`0030`).
 - `production_batches`, `production_batch_outputs`, `stock_transfer_items`,
   `stock_adjustments`, `stock_disposals`, `product_compositions`, rencana:
@@ -28,22 +37,14 @@ Semua harus menjadi `DECIMAL(15,3)`.
 | Tabel | Kolom | Modul Rust | Catatan |
 |---|---|---|---|
 | `products` | `stock_quantity` | inventory | Agregat lama. Tetap INT sampai dihapus (tahap terakhir). |
-| `goods_receipt_items` | `quantity`, `rejected_quantity` | purchasing | Jumlah diterima. |
-| `purchase_order_items` | `quantity` | purchasing | Jumlah pesan. |
-| `purchase_invoice_items` | `quantity` | purchasing | Jumlah ditagih. |
-| `purchase_return_items` | `quantity` | purchasing | Jumlah retur. |
-| `product_suppliers` | `min_order_quantity`, `safety_stock_quantity`, `max_stock_quantity` | purchasing | MOQ dan parameter stok. |
-| `purchase_order_plannings` | `current_stock`, `safety_stock`, `recommended_order_qty`, `order_qty` | purchasing | Angka rencana. |
 | `store_product_assortments` | `display_facing_qty` | catalog/store | Kuantitas facing. |
 | `pos_invoice_items` | `quantity` | sales | Penjualan POS. |
 | `pos_return_items` | `quantity` | sales | Retur POS. |
 | `promotion_usage_logs` | `qty_used` | sales | Penghitung pemakaian, tetap INT. |
 
 ## Urutan migrasi yang disarankan
-1. **Penerimaan dan pembelian** (`goods_receipt_items`, `purchase_order_items`,
-   `purchase_invoice_items`, `purchase_return_items`, `product_suppliers`,
-   `purchase_order_plannings`): migrasi `0034`, ubah purchasing ke
-   `BigDecimal`.
+1. ~~Penerimaan dan pembelian~~ Selesai: migrasi `0034`, kode purchasing
+   memakai `BigDecimal`.
 2. **Penjualan POS** (`pos_invoice_items`, `pos_return_items`) dan
    `store_product_assortments.display_facing_qty`: migrasi `0035`, ubah sales
    dan catalog; POS mengurangi `inventory_stocks`.

@@ -30,7 +30,7 @@ pub struct PurchasingSummary {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ProductPurchaseItem {
     pub product_id: Uuid,
-    pub total_quantity: i64,
+    pub total_quantity: BigDecimal,
     pub total_value: BigDecimal,
     pub average_unit_price: BigDecimal,
 }
@@ -41,7 +41,7 @@ pub struct ProductPurchaseAnalysis {
     pub start_date: Date,
     pub end_date: Date,
     pub total_products: i64,
-    pub total_quantity: i64,
+    pub total_quantity: BigDecimal,
     pub total_value: BigDecimal,
     pub items: Vec<ProductPurchaseItem>,
 }
@@ -55,9 +55,9 @@ pub struct UnfulfilledOrderItem {
     pub status: String,
     pub expected_delivery: Option<Date>,
     pub product_id: Uuid,
-    pub quantity_ordered: i32,
-    pub quantity_received: i32,
-    pub quantity_remaining: i32,
+    pub quantity_ordered: BigDecimal,
+    pub quantity_received: BigDecimal,
+    pub quantity_remaining: BigDecimal,
     pub unit_price: BigDecimal,
     pub outstanding_amount: BigDecimal,
 }

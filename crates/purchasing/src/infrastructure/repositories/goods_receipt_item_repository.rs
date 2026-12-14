@@ -4,6 +4,7 @@ use crate::{
     domain::goods_receipt_item::GoodsReceiptItem, infrastructure::models::GoodsReceiptItemRow,
     ports::goods_receipt_item_repository::GoodsReceiptItemRepository,
 };
+use bigdecimal::BigDecimal;
 use shared::error::{AppError, map_foreign_key_violation};
 use sqlx::MySqlPool;
 use uuid::Uuid;
@@ -69,8 +70,8 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         .bind(item.goods_receipt_id.to_string())
         .bind(item.purchase_order_item_id.map(|value| value.to_string()))
         .bind(item.product_id.to_string())
-        .bind(item.quantity)
-        .bind(item.rejected_quantity)
+        .bind(&item.quantity)
+        .bind(&item.rejected_quantity)
         .bind(&item.unit_price)
         .bind(&item.total_price)
         .bind(&item.reject_reason)
@@ -91,8 +92,8 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         goods_receipt_id: Uuid,
         purchase_order_item_id: Option<Uuid>,
         product_id: Uuid,
-        quantity: i32,
-        rejected_quantity: i32,
+        quantity: BigDecimal,
+        rejected_quantity: BigDecimal,
     ) -> Result<(), AppError> {
         let receipt: Option<(Option<String>, bool)> = sqlx::query_as(
             "SELECT purchase_order_id, is_over_received_override FROM goods_receipts WHERE id = ?",
@@ -120,7 +121,7 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
 
         // Jumlah yang dihitung terhadap pesanan adalah yang diterima (baik),
         // bukan yang ditolak.
-        let received_now = quantity - rejected_quantity;
+        let received_now = &quantity - &rejected_quantity;
         if received_now < 0 {
             return Err(AppError::validation(
                 "jumlah ditolak melebihi jumlah diterima",
@@ -135,20 +136,22 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         // Jika baris PO dirujuk, validasi terhadap baris itu; kalau tidak,
         // gunakan agregasi per produk (perilaku lama).
         if let Some(po_item_id) = purchase_order_item_id {
-            let ordered: i64 = sqlx::query_scalar(
-                "SELECT CAST(COALESCE(quantity, 0) AS SIGNED) FROM purchase_order_items WHERE id = ?",
+            let ordered: BigDecimal = sqlx::query_scalar(
+                "SELECT CAST(COALESCE(quantity, 0) AS DECIMAL(15,3)) FROM purchase_order_items \
+                 WHERE id = ?",
             )
             .bind(po_item_id.to_string())
             .fetch_optional(&self.pool)
             .await?
-            .unwrap_or(0);
+            .unwrap_or_else(|| BigDecimal::from(0));
 
-            if ordered == 0 {
+            if ordered <= 0 {
                 return Ok(());
             }
 
-            let received: i64 = sqlx::query_scalar(
-                "SELECT CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) AS SIGNED) \
+            let received: BigDecimal = sqlx::query_scalar(
+                "SELECT CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) \
+                 AS DECIMAL(15,3)) \
                  FROM goods_receipt_items gri \
                  JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
                  WHERE gr.purchase_order_id = ? AND gri.purchase_order_item_id = ?",
@@ -158,14 +161,14 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
             .fetch_one(&self.pool)
             .await?;
 
-            if received + i64::from(received_now) > ordered {
+            if received + received_now > ordered {
                 return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
             }
             return Ok(());
         }
 
-        let ordered: i64 = sqlx::query_scalar(
-            "SELECT CAST(COALESCE(SUM(quantity), 0) AS SIGNED) FROM purchase_order_items \
+        let ordered: BigDecimal = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(SUM(quantity), 0) AS DECIMAL(15,3)) FROM purchase_order_items \
              WHERE purchase_order_id = ? AND product_id = ?",
         )
         .bind(&po_id)
@@ -173,12 +176,13 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         .fetch_one(&self.pool)
         .await?;
 
-        if ordered == 0 {
+        if ordered <= 0 {
             return Ok(());
         }
 
-        let received: i64 = sqlx::query_scalar(
-            "SELECT CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) AS SIGNED) \
+        let received: BigDecimal = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(SUM(gri.quantity - gri.rejected_quantity), 0) \
+             AS DECIMAL(15,3)) \
              FROM goods_receipt_items gri \
              JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id \
              WHERE gr.purchase_order_id = ? AND gri.product_id = ?",
@@ -188,7 +192,7 @@ impl GoodsReceiptItemRepository for SqlxGoodsReceiptItemRepository {
         .fetch_one(&self.pool)
         .await?;
 
-        if received + i64::from(received_now) > ordered {
+        if received + received_now > ordered {
             return Err(AppError::validation("jumlah penerimaan melebihi pesanan"));
         }
 

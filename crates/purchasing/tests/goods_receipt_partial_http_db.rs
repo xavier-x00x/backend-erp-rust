@@ -279,8 +279,8 @@ async fn penerimaan_parsial_lalu_sisa_http() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let order_item_id = response["data"]["id"].as_str().expect("id ada").to_string();
-    assert_eq!(response["data"]["received_quantity"], 0);
-    assert_eq!(response["data"]["remaining_quantity"], 10);
+    assert_eq!(response["data"]["received_quantity"], "0");
+    assert_eq!(response["data"]["remaining_quantity"], "10.000");
 
     // Penerimaan pertama: 4 dari 10.
     let first_receipt = create_receipt(&app, "GR-PRP-1", &order_id, &warehouse_id).await;
@@ -294,8 +294,8 @@ async fn penerimaan_parsial_lalu_sisa_http() {
 
     // Sebelum posting belum ada yang diterima.
     let items = order_items(&app, &order_id).await;
-    assert_eq!(items[0]["received_quantity"], 0);
-    assert_eq!(items[0]["remaining_quantity"], 10);
+    assert_eq!(items[0]["received_quantity"], "0");
+    assert_eq!(items[0]["remaining_quantity"], "10.000");
 
     let posted = post_receipt(&app, &first_receipt).await;
     assert_eq!(posted["status"], "received");
@@ -303,8 +303,8 @@ async fn penerimaan_parsial_lalu_sisa_http() {
     // Pesanan jadi partially_received, sisa 6.
     assert_eq!(order_status(&app, &order_id).await, "partially_received");
     let items = order_items(&app, &order_id).await;
-    assert_eq!(items[0]["received_quantity"], 4);
-    assert_eq!(items[0]["remaining_quantity"], 6);
+    assert_eq!(items[0]["received_quantity"], "4.000");
+    assert_eq!(items[0]["remaining_quantity"], "6.000");
     assert_eq!(stock(&pool, &product_id).await, 4);
 
     // Penerimaan kedua: 6 unit datang, 1 rusak. Barang ditolak tidak
@@ -313,21 +313,21 @@ async fn penerimaan_parsial_lalu_sisa_http() {
     let (status, response) =
         receive(&app, &second_receipt, &order_item_id, &product_id, 6, 1).await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(response["data"]["rejected_quantity"], 1);
-    assert_eq!(response["data"]["received_quantity"], 5);
+    assert_eq!(response["data"]["rejected_quantity"], "1.000");
+    assert_eq!(response["data"]["received_quantity"], "5.000");
 
     // Sebelum posting, jumlah diterima belum berubah.
     let items = order_items(&app, &order_id).await;
-    assert_eq!(items[0]["received_quantity"], 4);
-    assert_eq!(items[0]["remaining_quantity"], 6);
+    assert_eq!(items[0]["received_quantity"], "4.000");
+    assert_eq!(items[0]["remaining_quantity"], "6.000");
 
     post_receipt(&app, &second_receipt).await;
 
     // Yang ditolak tidak dihitung: 4 + 5 = 9, sisa 1.
     assert_eq!(order_status(&app, &order_id).await, "partially_received");
     let items = order_items(&app, &order_id).await;
-    assert_eq!(items[0]["received_quantity"], 9);
-    assert_eq!(items[0]["remaining_quantity"], 1);
+    assert_eq!(items[0]["received_quantity"], "9.000");
+    assert_eq!(items[0]["remaining_quantity"], "1.000");
     assert_eq!(stock(&pool, &product_id).await, 9);
 
     // Penerimaan ketiga: sisa 1 unit, pesanan penuh.
@@ -339,8 +339,8 @@ async fn penerimaan_parsial_lalu_sisa_http() {
 
     assert_eq!(order_status(&app, &order_id).await, "received");
     let items = order_items(&app, &order_id).await;
-    assert_eq!(items[0]["received_quantity"], 10);
-    assert_eq!(items[0]["remaining_quantity"], 0);
+    assert_eq!(items[0]["received_quantity"], "10.000");
+    assert_eq!(items[0]["remaining_quantity"], "0");
     assert_eq!(stock(&pool, &product_id).await, 10);
 
     // Penerimaan keempat ditolak karena pesanan sudah diterima penuh.

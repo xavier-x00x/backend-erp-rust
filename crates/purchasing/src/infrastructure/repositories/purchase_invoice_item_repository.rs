@@ -66,7 +66,7 @@ impl PurchaseInvoiceItemRepository for SqlxPurchaseInvoiceItemRepository {
         .bind(item.id.to_string())
         .bind(item.purchase_invoice_id.to_string())
         .bind(item.product_id.to_string())
-        .bind(item.quantity)
+        .bind(&item.quantity)
         .bind(&item.unit_price)
         .bind(&item.total_price)
         .execute(&self.pool)
