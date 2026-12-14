@@ -3,10 +3,6 @@ use crate::{
     ports::purchase_order_planning_repository::PurchaseOrderPlanningRepository,
 };
 use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
-use inventory::{
-    infrastructure::repositories::stock_repository::SqlxStockRepository,
-    ports::stock_repository::StockRepository,
-};
 use jiff::Timestamp;
 use shared::error::AppError;
 use sqlx::MySqlPool;
@@ -22,15 +18,12 @@ pub struct CalculatePlanningCommand {
 
 pub struct CalculatePlanningHandler<'a> {
     repo: &'a dyn PurchaseOrderPlanningRepository,
-    stock: SqlxStockRepository,
+    pool: MySqlPool,
 }
 
 impl<'a> CalculatePlanningHandler<'a> {
     pub fn new(repo: &'a dyn PurchaseOrderPlanningRepository, pool: MySqlPool) -> Self {
-        Self {
-            repo,
-            stock: SqlxStockRepository::with_pool(pool),
-        }
+        Self { repo, pool }
     }
 
     /// Hitung ulang rekomendasi. Hasil dikembalikan, bukan dibaca dari tabel.
@@ -42,8 +35,12 @@ impl<'a> CalculatePlanningHandler<'a> {
         let mut created = Vec::new();
 
         for candidate in self.repo.candidates().await? {
-            let current_stock =
-                BigDecimal::from(self.stock.stock_quantity(candidate.product_id).await?);
+            let current_stock: BigDecimal = sqlx::query_scalar(
+                "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+            )
+            .bind(candidate.product_id.to_string())
+            .fetch_one(&self.pool)
+            .await?;
             let current = to_f64(&current_stock);
 
             let mut average_sales = to_f64(&candidate.average_daily_sales);
