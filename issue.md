@@ -93,8 +93,10 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   (sumber kebenaran) tanpa pembulatan; `products.stock_quantity` hanya untuk
   batch lama tanpa gudang. Pemakaian bahan BOM juga masuk `inventory_stocks`.
   Kuantitas pembelian sudah pindah ke `DECIMAL(15,3)` lewat migrasi `0034`.
-  Kolom kuantitas `INT` di modul penjualan dan catalog masih menunggu migrasi
-  per modul (`docs/decimal-migration-plan.md`).
+  Kuantitas penjualan dan catalog (`pos_invoice_items`, `pos_return_items`,
+  `store_product_assortments.display_facing_qty`) pindah lewat migrasi `0035`.
+  Sisa kolom `INT`: `products.stock_quantity` (agregat lama) dan
+  `promotion_usage_logs.qty_used` (penghitung).
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,

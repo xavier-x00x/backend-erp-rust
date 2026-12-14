@@ -28,7 +28,7 @@ const SALES_REVENUE_ACCOUNT_CODE: &str = "4-1000";
 /// Satu baris retur yang diminta klien.
 pub struct PosReturnLineInput {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
 }
 
 pub struct CreatePosReturnCommand {
@@ -93,13 +93,13 @@ impl<'a> CreatePosReturnHandler<'a> {
 
         // Kumpulkan baris dan total bruto lebih dulu: refund satu request
         // dihitung dari totalnya, lalu dibagi ke baris tanpa sisa pembulatan.
-        let mut planned: Vec<(Uuid, i32, BigDecimal)> = Vec::with_capacity(cmd.items.len());
+        let mut planned: Vec<(Uuid, BigDecimal, BigDecimal)> = Vec::with_capacity(cmd.items.len());
         let mut gross_total = BigDecimal::from(0);
         for item in &cmd.items {
-            let purchased: i32 = invoice_items
+            let purchased: BigDecimal = invoice_items
                 .iter()
                 .filter(|line| line.product_id == item.product_id)
-                .map(|line| line.quantity)
+                .map(|line| line.quantity.clone())
                 .sum();
             let unit_price = invoice_items
                 .iter()
@@ -111,20 +111,20 @@ impl<'a> CreatePosReturnHandler<'a> {
                 .return_repo
                 .returned_quantity(uow, invoice.id, item.product_id)
                 .await?;
-            let requested: i32 = planned
+            let requested: BigDecimal = planned
                 .iter()
                 .filter(|(product_id, _, _)| *product_id == item.product_id)
-                .map(|(_, quantity, _)| *quantity)
+                .map(|(_, quantity, _)| quantity.clone())
                 .sum();
-            if item.quantity + requested + returned > purchased {
+            if &item.quantity + &requested + &returned > purchased {
                 return Err(AppError::validation(
                     "jumlah retur melebihi jumlah yang dibeli",
                 ));
             }
 
-            let gross = &unit_price * BigDecimal::from(item.quantity);
+            let gross = &unit_price * &item.quantity;
             gross_total += gross.clone();
-            planned.push((item.product_id, item.quantity, gross));
+            planned.push((item.product_id, item.quantity.clone(), gross));
         }
 
         // Refund satu request dibulatkan sekali dan dibatasi sisa yang sudah
@@ -146,7 +146,7 @@ impl<'a> CreatePosReturnHandler<'a> {
             allocated += refund_amount.clone();
             drafts.push(NewReturnItem {
                 product_id: *product_id,
-                quantity: *quantity,
+                quantity: quantity.clone(),
                 refund_amount,
             });
         }
@@ -161,15 +161,18 @@ impl<'a> CreatePosReturnHandler<'a> {
         .map_err(|err| AppError::validation(err.to_string()))?;
 
         for line in &lines {
-            AddStockHandler::new(self.stock_repo)
-                .handle(
-                    uow,
-                    AddStockCommand {
-                        product_id: line.product_id,
-                        quantity: line.quantity,
-                    },
-                )
-                .await?;
+            let units = crate::stock_units::to_stock_units(&line.quantity)?;
+            if units > 0 {
+                AddStockHandler::new(self.stock_repo)
+                    .handle(
+                        uow,
+                        AddStockCommand {
+                            product_id: line.product_id,
+                            quantity: units,
+                        },
+                    )
+                    .await?;
+            }
         }
 
         if invoice.is_cash() {

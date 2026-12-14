@@ -61,9 +61,13 @@ Ringkasan aturan:
 - Dokumen pembelian sudah memakai `DECIMAL(15,3)` lewat migrasi `0034`. Domain
   purchasing memakai `BigDecimal`; respons JSON kuantitas berupa string tiga
   angka desimal.
-- Kuantitas dokumen penjualan (`pos_invoice_items`, `pos_return_items`) dan
-  `store_product_assortments.display_facing_qty` masih `INT`. Migrasinya per
-  modul sesuai `docs/decimal-migration-plan.md` dan wajib memakai skala 3.
+- Dokumen penjualan (`pos_invoice_items`, `pos_return_items`) dan
+  `store_product_assortments.display_facing_qty` sudah memakai `DECIMAL(15,3)`
+  lewat migrasi `0035`. Domain sales memakai `BigDecimal`; respons JSON
+  kuantitas berupa string tiga angka desimal.
+- Sisa kolom `INT`: `products.stock_quantity` (agregat lama) dan
+  `promotion_usage_logs.qty_used` (penghitung pemakaian). Keduanya pengecualian
+  tetap; lihat `docs/decimal-migration-plan.md`.
 
 ### 1.2 Aritmetika
 

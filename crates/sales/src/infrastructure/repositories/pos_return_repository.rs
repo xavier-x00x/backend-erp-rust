@@ -141,9 +141,9 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         uow: &mut UnitOfWork<'_>,
         invoice_id: Uuid,
         product_id: Uuid,
-    ) -> Result<i32, AppError> {
-        let total: i64 = sqlx::query_scalar(
-            "SELECT CAST(COALESCE(SUM(pri.quantity), 0) AS SIGNED) \
+    ) -> Result<BigDecimal, AppError> {
+        let total: BigDecimal = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(SUM(pri.quantity), 0) AS DECIMAL(15,3)) \
              FROM pos_return_items pri \
              JOIN pos_returns pr ON pr.id = pri.pos_return_id \
              WHERE pr.pos_invoice_id = ? AND pri.product_id = ?",
@@ -153,7 +153,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         .fetch_one(uow.conn())
         .await?;
 
-        Ok(total as i32)
+        Ok(total)
     }
 
     async fn returned_total(
@@ -203,7 +203,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
             .bind(item.id.to_string())
             .bind(item.pos_return_id.to_string())
             .bind(item.product_id.to_string())
-            .bind(item.quantity)
+            .bind(&item.quantity)
             .bind(&item.refund_amount)
             .execute(uow.conn())
             .await

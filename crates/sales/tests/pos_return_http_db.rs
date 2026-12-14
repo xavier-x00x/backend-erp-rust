@@ -18,6 +18,15 @@ async fn test_pool() -> MySqlPool {
     MySqlPool::connect(TEST_DATABASE_URL).await.expect("db")
 }
 
+/// Kuantitas pada respons berupa string desimal.
+fn quantity_value(value: &Value) -> f64 {
+    value
+        .as_str()
+        .expect("kuantitas berupa string")
+        .parse()
+        .expect("kuantitas desimal")
+}
+
 async fn reset_all(pool: &MySqlPool) {
     let mut conn = pool.acquire().await.expect("conn");
     sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
@@ -237,7 +246,7 @@ async fn retur_tunai_mengembalikan_stok_jurnal_dan_kas() {
     assert_eq!(response["data"]["total_amount"], "20000.00");
     assert_eq!(response["data"]["reason"], "rusak");
     assert_eq!(response["data"]["status"], "posted");
-    assert_eq!(response["data"]["items"][0]["quantity"], 2);
+    assert_eq!(response["data"]["items"][0]["quantity"], "2.000");
     assert_eq!(response["data"]["items"][0]["refund_amount"], "20000.00");
     let return_id = response["data"]["id"].as_str().expect("id ada").to_string();
 
@@ -508,19 +517,17 @@ async fn detail_invoice_memuat_retur_dan_sisa_yang_bisa_diretur() {
     assert_eq!(returns.len(), 1);
     assert_eq!(returns[0]["id"], return_id);
     assert_eq!(returns[0]["items"][0]["product_id"], product_id.to_string());
-    assert_eq!(returns[0]["items"][0]["quantity"], 2);
+    assert_eq!(returns[0]["items"][0]["quantity"], "2.000");
 
-    let purchased = response["data"]["items"][0]["quantity"]
-        .as_i64()
-        .expect("jumlah beli ada");
-    let returned: i64 = returns
+    let purchased = quantity_value(&response["data"]["items"][0]["quantity"]);
+    let returned: f64 = returns
         .iter()
         .flat_map(|retur| retur["items"].as_array().expect("baris retur"))
         .filter(|item| item["product_id"] == product_id.to_string())
-        .map(|item| item["quantity"].as_i64().expect("jumlah retur"))
+        .map(|item| quantity_value(&item["quantity"]))
         .sum();
     assert!(returned <= purchased, "retur tidak melebihi pembelian");
-    assert_eq!(purchased - returned, 1, "sisa yang masih bisa diretur");
+    assert_eq!(purchased - returned, 1.0, "sisa yang masih bisa diretur");
 }
 
 #[tokio::test]

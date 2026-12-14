@@ -33,7 +33,7 @@ const SALES_REVENUE_ACCOUNT_CODE: &str = "4-1000";
 /// Satu baris yang diminta klien. Harga diambil dari server.
 pub struct PosInvoiceLineInput {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
 }
 
 pub struct CreatePosInvoiceCommand {
@@ -126,7 +126,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         let mut applied_promotions: Vec<(Uuid, Uuid, BigDecimal, BigDecimal)> = Vec::new();
         let subtotal: BigDecimal = drafts
             .iter()
-            .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+            .map(|draft| &draft.unit_price * &draft.quantity)
             .sum();
         let eligible: Vec<_> = self
             .promotion_repo
@@ -187,7 +187,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                     .collect();
                 let applicable_subtotal: BigDecimal = applicable_drafts
                     .iter()
-                    .map(|draft| &draft.unit_price * BigDecimal::from(draft.quantity))
+                    .map(|draft| &draft.unit_price * &draft.quantity)
                     .sum();
                 if applicable_subtotal.is_zero()
                     && reward.target_type
@@ -217,7 +217,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                             if !remaining.is_positive() {
                                 break;
                             }
-                            let qty = BigDecimal::from(draft.quantity);
+                            let qty = draft.quantity.clone();
                             let take = remaining.clone().min(qty);
                             total += &draft.unit_price * &take;
                             remaining -= &take;
@@ -229,8 +229,8 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                         let mut total = BigDecimal::from(0);
                         for draft in &applicable_drafts {
                             if draft.unit_price > reward.reward_value {
-                                total += (&draft.unit_price - &reward.reward_value)
-                                    * BigDecimal::from(draft.quantity);
+                                total +=
+                                    (&draft.unit_price - &reward.reward_value) * &draft.quantity;
                             }
                         }
                         total
@@ -303,15 +303,18 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         .map_err(|err| AppError::validation(err.to_string()))?;
 
         for item in &items {
-            ReduceStockHandler::new(self.stock_repo)
-                .handle(
-                    uow,
-                    ReduceStockCommand {
-                        product_id: item.product_id,
-                        quantity: item.quantity,
-                    },
-                )
-                .await?;
+            let units = crate::stock_units::to_stock_units(&item.quantity)?;
+            if units > 0 {
+                ReduceStockHandler::new(self.stock_repo)
+                    .handle(
+                        uow,
+                        ReduceStockCommand {
+                            product_id: item.product_id,
+                            quantity: units,
+                        },
+                    )
+                    .await?;
+            }
         }
 
         self.invoice_repo.create(uow, &invoice, &items).await?;
@@ -359,17 +362,16 @@ impl<'a> CreatePosInvoiceHandler<'a> {
     ) -> Result<bool, AppError> {
         let conditions = self.condition_repo.list_by_promotion(promotion.id).await?;
         for condition in &conditions {
-            let matching_qty: i32 = drafts
+            let matching_qty: BigDecimal = drafts
                 .iter()
                 .filter(|draft| {
                     condition.target_id.is_none() || condition.target_id == Some(draft.product_id)
                 })
-                .map(|draft| draft.quantity)
+                .map(|draft| draft.quantity.clone())
                 .sum();
-            #[allow(clippy::cmp_owned)]
             match condition.condition_type {
                 crate::domain::promotion_condition::ConditionType::MinQty
-                    if condition.required_value > BigDecimal::from(matching_qty) =>
+                    if condition.required_value > matching_qty =>
                 {
                     return Ok(false);
                 }

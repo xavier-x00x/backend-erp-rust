@@ -19,7 +19,7 @@ pub struct PosReturnItem {
     pub id: Uuid,
     pub pos_return_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub refund_amount: BigDecimal,
 }
 
@@ -28,7 +28,7 @@ impl PosReturnItem {
     pub fn new(
         pos_return_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         refund_amount: BigDecimal,
     ) -> Result<Self, PosReturnError> {
         if quantity < 1 {
@@ -52,7 +52,7 @@ impl PosReturnItem {
 #[derive(Debug, Clone)]
 pub struct NewReturnItem {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub refund_amount: BigDecimal,
 }
 
@@ -158,12 +158,12 @@ mod tests {
             vec![
                 NewReturnItem {
                     product_id: Uuid::now_v7(),
-                    quantity: 2,
+                    quantity: BigDecimal::from(2),
                     refund_amount: money("18000.00"),
                 },
                 NewReturnItem {
                     product_id: Uuid::now_v7(),
-                    quantity: 1,
+                    quantity: BigDecimal::from(1),
                     refund_amount: money("4500.00"),
                 },
             ],
@@ -193,7 +193,7 @@ mod tests {
             None,
             vec![NewReturnItem {
                 product_id: Uuid::now_v7(),
-                quantity: 0,
+                quantity: BigDecimal::from(0),
                 refund_amount: money("10000.00"),
             }],
         )

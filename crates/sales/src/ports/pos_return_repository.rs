@@ -24,7 +24,7 @@ pub trait PosReturnRepository: Send + Sync {
         uow: &mut UnitOfWork<'_>,
         invoice_id: Uuid,
         product_id: Uuid,
-    ) -> Result<i32, AppError>;
+    ) -> Result<BigDecimal, AppError>;
     /// Jumlah refund yang sudah pernah diretur untuk satu invoice.
     async fn returned_total(
         &self,

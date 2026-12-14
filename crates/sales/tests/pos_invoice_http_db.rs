@@ -213,7 +213,7 @@ async fn create_invoice_mengurangi_stok_dan_membuat_jurnal() {
     assert_eq!(response["data"]["discount_amount"], "2000.00");
     assert_eq!(response["data"]["total_amount"], "18000.00");
     assert_eq!(response["data"]["status"], "PAID");
-    assert_eq!(response["data"]["items"][0]["quantity"], 2);
+    assert_eq!(response["data"]["items"][0]["quantity"], "2.000");
     assert_eq!(response["data"]["items"][0]["unit_price"], "10000.00");
     assert_eq!(response["data"]["items"][0]["total_price"], "20000.00");
     let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();

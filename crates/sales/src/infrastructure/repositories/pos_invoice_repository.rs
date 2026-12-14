@@ -153,7 +153,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
             .bind(item.id.to_string())
             .bind(item.pos_invoice_id.to_string())
             .bind(item.product_id.to_string())
-            .bind(item.quantity)
+            .bind(&item.quantity)
             .bind(&item.unit_price)
             .bind(&item.total_price)
             .execute(uow.conn())

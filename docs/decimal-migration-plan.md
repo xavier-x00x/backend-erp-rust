@@ -23,6 +23,12 @@ Tanggal audit: 2026-12-13. Aturan keras: `docs/parity.md` bagian 1.0.
   `safety_stock`, `reorder_point`, `recommended_order_qty`, `order_qty`).
   Kode purchasing memakai `BigDecimal`; entri pembelian sudah dihapus dari
   `LEGACY_INT_QUANTITIES`.
+- Migrasi `0035_sales_quantity_decimal.sql` mengubah kuantitas penjualan menjadi
+  `DECIMAL(15,3)`: `pos_invoice_items.quantity`, `pos_return_items.quantity`,
+  dan `store_product_assortments.display_facing_qty`. Kode sales memakai
+  `BigDecimal`; kuantitas pecahan dibulatkan half-up ke `i32` hanya saat
+  memanggil perintah stok inventory lama (`crates/sales/src/stock_units.rs`).
+  Entri penjualan dan catalog sudah dihapus dari `LEGACY_INT_QUANTITIES`.
 - `inventory_stocks.quantity` dan `reserved_qty`: `DECIMAL(15,3)` (`0030`).
 - `production_batches`, `production_batch_outputs`, `stock_transfer_items`,
   `stock_adjustments`, `stock_disposals`, `product_compositions`, rencana:
@@ -37,17 +43,14 @@ Semua harus menjadi `DECIMAL(15,3)`.
 | Tabel | Kolom | Modul Rust | Catatan |
 |---|---|---|---|
 | `products` | `stock_quantity` | inventory | Agregat lama. Tetap INT sampai dihapus (tahap terakhir). |
-| `store_product_assortments` | `display_facing_qty` | catalog/store | Kuantitas facing. |
-| `pos_invoice_items` | `quantity` | sales | Penjualan POS. |
-| `pos_return_items` | `quantity` | sales | Retur POS. |
 | `promotion_usage_logs` | `qty_used` | sales | Penghitung pemakaian, tetap INT. |
 
 ## Urutan migrasi yang disarankan
 1. ~~Penerimaan dan pembelian~~ Selesai: migrasi `0034`, kode purchasing
    memakai `BigDecimal`.
-2. **Penjualan POS** (`pos_invoice_items`, `pos_return_items`) dan
-   `store_product_assortments.display_facing_qty`: migrasi `0035`, ubah sales
-   dan catalog; POS mengurangi `inventory_stocks`.
+2. ~~Penjualan POS~~ Selesai: migrasi `0035` untuk `pos_invoice_items`,
+   `pos_return_items`, dan `store_product_assortments.display_facing_qty`;
+   kode sales memakai `BigDecimal`.
 3. **Agregat lama** (`products.stock_quantity`): hapus setelah pembelian dan POS
    pindah ke `inventory_stocks`. Ini tahap terakhir.
 

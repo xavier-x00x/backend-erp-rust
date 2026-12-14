@@ -103,7 +103,7 @@ pub struct OpenPosSessionRequest {
 #[derive(Deserialize)]
 pub struct CreatePosInvoiceItemRequest {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
 }
 
 #[derive(Deserialize)]
@@ -123,7 +123,7 @@ pub struct CreatePosInvoiceRequest {
 pub struct PosInvoiceItemResponse {
     pub id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: String,
     pub total_price: String,
 }
@@ -133,7 +133,7 @@ impl From<&PosInvoiceItem> for PosInvoiceItemResponse {
         Self {
             id: item.id,
             product_id: item.product_id,
-            quantity: item.quantity,
+            quantity: quantity(&item.quantity),
             unit_price: item.unit_price.to_string(),
             total_price: item.total_price.to_string(),
         }
@@ -187,7 +187,7 @@ impl PosInvoiceResponse {
 #[derive(Deserialize)]
 pub struct CreatePosReturnItemRequest {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
 }
 
 #[derive(Deserialize)]
@@ -201,8 +201,13 @@ pub struct CreatePosReturnRequest {
 pub struct PosReturnItemResponse {
     pub id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub refund_amount: String,
+}
+
+/// Kuantitas pada respons selalu memakai tiga angka desimal.
+fn quantity(value: &bigdecimal::BigDecimal) -> bigdecimal::BigDecimal {
+    value.with_scale(3)
 }
 
 impl From<&PosReturnItem> for PosReturnItemResponse {
@@ -210,7 +215,7 @@ impl From<&PosReturnItem> for PosReturnItemResponse {
         Self {
             id: item.id,
             product_id: item.product_id,
-            quantity: item.quantity,
+            quantity: quantity(&item.quantity),
             refund_amount: item.refund_amount.to_string(),
         }
     }

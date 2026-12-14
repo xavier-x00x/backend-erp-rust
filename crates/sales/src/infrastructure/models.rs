@@ -75,7 +75,7 @@ pub struct PosReturnItemRow {
     pub id: String,
     pub pos_return_id: String,
     pub product_id: String,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub refund_amount: bigdecimal::BigDecimal,
 }
 
@@ -109,7 +109,7 @@ pub struct PosInvoiceItemRow {
     pub id: String,
     pub pos_invoice_id: String,
     pub product_id: String,
-    pub quantity: i32,
+    pub quantity: bigdecimal::BigDecimal,
     pub unit_price: bigdecimal::BigDecimal,
     pub total_price: bigdecimal::BigDecimal,
 }

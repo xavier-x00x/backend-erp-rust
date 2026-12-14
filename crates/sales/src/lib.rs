@@ -11,5 +11,6 @@ pub mod domain;
 pub mod infrastructure;
 pub mod ports;
 pub mod presentation;
+pub mod stock_units;
 
 pub use presentation::router;

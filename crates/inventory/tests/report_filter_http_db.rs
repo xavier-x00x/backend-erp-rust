@@ -509,7 +509,7 @@ async fn dead_stock_uses_invoice_date_and_paid_status() {
         .find(|i| i["product_id"] == sold_product.as_str());
     if let Some(item) = sold {
         assert_eq!(
-            item["total_qty_sold_in_period"], "3",
+            item["total_qty_sold_in_period"], "3.000",
             "invoice PAID terbaca"
         );
         assert_ne!(item["classification"], "DEAD_STOCK");

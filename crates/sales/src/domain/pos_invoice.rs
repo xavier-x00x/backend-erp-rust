@@ -21,7 +21,7 @@ pub struct PosInvoiceItem {
     pub id: Uuid,
     pub pos_invoice_id: Uuid,
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
     pub total_price: BigDecimal,
 }
@@ -31,7 +31,7 @@ impl PosInvoiceItem {
     pub fn new(
         pos_invoice_id: Uuid,
         product_id: Uuid,
-        quantity: i32,
+        quantity: BigDecimal,
         unit_price: BigDecimal,
     ) -> Result<Self, PosInvoiceError> {
         if quantity < 1 {
@@ -40,7 +40,7 @@ impl PosInvoiceItem {
         if unit_price.is_negative() {
             return Err(PosInvoiceError::NegativeUnitPrice);
         }
-        let total_price = &unit_price * BigDecimal::from(quantity);
+        let total_price = &unit_price * &quantity;
 
         Ok(Self {
             id: Uuid::now_v7(),
@@ -57,7 +57,7 @@ impl PosInvoiceItem {
 #[derive(Debug, Clone)]
 pub struct NewInvoiceItem {
     pub product_id: Uuid,
-    pub quantity: i32,
+    pub quantity: BigDecimal,
     pub unit_price: BigDecimal,
 }
 
@@ -192,7 +192,7 @@ mod tests {
     fn item(quantity: i32, price: &str) -> NewInvoiceItem {
         NewInvoiceItem {
             product_id: Uuid::now_v7(),
-            quantity,
+            quantity: BigDecimal::from(quantity),
             unit_price: money(price),
         }
     }
