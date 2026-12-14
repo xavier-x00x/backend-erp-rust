@@ -2,7 +2,7 @@ use crate::{
     domain::point_exclusion::PointExclusion,
     ports::point_exclusion_repository::PointExclusionRepository,
 };
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct CreatePointExclusionCommand {
@@ -25,6 +25,7 @@ impl<'a> CreatePointExclusionHandler<'a> {
 
     pub async fn handle(
         &self,
+        uow: &mut UnitOfWork<'_>,
         cmd: CreatePointExclusionCommand,
     ) -> Result<PointExclusion, AppError> {
         let pe = PointExclusion::new(
@@ -37,7 +38,7 @@ impl<'a> CreatePointExclusionHandler<'a> {
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 
-        self.repo.create(&pe).await?;
+        self.repo.create(uow, &pe).await?;
         Ok(pe)
     }
 }

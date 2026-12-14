@@ -391,6 +391,7 @@ impl crate::ports::point_exclusion_repository::PointExclusionRepository
 
     async fn create(
         &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
         pe: &crate::domain::point_exclusion::PointExclusion,
     ) -> Result<(), AppError> {
         self.items
@@ -400,7 +401,12 @@ impl crate::ports::point_exclusion_repository::PointExclusionRepository
         Ok(())
     }
 
-    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+    async fn set_active(
+        &self,
+        _uow: &mut shared::uow::UnitOfWork<'_>,
+        id: Uuid,
+        active: bool,
+    ) -> Result<(), AppError> {
         let mut items = self.items.lock().expect("mutex test tidak poison");
         match items.iter_mut().find(|item| item.id == id) {
             Some(item) => {

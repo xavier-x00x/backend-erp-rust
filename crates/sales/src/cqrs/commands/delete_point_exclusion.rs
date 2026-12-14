@@ -1,5 +1,5 @@
 use crate::ports::point_exclusion_repository::PointExclusionRepository;
-use shared::error::AppError;
+use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
 pub struct DeletePointExclusionCommand {
@@ -15,7 +15,11 @@ impl<'a> DeletePointExclusionHandler<'a> {
         Self { repo }
     }
 
-    pub async fn handle(&self, cmd: DeletePointExclusionCommand) -> Result<(), AppError> {
-        self.repo.set_active(cmd.id, false).await
+    pub async fn handle(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        cmd: DeletePointExclusionCommand,
+    ) -> Result<(), AppError> {
+        self.repo.set_active(uow, cmd.id, false).await
     }
 }

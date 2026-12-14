@@ -1,7 +1,7 @@
 use crate::domain::point_exclusion::PointExclusion;
 use crate::infrastructure::models::PointExclusionRow;
 use crate::ports::point_exclusion_repository::PointExclusionRepository;
-use shared::{error::AppError, time_conv::ts_to_sql};
+use shared::{error::AppError, time_conv::ts_to_sql, uow::UnitOfWork};
 use sqlx::MySqlPool;
 use uuid::Uuid;
 
@@ -51,7 +51,7 @@ impl PointExclusionRepository for SqlxPointExclusionRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn create(&self, pe: &PointExclusion) -> Result<(), AppError> {
+    async fn create(&self, uow: &mut UnitOfWork<'_>, pe: &PointExclusion) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO loyalty_point_exclusions (id, store_id, store_name, target_type, \
              target_id, target_name, reason, is_active, created_at, updated_at) \
@@ -67,20 +67,25 @@ impl PointExclusionRepository for SqlxPointExclusionRepository {
         .bind(pe.is_active)
         .bind(ts_to_sql(pe.created_at))
         .bind(ts_to_sql(pe.updated_at))
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await?;
 
         Ok(())
     }
 
-    async fn set_active(&self, id: Uuid, active: bool) -> Result<(), AppError> {
+    async fn set_active(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        id: Uuid,
+        active: bool,
+    ) -> Result<(), AppError> {
         let result = sqlx::query(
             "UPDATE loyalty_point_exclusions SET is_active = ?, updated_at = CURRENT_TIMESTAMP(6) \
              WHERE id = ?",
         )
         .bind(active)
         .bind(id.to_string())
-        .execute(&self.pool)
+        .execute(uow.conn())
         .await?;
 
         if result.rows_affected() == 0 {
