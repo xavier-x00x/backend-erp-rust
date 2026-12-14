@@ -62,6 +62,7 @@ pub struct CreatePosRegisterRequest {
     pub code: String,
     /// Dikirim sebagai string, mis. "150000.50"; kosong berarti 0.
     pub starting_cash: Option<String>,
+    pub warehouse_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]

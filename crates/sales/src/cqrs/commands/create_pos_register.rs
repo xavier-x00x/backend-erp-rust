@@ -3,11 +3,13 @@ use crate::{
 };
 use bigdecimal::BigDecimal;
 use shared::error::AppError;
+use uuid::Uuid;
 
 pub struct CreatePosRegisterCommand {
     pub name: String,
     pub code: String,
     pub starting_cash: BigDecimal,
+    pub warehouse_id: Uuid,
 }
 
 pub struct CreatePosRegisterHandler<'a> {
@@ -23,7 +25,7 @@ impl<'a> CreatePosRegisterHandler<'a> {
     /// `INSERT`; unique index `uq_pos_registers_code` tetap menjadi pengaman
     /// terakhir (repository menerjemahkan error 1062).
     pub async fn handle(&self, cmd: CreatePosRegisterCommand) -> Result<PosRegister, AppError> {
-        let register = PosRegister::new(cmd.name, cmd.code, cmd.starting_cash)
+        let register = PosRegister::new(cmd.name, cmd.code, cmd.starting_cash, cmd.warehouse_id)
             .map_err(|err| AppError::validation(err.to_string()))?;
 
         if self.repo.find_by_code(&register.code).await?.is_some() {
@@ -46,6 +48,7 @@ mod tests {
             name: "Kasir 1".into(),
             code: code.into(),
             starting_cash: BigDecimal::from(cash),
+            warehouse_id: Uuid::nil(),
         }
     }
 

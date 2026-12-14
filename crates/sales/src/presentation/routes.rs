@@ -355,11 +355,22 @@ async fn create_pos_register(
         Some(value) => parse_money(value)?,
         None => BigDecimal::from(0),
     };
+    let warehouse_id = match req.warehouse_id {
+        Some(id) => id,
+        None => {
+            sqlx::query_scalar::<_, String>("SELECT id FROM warehouses ORDER BY created_at LIMIT 1")
+                .fetch_optional(&state.pool)
+                .await?
+                .map(|v| Uuid::parse_str(&v).unwrap_or(Uuid::nil()))
+                .unwrap_or(Uuid::nil())
+        }
+    };
     let register = CreatePosRegisterHandler::new(&repo)
         .handle(CreatePosRegisterCommand {
             name: req.name,
             code: req.code,
             starting_cash,
+            warehouse_id,
         })
         .await?;
 
@@ -536,7 +547,9 @@ async fn create_pos_invoice(
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let price_reader = SqlxProductCatalogReader::new();
-    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
+        state.pool.clone(),
+    );
     let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
     let promotion_repo = SqlxPromotionRepository::new(state.pool.clone());
     let condition_repo = SqlxPromotionConditionRepository::new(state.pool.clone());
@@ -550,7 +563,7 @@ async fn create_pos_invoice(
         &session_repo,
         &invoice_repo,
         &price_reader,
-        &stock_repo,
+        &inventory_repo,
         &journal_repo,
         &promotion_repo,
         &condition_repo,
@@ -642,7 +655,9 @@ async fn create_pos_return(
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
-    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
+        state.pool.clone(),
+    );
     let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
 
     let mut uow = UnitOfWork::begin(&state.pool).await?;
@@ -650,7 +665,7 @@ async fn create_pos_return(
         &invoice_repo,
         &return_repo,
         &session_repo,
-        &stock_repo,
+        &inventory_repo,
         &journal_repo,
     )
     .handle(
@@ -1308,9 +1323,11 @@ async fn void_pos_invoice(
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id invoice tidak valid"))?;
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
-    let stock_repo = inventory::infrastructure::repositories::SqlxStockRepository::new();
+    let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
+        state.pool.clone(),
+    );
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &stock_repo)
+    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &inventory_repo)
         .handle(
             &mut uow,
             VoidPosInvoiceCommand {

@@ -4,7 +4,8 @@ use crate::{
         pos_invoice_repository::PosInvoiceRepository, pos_session_repository::PosSessionRepository,
     },
 };
-use inventory::ports::stock_repository::StockRepository;
+use bigdecimal::BigDecimal;
+use inventory::ports::inventory_stock_repository::InventoryStockRepository;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -17,19 +18,19 @@ pub struct VoidPosInvoiceCommand {
 pub struct VoidPosInvoiceHandler<'a> {
     invoice_repo: &'a dyn PosInvoiceRepository,
     session_repo: &'a dyn PosSessionRepository,
-    stock_repo: &'a dyn StockRepository,
+    inventory_repo: &'a dyn InventoryStockRepository,
 }
 
 impl<'a> VoidPosInvoiceHandler<'a> {
     pub fn new(
         invoice_repo: &'a dyn PosInvoiceRepository,
         session_repo: &'a dyn PosSessionRepository,
-        stock_repo: &'a dyn StockRepository,
+        inventory_repo: &'a dyn InventoryStockRepository,
     ) -> Self {
         Self {
             invoice_repo,
             session_repo,
-            stock_repo,
+            inventory_repo,
         }
     }
 
@@ -54,12 +55,23 @@ impl<'a> VoidPosInvoiceHandler<'a> {
             .set_status(uow, cmd.invoice_id, STATUS_VOID)
             .await?;
 
+        let session = self
+            .session_repo
+            .find_by_id(invoice.pos_session_id)
+            .await?
+            .ok_or_else(|| AppError::not_found("sesi tidak ditemukan"))?;
+
         // Kembalikan stok untuk setiap baris.
         for item in &items {
-            let units = crate::stock_units::to_stock_units(&item.quantity)?;
-            if units > 0 {
-                self.stock_repo
-                    .add_stock(uow, item.product_id, units)
+            if item.quantity > 0 {
+                self.inventory_repo
+                    .update_stock(
+                        uow,
+                        session.warehouse_id,
+                        item.product_id,
+                        item.quantity.clone(),
+                        BigDecimal::from(0),
+                    )
                     .await?;
             }
         }

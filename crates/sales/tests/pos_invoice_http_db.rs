@@ -84,12 +84,21 @@ async fn seed_accounts(pool: &MySqlPool) {
 }
 
 async fn seed_session(pool: &MySqlPool, status: &str) -> (Uuid, Uuid) {
+    let warehouse_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, 'Gudang Uji', ?)")
+        .bind(warehouse_id.to_string())
+        .bind(format!("WH-UJI-{}", warehouse_id))
+        .execute(pool)
+        .await
+        .expect("seed gudang");
+
     let register_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO pos_registers (id, name, code, status, starting_cash) \
-         VALUES (?, 'Kasir Uji', 'POS-UJI', 'active', 0)",
+        "INSERT INTO pos_registers (id, name, code, status, starting_cash, warehouse_id) \
+         VALUES (?, 'Kasir Uji', 'POS-UJI', 'active', 0, ?)",
     )
     .bind(register_id.to_string())
+    .bind(warehouse_id.to_string())
     .execute(pool)
     .await
     .expect("seed register");
@@ -107,11 +116,12 @@ async fn seed_session(pool: &MySqlPool, status: &str) -> (Uuid, Uuid) {
 
     let session_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO pos_sessions (id, pos_register_id, user_id, start_cash, expected_cash, \
-         status) VALUES (?, ?, ?, 0, 0, ?)",
+        "INSERT INTO pos_sessions (id, pos_register_id, warehouse_id, user_id, start_cash, expected_cash, \
+         status) VALUES (?, ?, ?, ?, 0, 0, ?)",
     )
     .bind(session_id.to_string())
     .bind(register_id.to_string())
+    .bind(warehouse_id.to_string())
     .bind(user_id.to_string())
     .bind(status)
     .execute(pool)
@@ -135,15 +145,39 @@ async fn seed_product(pool: &MySqlPool, sku: &str, price: &str, stock: i32) -> U
     .await
     .expect("seed produk");
 
+    // Seed stok di gudang terbaru (dari seed_session) agar POS bisa mengurangi.
+    if let Ok(wh) = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM warehouses ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_one(pool)
+    .await
+    {
+        let _ = sqlx::query(
+            "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(wh)
+        .bind(id.to_string())
+        .bind(stock)
+        .bind("0")
+        .execute(pool)
+        .await;
+    }
+
     id
 }
 
 async fn stock_of(pool: &MySqlPool, product_id: Uuid) -> i32 {
-    sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(product_id.to_string())
-        .fetch_one(pool)
-        .await
-        .expect("baca stok")
+    let q: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(product_id.to_string())
+    .fetch_one(pool)
+    .await
+    .expect("baca stok");
+    use bigdecimal::ToPrimitive;
+    q.to_i32().unwrap_or(0)
 }
 
 async fn send(

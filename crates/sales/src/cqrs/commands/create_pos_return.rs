@@ -13,10 +13,7 @@ use finance::{
     },
     ports::journal_posting_repository::JournalPostingRepository,
 };
-use inventory::{
-    cqrs::commands::add_stock::{AddStockCommand, AddStockHandler},
-    ports::stock_repository::StockRepository,
-};
+use inventory::ports::inventory_stock_repository::InventoryStockRepository;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -41,7 +38,7 @@ pub struct CreatePosReturnHandler<'a> {
     invoice_repo: &'a dyn PosInvoiceRepository,
     return_repo: &'a dyn PosReturnRepository,
     session_repo: &'a dyn PosSessionRepository,
-    stock_repo: &'a dyn StockRepository,
+    inventory_repo: &'a dyn InventoryStockRepository,
     journal_repo: &'a dyn JournalPostingRepository,
 }
 
@@ -50,14 +47,14 @@ impl<'a> CreatePosReturnHandler<'a> {
         invoice_repo: &'a dyn PosInvoiceRepository,
         return_repo: &'a dyn PosReturnRepository,
         session_repo: &'a dyn PosSessionRepository,
-        stock_repo: &'a dyn StockRepository,
+        inventory_repo: &'a dyn InventoryStockRepository,
         journal_repo: &'a dyn JournalPostingRepository,
     ) -> Self {
         Self {
             invoice_repo,
             return_repo,
             session_repo,
-            stock_repo,
+            inventory_repo,
             journal_repo,
         }
     }
@@ -161,15 +158,14 @@ impl<'a> CreatePosReturnHandler<'a> {
         .map_err(|err| AppError::validation(err.to_string()))?;
 
         for line in &lines {
-            let units = crate::stock_units::to_stock_units(&line.quantity)?;
-            if units > 0 {
-                AddStockHandler::new(self.stock_repo)
-                    .handle(
+            if line.quantity > 0 {
+                self.inventory_repo
+                    .update_stock(
                         uow,
-                        AddStockCommand {
-                            product_id: line.product_id,
-                            quantity: units,
-                        },
+                        session.warehouse_id,
+                        line.product_id,
+                        line.quantity.clone(),
+                        BigDecimal::from(0),
                     )
                     .await?;
             }

@@ -41,15 +41,23 @@ async fn reset_all(pool: &MySqlPool) {
         .expect("fk on");
 }
 
-async fn seed_register(pool: &MySqlPool, code: &str) -> Uuid {
+async fn seed_register(pool: &MySqlPool, code: &str) -> (Uuid, Uuid) {
+    let warehouse_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, 'Gudang Uji', ?)")
+        .bind(warehouse_id.to_string())
+        .bind(format!("WH-{}", warehouse_id))
+        .execute(pool)
+        .await
+        .expect("seed gudang");
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO pos_registers (id, name, code, status, starting_cash) VALUES (?, 'Kasir Uji', ?, 'active', 0)")
+    sqlx::query("INSERT INTO pos_registers (id, name, code, status, starting_cash, warehouse_id) VALUES (?, 'Kasir Uji', ?, 'active', 0, ?)")
         .bind(id.to_string())
         .bind(code)
+        .bind(warehouse_id.to_string())
         .execute(pool)
         .await
         .expect("seed register");
-    id
+    (id, warehouse_id)
 }
 
 async fn seed_user(pool: &MySqlPool) -> Uuid {
@@ -63,7 +71,7 @@ async fn seed_user(pool: &MySqlPool) -> Uuid {
     id
 }
 
-async fn seed_product(pool: &MySqlPool, sku: &str, price: &str) -> Uuid {
+async fn seed_product(pool: &MySqlPool, sku: &str, price: &str, warehouse_id: Uuid) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO products (id, sku, name, price, is_active, stock_quantity) VALUES (?, ?, 'Produk Uji', ?, TRUE, 100)")
         .bind(id.to_string())
@@ -72,6 +80,16 @@ async fn seed_product(pool: &MySqlPool, sku: &str, price: &str) -> Uuid {
         .execute(pool)
         .await
         .expect("seed product");
+    let _ = sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(Uuid::now_v7().to_string())
+    .bind(warehouse_id.to_string())
+    .bind(id.to_string())
+    .bind("100")
+    .bind("0")
+    .execute(pool)
+    .await;
     id
 }
 
@@ -109,9 +127,9 @@ fn config() -> Config {
 async fn z_report_menghitung_sesi() {
     let pool = test_pool().await;
     reset_all(&pool).await;
-    let register_id = seed_register(&pool, "POS-Z").await;
+    let (register_id, warehouse_id) = seed_register(&pool, "POS-Z").await;
     let user_id = seed_user(&pool).await;
-    let product_id = seed_product(&pool, "SKU-RPTZ-1", "10000.00").await;
+    let product_id = seed_product(&pool, "SKU-RPTZ-1", "10000.00", warehouse_id).await;
 
     let state = AppState::new(pool.clone(), config());
     let app = router().with_state(state);
@@ -217,9 +235,9 @@ async fn z_report_menghitung_sesi() {
 async fn sales_report_summary_menghitung() {
     let pool = test_pool().await;
     reset_all(&pool).await;
-    let register_id = seed_register(&pool, "POS-S").await;
+    let (register_id, warehouse_id) = seed_register(&pool, "POS-S").await;
     let user_id = seed_user(&pool).await;
-    let product_id = seed_product(&pool, "SKU-RPTZ-2", "5000.00").await;
+    let product_id = seed_product(&pool, "SKU-RPTZ-2", "5000.00", warehouse_id).await;
 
     let state = AppState::new(pool.clone(), config());
     let app = router().with_state(state);

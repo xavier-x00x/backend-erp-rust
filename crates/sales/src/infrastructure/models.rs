@@ -22,6 +22,7 @@ pub struct PosRegisterRow {
     pub code: String,
     pub status: String,
     pub starting_cash: bigdecimal::BigDecimal,
+    pub warehouse_id: String,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
@@ -30,6 +31,7 @@ pub struct PosRegisterRow {
 pub struct PosSessionRow {
     pub id: String,
     pub pos_register_id: String,
+    pub warehouse_id: String,
     pub user_id: String,
     pub start_time: PrimitiveDateTime,
     pub end_time: Option<PrimitiveDateTime>,

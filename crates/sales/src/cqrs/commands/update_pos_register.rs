@@ -48,8 +48,8 @@ mod tests {
     #[tokio::test]
     async fn update_register_menyimpan_perubahan() {
         let repo = FakePosRegisterRepository::new();
-        let created =
-            PosRegister::new("Kasir 1", "POS-01", BigDecimal::from(0)).expect("data valid");
+        let created = PosRegister::new("Kasir 1", "POS-01", BigDecimal::from(0), uuid::Uuid::nil())
+            .expect("data valid");
         repo.create(&created).await.expect("seed");
 
         let handler = UpdatePosRegisterHandler::new(&repo);

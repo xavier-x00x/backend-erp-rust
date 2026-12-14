@@ -18,10 +18,7 @@ use finance::{
     },
     ports::journal_posting_repository::JournalPostingRepository,
 };
-use inventory::{
-    cqrs::commands::reduce_stock::{ReduceStockCommand, ReduceStockHandler},
-    ports::stock_repository::StockRepository,
-};
+use inventory::ports::inventory_stock_repository::InventoryStockRepository;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -50,7 +47,7 @@ pub struct CreatePosInvoiceHandler<'a> {
     session_repo: &'a dyn PosSessionRepository,
     invoice_repo: &'a dyn PosInvoiceRepository,
     price_reader: &'a dyn ProductCatalogReader,
-    stock_repo: &'a dyn StockRepository,
+    inventory_repo: &'a dyn InventoryStockRepository,
     journal_repo: &'a dyn JournalPostingRepository,
     promotion_repo: &'a dyn PromotionRepository,
     condition_repo: &'a dyn PromotionConditionRepository,
@@ -66,7 +63,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         session_repo: &'a dyn PosSessionRepository,
         invoice_repo: &'a dyn PosInvoiceRepository,
         price_reader: &'a dyn ProductCatalogReader,
-        stock_repo: &'a dyn StockRepository,
+        inventory_repo: &'a dyn InventoryStockRepository,
         journal_repo: &'a dyn JournalPostingRepository,
         promotion_repo: &'a dyn PromotionRepository,
         condition_repo: &'a dyn PromotionConditionRepository,
@@ -79,7 +76,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             session_repo,
             invoice_repo,
             price_reader,
-            stock_repo,
+            inventory_repo,
             journal_repo,
             promotion_repo,
             condition_repo,
@@ -303,15 +300,13 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         .map_err(|err| AppError::validation(err.to_string()))?;
 
         for item in &items {
-            let units = crate::stock_units::to_stock_units(&item.quantity)?;
-            if units > 0 {
-                ReduceStockHandler::new(self.stock_repo)
-                    .handle(
+            if item.quantity > 0 {
+                self.inventory_repo
+                    .deduct_stock(
                         uow,
-                        ReduceStockCommand {
-                            product_id: item.product_id,
-                            quantity: units,
-                        },
+                        session.warehouse_id,
+                        item.product_id,
+                        item.quantity.clone(),
                     )
                     .await?;
             }

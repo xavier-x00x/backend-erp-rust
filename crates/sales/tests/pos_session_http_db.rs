@@ -45,14 +45,23 @@ async fn seed_register(pool: &MySqlPool, status: &str) -> Uuid {
 }
 
 async fn seed_register_with_code(pool: &MySqlPool, status: &str, code: &str) -> Uuid {
+    let warehouse_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, 'Gudang Uji', ?)")
+        .bind(warehouse_id.to_string())
+        .bind(format!("WH-{}", warehouse_id))
+        .execute(pool)
+        .await
+        .expect("seed gudang");
+
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO pos_registers (id, name, code, status, starting_cash) \
-         VALUES (?, 'Kasir Uji', ?, ?, 0)",
+        "INSERT INTO pos_registers (id, name, code, status, starting_cash, warehouse_id) \
+         VALUES (?, 'Kasir Uji', ?, ?, 0, ?)",
     )
     .bind(id.to_string())
     .bind(code)
     .bind(status)
+    .bind(warehouse_id.to_string())
     .execute(pool)
     .await
     .expect("seed register");

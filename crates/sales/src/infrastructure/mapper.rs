@@ -44,6 +44,8 @@ impl TryFrom<PosRegisterRow> for PosRegister {
                 AppError::Internal(anyhow::anyhow!("status register tidak dikenal"))
             })?,
             starting_cash: row.starting_cash,
+            warehouse_id: Uuid::parse_str(&row.warehouse_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse_id tidak valid")))?,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })
@@ -59,6 +61,8 @@ impl TryFrom<PosSessionRow> for PosSession {
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("id sesi tidak valid")))?,
             pos_register_id: Uuid::parse_str(&row.pos_register_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_register_id tidak valid")))?,
+            warehouse_id: Uuid::parse_str(&row.warehouse_id)
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse_id tidak valid")))?,
             user_id: Uuid::parse_str(&row.user_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("user_id tidak valid")))?,
             start_time: sql_to_ts(row.start_time)?,

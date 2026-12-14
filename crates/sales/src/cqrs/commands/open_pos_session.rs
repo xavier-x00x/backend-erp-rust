@@ -41,10 +41,6 @@ impl<'a> OpenPosSessionHandler<'a> {
         uow: &mut UnitOfWork<'_>,
         cmd: OpenPosSessionCommand,
     ) -> Result<PosSession, AppError> {
-        // Validasi bentuk dulu agar input tidak valid selalu 422, bukan 409.
-        let session = PosSession::open(cmd.pos_register_id, cmd.user_id, cmd.start_cash)
-            .map_err(|err| AppError::validation(err.to_string()))?;
-
         let register = self
             .register_repo
             .find_by_id_for_update(uow, cmd.pos_register_id)
@@ -53,6 +49,15 @@ impl<'a> OpenPosSessionHandler<'a> {
         if register.status != crate::domain::pos_register::PosRegisterStatus::Active {
             return Err(AppError::validation("register tidak aktif"));
         }
+
+        // Validasi bentuk dulu agar input tidak valid selalu 422, bukan 409.
+        let session = PosSession::open(
+            cmd.pos_register_id,
+            register.warehouse_id,
+            cmd.user_id,
+            cmd.start_cash,
+        )
+        .map_err(|err| AppError::validation(err.to_string()))?;
 
         if self
             .session_repo

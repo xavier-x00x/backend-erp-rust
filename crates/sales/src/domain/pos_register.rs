@@ -47,6 +47,7 @@ pub struct PosRegister {
     pub code: String,
     pub status: PosRegisterStatus,
     pub starting_cash: BigDecimal,
+    pub warehouse_id: Uuid,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -60,6 +61,7 @@ impl PosRegister {
         name: impl Into<String>,
         code: impl Into<String>,
         starting_cash: BigDecimal,
+        warehouse_id: Uuid,
     ) -> Result<Self, PosRegisterError> {
         let name = normalize(
             name.into(),
@@ -82,6 +84,7 @@ impl PosRegister {
             code,
             status: PosRegisterStatus::Active,
             starting_cash,
+            warehouse_id,
             created_at: now,
             updated_at: now,
         })
@@ -178,8 +181,13 @@ mod tests {
 
     #[test]
     fn register_baru_merapikan_spasi_dan_langsung_aktif() {
-        let register =
-            PosRegister::new("  Kasir 1  ", "  POS-01  ", money("150000.50")).expect("data valid");
+        let register = PosRegister::new(
+            "  Kasir 1  ",
+            "  POS-01  ",
+            money("150000.50"),
+            uuid::Uuid::nil(),
+        )
+        .expect("data valid");
 
         assert_eq!(register.name, "Kasir 1");
         assert_eq!(register.code, "POS-01");
@@ -189,7 +197,7 @@ mod tests {
 
     #[test]
     fn register_menolak_kas_awal_negatif() {
-        let err = PosRegister::new("Kasir 1", "POS-01", money("-1"))
+        let err = PosRegister::new("Kasir 1", "POS-01", money("-1"), uuid::Uuid::nil())
             .expect_err("kas negatif harus ditolak");
 
         assert_eq!(err, PosRegisterError::NegativeStartingCash);
@@ -197,7 +205,7 @@ mod tests {
 
     #[test]
     fn register_menolak_nama_kosong() {
-        let err = PosRegister::new("   ", "POS-01", BigDecimal::from(0))
+        let err = PosRegister::new("   ", "POS-01", BigDecimal::from(0), uuid::Uuid::nil())
             .expect_err("nama kosong harus ditolak");
 
         assert_eq!(err, PosRegisterError::EmptyName);
@@ -206,7 +214,8 @@ mod tests {
     #[test]
     fn register_menonaktifkan_dirinya() {
         let mut register =
-            PosRegister::new("Kasir 1", "POS-01", BigDecimal::from(0)).expect("data valid");
+            PosRegister::new("Kasir 1", "POS-01", BigDecimal::from(0), uuid::Uuid::nil())
+                .expect("data valid");
 
         register.deactivate();
 
