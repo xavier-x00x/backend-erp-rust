@@ -16,8 +16,8 @@ use finance::{
     infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository,
 };
 use inventory::{
-    cqrs::commands::reduce_stock::{ReduceStockCommand, ReduceStockHandler},
-    infrastructure::repositories::stock_repository::SqlxStockRepository,
+    infrastructure::repositories::inventory_stock_repository::SqlxInventoryStockRepository,
+    ports::inventory_stock_repository::InventoryStockRepository,
 };
 use shared::{
     error::{AppError, map_write_violation},
@@ -46,7 +46,7 @@ impl SqlxPurchaseReturnRepository {
 impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PurchaseReturn>, AppError> {
         let row = sqlx::query_as::<_, PurchaseReturnRow>(
-            "SELECT id, return_number, return_date, purchase_invoice_id, supplier_id, status, \
+            "SELECT id, return_number, return_date, purchase_invoice_id, supplier_id, warehouse_id, status, \
              subtotal, tax_amount, total_amount, notes, created_by, posted_by, posted_at, \
              created_at, updated_at FROM purchase_returns WHERE id = ?",
         )
@@ -59,7 +59,7 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PurchaseReturn>, AppError> {
         let rows = sqlx::query_as::<_, PurchaseReturnRow>(
-            "SELECT id, return_number, return_date, purchase_invoice_id, supplier_id, status, \
+            "SELECT id, return_number, return_date, purchase_invoice_id, supplier_id, warehouse_id, status, \
              subtotal, tax_amount, total_amount, notes, created_by, posted_by, posted_at, \
              created_at, updated_at FROM purchase_returns \
              ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
@@ -95,14 +95,15 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
     ) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO purchase_returns (id, return_number, return_date, purchase_invoice_id, \
-             supplier_id, status, subtotal, tax_amount, total_amount, notes, created_by, \
-             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             supplier_id, warehouse_id, status, subtotal, tax_amount, total_amount, notes, created_by, \
+             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(purchase_return.id.to_string())
         .bind(&purchase_return.return_number)
         .bind(date_to_sql(purchase_return.return_date))
         .bind(purchase_return.purchase_invoice_id.to_string())
         .bind(purchase_return.supplier_id.to_string())
+        .bind(purchase_return.warehouse_id.to_string())
         .bind(&purchase_return.status)
         .bind(&purchase_return.subtotal)
         .bind(&purchase_return.tax_amount)
@@ -169,17 +170,15 @@ impl PurchaseReturnRepository for SqlxPurchaseReturnRepository {
             return Err(AppError::conflict("retur sudah diposting"));
         }
 
-        let stock = SqlxStockRepository::new();
+        let inventory = SqlxInventoryStockRepository::new(self.pool.clone());
         for item in items {
-            let units = crate::stock_units::to_stock_units(&item.quantity)?;
-            if units > 0 {
-                ReduceStockHandler::new(&stock)
-                    .handle(
+            if item.quantity > 0 {
+                inventory
+                    .deduct_stock(
                         uow,
-                        ReduceStockCommand {
-                            product_id: item.product_id,
-                            quantity: units,
-                        },
+                        purchase_return.warehouse_id,
+                        item.product_id,
+                        item.quantity.clone(),
                     )
                     .await?;
             }

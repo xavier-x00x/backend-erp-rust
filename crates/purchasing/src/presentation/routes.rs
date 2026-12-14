@@ -1384,6 +1384,7 @@ async fn create_purchase_return(
     let invoices = SqlxPurchaseInvoiceRepository::new(state.pool.clone());
     let cmd = CreatePurchaseReturnCommand {
         purchase_invoice_id: req.purchase_invoice_id,
+        warehouse_id: req.warehouse_id,
         return_date: req.return_date,
         notes: req.notes,
         created_by: req.created_by,

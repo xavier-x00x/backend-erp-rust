@@ -19,6 +19,7 @@ pub struct CreatePurchaseReturnItem {
 
 pub struct CreatePurchaseReturnCommand {
     pub purchase_invoice_id: Uuid,
+    pub warehouse_id: Uuid,
     pub return_date: Date,
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
@@ -71,6 +72,7 @@ impl<'a> CreatePurchaseReturnHandler<'a> {
             cmd.return_date,
             invoice.id,
             invoice.supplier_id,
+            cmd.warehouse_id,
             subtotal,
             BigDecimal::from(0),
             cmd.notes,

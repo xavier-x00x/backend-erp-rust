@@ -5,6 +5,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use bigdecimal::ToPrimitive;
 use purchasing::presentation::routes::router;
 use serde_json::{Value, json};
 use serial_test::serial;
@@ -153,11 +154,15 @@ async fn purchasing_remaining_http() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    let stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let stock: i32 = sqlx::query_scalar::<_, bigdecimal::BigDecimal>(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .to_i32()
+    .unwrap_or(0);
     assert_eq!(stock, 5);
 
     // ---------- Purchase return ----------
@@ -249,6 +254,7 @@ async fn purchasing_remaining_http() {
         "/api/v1/purchasing/purchase-returns",
         Some(json!({
             "purchase_invoice_id": invoice_id,
+            "warehouse_id": warehouse_id,
             "return_date": "2026-12-02",
             "items": [
                 { "product_id": product_id, "quantity": 2, "unit_price": "10.00" }
@@ -259,11 +265,15 @@ async fn purchasing_remaining_http() {
     assert_eq!(status, StatusCode::CREATED);
     let return_id = response["data"]["id"].as_str().unwrap().to_string();
 
-    let stock_before: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let stock_before: i32 = sqlx::query_scalar::<_, bigdecimal::BigDecimal>(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .to_i32()
+    .unwrap_or(0);
 
     let (status, _) = send(
         &app,
@@ -274,11 +284,15 @@ async fn purchasing_remaining_http() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    let stock_after: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let stock_after: i32 = sqlx::query_scalar::<_, bigdecimal::BigDecimal>(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE product_id = ?",
+    )
+    .bind(&product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .to_i32()
+    .unwrap_or(0);
     assert_eq!(stock_after, stock_before - 2);
 
     // ---------- PO planning ----------
@@ -523,6 +537,7 @@ async fn purchasing_remaining_negative_http() {
         "/api/v1/purchasing/purchase-returns",
         Some(json!({
             "purchase_invoice_id": uuid::Uuid::now_v7(),
+            "warehouse_id": warehouse_id,
             "return_date": "2026-12-02",
             "items": [ { "product_id": product_id, "quantity": 1, "unit_price": "1.00" } ]
         })),
@@ -537,6 +552,7 @@ async fn purchasing_remaining_negative_http() {
         "/api/v1/purchasing/purchase-returns",
         Some(json!({
             "purchase_invoice_id": uuid::Uuid::now_v7(),
+            "warehouse_id": warehouse_id,
             "return_date": "2026-12-02",
             "items": []
         })),

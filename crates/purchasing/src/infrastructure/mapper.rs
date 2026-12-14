@@ -217,6 +217,7 @@ impl TryFrom<PurchaseReturnRow> for PurchaseReturn {
             return_date: sql_to_date(row.return_date)?,
             purchase_invoice_id: parse_uuid(&row.purchase_invoice_id, "tagihan supplier id")?,
             supplier_id: parse_uuid(&row.supplier_id, "supplier id")?,
+            warehouse_id: parse_uuid(&row.warehouse_id, "gudang id")?,
             status: row.status,
             subtotal: row.subtotal,
             tax_amount: row.tax_amount,

@@ -158,6 +158,7 @@ pub struct DirectGoodsReceiptItemRequest {
 #[derive(Deserialize)]
 pub struct CreatePurchaseReturnRequest {
     pub purchase_invoice_id: Uuid,
+    pub warehouse_id: Uuid,
     pub return_date: jiff::civil::Date,
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,

@@ -135,6 +135,7 @@ pub struct PurchaseReturnRow {
     pub return_date: time::Date,
     pub purchase_invoice_id: String,
     pub supplier_id: String,
+    pub warehouse_id: String,
     pub status: String,
     pub subtotal: bigdecimal::BigDecimal,
     pub tax_amount: bigdecimal::BigDecimal,
