@@ -3,6 +3,11 @@ name = "shared"
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+# Helper khusus pengujian, mis. `UnitOfWork::test_unit_of_work`.
+# Jangan diaktifkan pada build produksi.
+test-support = []
+
 [dependencies]
 axum.workspace = true
 tokio.workspace = true

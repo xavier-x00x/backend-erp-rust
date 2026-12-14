@@ -36,7 +36,10 @@ impl<'a> UnitOfWork<'a> {
 
     /// Pembantu test: unit of work ke database uji lokal.
     ///
-    /// Hanya untuk pengujian; jangan dipakai di kode produksi.
+    /// Hanya tersedia bila feature `test-support` aktif, jadi kode produksi
+    /// tidak ikut membawanya. Pool di-leak agar unit of work mendapat
+    /// referensi `'static`; proses uji berumur pendek, jadi aman.
+    #[cfg(feature = "test-support")]
     pub async fn test_unit_of_work() -> Self {
         let pool = sqlx::MySqlPool::connect("mysql://root@127.0.0.1:3306/noto_test")
             .await

@@ -17,6 +17,7 @@ validator.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
+shared = { path = "../shared", features = ["test-support"] }
 tokio.workspace = true
 tower.workspace = true
 serial_test.workspace = true
