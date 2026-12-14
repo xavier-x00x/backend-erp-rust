@@ -2,10 +2,10 @@ use crate::{
     domain::production_batch::ProductionBatch,
     ports::{
         inventory_stock_repository::InventoryStockRepository,
-        production_batch_repository::ProductionBatchRepository, stock_repository::StockRepository,
+        production_batch_repository::ProductionBatchRepository,
     },
 };
-use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
+use bigdecimal::{BigDecimal, RoundingMode};
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
 
@@ -17,19 +17,16 @@ pub struct UpdateProductionBatchStatusCommand {
 
 pub struct UpdateProductionBatchStatusHandler<'a> {
     batch_repo: &'a dyn ProductionBatchRepository,
-    stock_repo: &'a dyn StockRepository,
     inventory_repo: &'a dyn InventoryStockRepository,
 }
 
 impl<'a> UpdateProductionBatchStatusHandler<'a> {
     pub fn new(
         batch_repo: &'a dyn ProductionBatchRepository,
-        stock_repo: &'a dyn StockRepository,
         inventory_repo: &'a dyn InventoryStockRepository,
     ) -> Self {
         Self {
             batch_repo,
-            stock_repo,
             inventory_repo,
         }
     }
@@ -119,26 +116,20 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
         product_id: Uuid,
         produced: &BigDecimal,
     ) -> Result<(), AppError> {
-        self.consume_components(uow, batch.warehouse_id, product_id, produced)
+        let warehouse_id = batch
+            .warehouse_id
+            .ok_or_else(|| AppError::validation("batch tidak memiliki gudang"))?;
+        self.consume_components(uow, warehouse_id, product_id, produced)
             .await?;
-        match batch.warehouse_id {
-            Some(warehouse_id) => {
-                self.inventory_repo
-                    .update_stock(
-                        uow,
-                        warehouse_id,
-                        product_id,
-                        produced.clone(),
-                        BigDecimal::from(0),
-                    )
-                    .await?;
-            }
-            None => {
-                self.stock_repo
-                    .add_stock(uow, product_id, to_stock_units(produced)?)
-                    .await?;
-            }
-        }
+        self.inventory_repo
+            .update_stock(
+                uow,
+                warehouse_id,
+                product_id,
+                produced.clone(),
+                BigDecimal::from(0),
+            )
+            .await?;
         Ok(())
     }
 
@@ -148,7 +139,7 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
     async fn consume_components(
         &self,
         uow: &mut UnitOfWork<'_>,
-        warehouse_id: Option<Uuid>,
+        warehouse_id: Uuid,
         product_id: Uuid,
         produced: &BigDecimal,
     ) -> Result<(), AppError> {
@@ -160,32 +151,12 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
             if total <= 0 {
                 continue;
             }
-            match warehouse_id {
-                Some(warehouse_id) => {
-                    self.inventory_repo
-                        .deduct_stock(uow, warehouse_id, component_id, total)
-                        .await?;
-                }
-                None => {
-                    let units = to_stock_units(&total)?;
-                    if units > 0 {
-                        self.stock_repo
-                            .reduce_stock(uow, component_id, units)
-                            .await?;
-                    }
-                }
-            }
+            self.inventory_repo
+                .deduct_stock(uow, warehouse_id, component_id, total)
+                .await?;
         }
         Ok(())
     }
-}
-
-/// `products.stock_quantity` masih `INT`, jadi hasil pecahan dibulatkan.
-fn to_stock_units(value: &BigDecimal) -> Result<i32, AppError> {
-    value
-        .with_scale_round(0, RoundingMode::HalfUp)
-        .to_i32()
-        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("kuantitas terlalu besar")))
 }
 
 /// Bagi jumlah jadi ke tiap output sesuai porsi kuantitas rencana.

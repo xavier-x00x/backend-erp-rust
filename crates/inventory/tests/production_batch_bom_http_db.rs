@@ -60,10 +60,18 @@ fn config() -> Config {
 async fn production_batch_consumes_bom() {
     let pool = test_pool().await;
     reset_all(&pool).await;
+    let warehouse_id = uuid::Uuid::now_v7().to_string();
     let parent_id = uuid::Uuid::now_v7().to_string();
     let component_id = uuid::Uuid::now_v7().to_string();
     let uom_id = uuid::Uuid::now_v7().to_string();
     let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, ?, ?)")
+        .bind(&warehouse_id)
+        .bind("Gudang BOM")
+        .bind("WH-BOM")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO uoms (id, code, name) VALUES (?, ?, ?)")
         .bind(&uom_id)
         .bind("PCS-BOM")
@@ -79,11 +87,22 @@ async fn production_batch_consumes_bom() {
         .bind(sku)
         .bind(sku)
         .bind(10.0)
-        .bind(if sku == "COMP" { 100 } else { 0 })
+        .bind(0)
         .execute(&mut *conn)
         .await
         .unwrap();
     }
+    sqlx::query(
+        "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::now_v7().to_string())
+    .bind(&warehouse_id)
+    .bind(&component_id)
+    .bind("100")
+    .bind("0")
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO product_compositions \
          (id, parent_product_id, component_product_id, quantity, scrap_percentage, uom_id) \
@@ -112,7 +131,8 @@ async fn production_batch_consumes_bom() {
                 "product_id": parent_id,
                 "batch_number": "BATCH-BOM",
                 "quantity_planned": 5,
-                "quantity_produced": 0
+                "quantity_produced": 0,
+                "warehouse_id": warehouse_id
             })
             .to_string(),
         ))
@@ -140,19 +160,25 @@ async fn production_batch_consumes_bom() {
     assert_eq!(res.status(), StatusCode::OK);
 
     let mut conn = pool.acquire().await.unwrap();
-    let comp_stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&component_id)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
-    let parent_stock: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&parent_id)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
     drop(conn);
-    assert_eq!(comp_stock, 100 - 6);
-    assert_eq!(parent_stock, 3);
+    let comp_stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&component_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let parent_stock: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
+    )
+    .bind(&warehouse_id)
+    .bind(&parent_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(comp_stock.to_string(), "93.700");
+    assert_eq!(parent_stock.to_string(), "3.000");
 }
 
 #[tokio::test]
@@ -587,11 +613,4 @@ async fn production_batch_completion_keeps_fractional_stock_in_inventory() {
     .await
     .unwrap();
     assert_eq!(stock, "2.75".parse::<BigDecimal>().unwrap());
-
-    let legacy: i32 = sqlx::query_scalar("SELECT stock_quantity FROM products WHERE id = ?")
-        .bind(&product_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(legacy, 0, "agregat lama tidak diisi untuk batch bergudang");
 }

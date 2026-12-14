@@ -122,7 +122,7 @@ use crate::{
         SqlxInventoryReportRepository, SqlxInventoryStockRepository,
         SqlxMonthlyApBalanceRepository, SqlxProductionBatchRepository,
         SqlxProductionPlanRepository, SqlxStockAdjustmentRepository, SqlxStockDisposalRepository,
-        SqlxStockOpnameRepository, SqlxStockRepository, SqlxStockTransferPlanningRepository,
+        SqlxStockOpnameRepository, SqlxStockTransferPlanningRepository,
         SqlxStockTransferRepository, SqlxStoreRepository, SqlxWarehouseRepository,
         SqlxWorkCenterRepository,
     },
@@ -749,6 +749,7 @@ async fn create_production_batch(
             start_date: req.start_date,
             end_date: req.end_date,
             work_center_id: req.work_center_id,
+            warehouse_id: req.warehouse_id,
         })
         .await?;
     Ok((
@@ -886,10 +887,9 @@ async fn update_production_batch_status(
     let id =
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id batch produksi tidak valid"))?;
     let batch_repo = SqlxProductionBatchRepository::new(state.pool.clone());
-    let stock_repo = SqlxStockRepository::with_pool(state.pool.clone());
     let inventory_repo = SqlxInventoryStockRepository::new(state.pool.clone());
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    let item = UpdateProductionBatchStatusHandler::new(&batch_repo, &stock_repo, &inventory_repo)
+    let item = UpdateProductionBatchStatusHandler::new(&batch_repo, &inventory_repo)
         .handle(
             &mut uow,
             UpdateProductionBatchStatusCommand {

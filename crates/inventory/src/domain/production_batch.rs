@@ -34,6 +34,7 @@ pub struct ProductionBatch {
 }
 
 impl ProductionBatch {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         product_id: Uuid,
         batch_number: impl Into<String>,
@@ -42,6 +43,7 @@ impl ProductionBatch {
         start_date: Option<Timestamp>,
         end_date: Option<Timestamp>,
         work_center_id: Option<Uuid>,
+        warehouse_id: Option<Uuid>,
     ) -> Result<Self, ProductionBatchError> {
         let batch_number = batch_number.into().trim().to_string();
         if batch_number.is_empty() || batch_number.chars().count() > MAX_BATCH_NUMBER_LEN {
@@ -56,7 +58,7 @@ impl ProductionBatch {
         Ok(Self {
             id: Uuid::now_v7(),
             product_id,
-            warehouse_id: None,
+            warehouse_id,
             batch_number,
             quantity_planned,
             quantity_produced,

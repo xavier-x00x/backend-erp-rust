@@ -12,6 +12,7 @@ pub struct CreateProductionBatchCommand {
     pub start_date: Option<jiff::Timestamp>,
     pub end_date: Option<jiff::Timestamp>,
     pub work_center_id: Option<Uuid>,
+    pub warehouse_id: Option<Uuid>,
 }
 pub struct CreateProductionBatchHandler<'a> {
     repo: &'a dyn ProductionBatchRepository,
@@ -32,6 +33,7 @@ impl<'a> CreateProductionBatchHandler<'a> {
             cmd.start_date,
             cmd.end_date,
             cmd.work_center_id,
+            cmd.warehouse_id,
         )
         .map_err(|e| AppError::validation(e.to_string()))?;
         self.repo.create(&item).await?;

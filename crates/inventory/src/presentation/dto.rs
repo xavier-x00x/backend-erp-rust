@@ -229,6 +229,7 @@ pub struct CreateProductionBatchRequest {
     pub start_date: Option<jiff::Timestamp>,
     pub end_date: Option<jiff::Timestamp>,
     pub work_center_id: Option<uuid::Uuid>,
+    pub warehouse_id: Option<uuid::Uuid>,
 }
 
 #[derive(serde::Serialize)]
@@ -242,6 +243,7 @@ pub struct ProductionBatchResponse {
     pub end_date: Option<jiff::Timestamp>,
     pub status: String,
     pub work_center_id: Option<uuid::Uuid>,
+    pub warehouse_id: Option<uuid::Uuid>,
 }
 impl From<&crate::domain::production_batch::ProductionBatch> for ProductionBatchResponse {
     fn from(b: &crate::domain::production_batch::ProductionBatch) -> Self {
@@ -255,6 +257,7 @@ impl From<&crate::domain::production_batch::ProductionBatch> for ProductionBatch
             end_date: b.end_date,
             status: b.status.clone(),
             work_center_id: b.work_center_id,
+            warehouse_id: b.warehouse_id,
         }
     }
 }
