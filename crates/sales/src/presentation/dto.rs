@@ -1,4 +1,5 @@
 use crate::domain::customer::Customer;
+use crate::domain::point_exclusion::PointExclusion;
 use crate::domain::pos_invoice::{PosInvoice, PosInvoiceItem};
 use crate::domain::pos_register::PosRegister;
 use crate::domain::pos_return::{PosReturn, PosReturnItem};
@@ -551,8 +552,6 @@ impl From<&crate::domain::sales_item_promotion::SalesItemPromotion> for SalesIte
         }
     }
 }
-
-use crate::domain::point_exclusion::PointExclusion;
 
 #[derive(serde::Deserialize)]
 pub struct CreatePointExclusionRequest {

@@ -1294,7 +1294,7 @@ pub struct ListPointExclusionsParams {
     pub offset: Option<u32>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 struct VoidPosInvoiceRequest {
     voided_by_id: Uuid,
     void_reason: String,

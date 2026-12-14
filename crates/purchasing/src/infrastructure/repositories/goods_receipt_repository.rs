@@ -89,45 +89,9 @@ impl GoodsReceiptRepository for SqlxGoodsReceiptRepository {
     }
 
     async fn create(&self, receipt: &GoodsReceipt) -> Result<(), AppError> {
-        if let Some(po_id) = receipt.purchase_order_id {
-            let po_status: Option<String> =
-                sqlx::query_scalar("SELECT status FROM purchase_orders WHERE id = ?")
-                    .bind(po_id.to_string())
-                    .fetch_optional(&self.pool)
-                    .await?;
-            match po_status.as_deref() {
-                Some("approved") | Some("partially_received") => {}
-                _ => return Err(AppError::validation("pesanan pembelian belum disetujui")),
-            }
-        }
-
-        sqlx::query(
-            "INSERT INTO goods_receipts (id, purchase_order_id, supplier_id, reference_number, \
-             warehouse_id, received_by, status, is_over_received_override, override_approved_by_id, \
-             notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(receipt.id.to_string())
-        .bind(receipt.purchase_order_id.map(|value| value.to_string()))
-        .bind(receipt.supplier_id.map(|value| value.to_string()))
-        .bind(&receipt.reference_number)
-        .bind(receipt.warehouse_id.to_string())
-        .bind(receipt.received_by.map(|value| value.to_string()))
-        .bind(&receipt.status)
-        .bind(receipt.is_over_received_override)
-        .bind(receipt.override_approved_by.map(|value| value.to_string()))
-        .bind(&receipt.notes)
-        .bind(shared::time_conv::ts_to_sql(receipt.created_at))
-        .execute(&self.pool)
-        .await
-        .map_err(|err| {
-            shared::error::map_write_violation(
-                err,
-                "nomor referensi penerimaan sudah dipakai",
-                "purchase order, supplier, gudang, atau pengguna tidak ditemukan",
-            )
-        })?;
-
-        Ok(())
+        let mut uow = UnitOfWork::begin(&self.pool).await?;
+        insert_receipt(&mut uow, receipt).await?;
+        uow.commit().await
     }
 
     async fn create_with_items(

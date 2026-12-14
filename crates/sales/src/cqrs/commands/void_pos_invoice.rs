@@ -38,7 +38,7 @@ impl<'a> VoidPosInvoiceHandler<'a> {
         uow: &mut UnitOfWork<'_>,
         cmd: VoidPosInvoiceCommand,
     ) -> Result<PosInvoice, AppError> {
-        let (invoice, items) = self
+        let (mut invoice, items) = self
             .invoice_repo
             .find_by_id_for_update(uow, cmd.invoice_id)
             .await?
@@ -71,8 +71,7 @@ impl<'a> VoidPosInvoiceHandler<'a> {
                 .await?;
         }
 
-        let mut updated = invoice;
-        updated.status = STATUS_VOID.to_string();
-        Ok(updated)
+        invoice.status = STATUS_VOID.to_string();
+        Ok(invoice)
     }
 }

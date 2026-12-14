@@ -1,5 +1,5 @@
 use crate::{
-    domain::pos_report::{PosPaymentSummary, PosSessionZReport},
+    domain::pos_report::{PosSessionZReport, summarize_session},
     ports::{
         pos_invoice_repository::PosInvoiceRepository,
         pos_register_repository::PosRegisterRepository, pos_return_repository::PosReturnRepository,
@@ -9,7 +9,6 @@ use crate::{
 use bigdecimal::BigDecimal;
 use jiff::Timestamp;
 use shared::error::AppError;
-use std::collections::BTreeMap;
 use uuid::Uuid;
 
 pub struct GetPosSessionZReportQuery {
@@ -57,53 +56,7 @@ impl<'a> GetPosSessionZReportHandler<'a> {
 
         let invoices = self.invoice_repo.list_by_session(session.id).await?;
         let returns = self.return_repo.list_by_session(session.id).await?;
-
-        let mut total_cash_sales = BigDecimal::from(0);
-        let mut total_non_cash_sales = BigDecimal::from(0);
-        let mut total_discounts = BigDecimal::from(0);
-        let mut total_tax = BigDecimal::from(0);
-        let mut gross_sales = BigDecimal::from(0);
-        let mut net_sales = BigDecimal::from(0);
-        let mut total_transactions: i64 = 0;
-        let mut payment_map: BTreeMap<String, (BigDecimal, i64)> = BTreeMap::new();
-
-        for invoice in &invoices {
-            if invoice.status == crate::domain::pos_invoice::STATUS_VOID {
-                continue;
-            }
-            gross_sales += invoice.subtotal.clone();
-            net_sales += invoice.total_amount.clone();
-            total_discounts += invoice.discount_amount.clone();
-            total_tax += invoice.tax_amount.clone();
-            total_transactions += 1;
-
-            if invoice.is_cash() {
-                total_cash_sales += invoice.total_amount.clone();
-            } else {
-                total_non_cash_sales += invoice.total_amount.clone();
-            }
-
-            let method = invoice
-                .payment_method
-                .clone()
-                .unwrap_or_else(|| "CASH".to_string());
-            let entry = payment_map
-                .entry(method)
-                .or_insert((BigDecimal::from(0), 0));
-            entry.0 += invoice.total_amount.clone();
-            entry.1 += 1;
-        }
-
-        let total_refunds: BigDecimal = returns.iter().map(|r| r.total_amount.clone()).sum();
-
-        let mut payments = Vec::with_capacity(payment_map.len());
-        for (method, (amount, count)) in payment_map {
-            payments.push(PosPaymentSummary {
-                payment_method: method,
-                total_amount: amount,
-                count,
-            });
-        }
+        let summary = summarize_session(&invoices, &returns);
 
         let generated_at = Timestamp::now();
         let closed_at = session.end_time.unwrap_or(generated_at);
@@ -125,19 +78,19 @@ impl<'a> GetPosSessionZReportHandler<'a> {
             generated_at,
             closed_at,
             starting_cash: session.start_cash,
-            total_cash_sales,
-            total_non_cash_sales,
-            total_discounts,
-            total_tax,
-            total_refunds,
-            gross_sales,
-            net_sales,
-            total_transactions,
+            total_cash_sales: summary.total_cash_sales,
+            total_non_cash_sales: summary.total_non_cash_sales,
+            total_discounts: summary.total_discounts,
+            total_tax: summary.total_tax,
+            total_refunds: summary.total_refunds,
+            gross_sales: summary.gross_sales,
+            net_sales: summary.net_sales,
+            total_transactions: summary.total_transactions,
             expected_ending_cash: session.expected_cash,
             actual_ending_cash,
             cash_difference,
             status: session.status.as_str().to_string(),
-            payments,
+            payments: summary.payments,
         })
     }
 }
