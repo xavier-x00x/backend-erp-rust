@@ -141,7 +141,7 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    sebagai kolom yang ada (`MIGRATION_PLAN.md`, `docs/decimal-migration-plan.md`,
    `docs/parity.md`, `issue.md`, komentar `stock_units.rs` dan
    `update_production_batch_status.rs`).
-2. [ ] Tambah uji penjaga agar kolom `products.stock_quantity` dan port
+2. [x] Tambah uji penjaga agar kolom `products.stock_quantity` dan port
    `StockRepository` (`add_stock`/`reduce_stock`) tidak kembali.
 3. [ ] Cek helper `stock_units::to_stock_units`; hapus bila sudah tidak dipakai.
 4. [ ] Audit baris lama yang `warehouse_id`-nya `NULL` pada retur pembelian,
