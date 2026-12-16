@@ -57,6 +57,44 @@ Semua harus menjadi `DECIMAL(15,3)`.
    menghapus kolom dan port `StockRepository`, setelah pembelian dan POS pindah
    ke `inventory_stocks`.
 
+## Rollback migrasi `0039`
+
+Migrasi `0039_drop_products_stock_quantity.sql` menghapus kolom
+`products.stock_quantity`. Karena kolomnya sudah tidak ada, rollback tidak bisa
+hanya dengan `git revert`: data agregat lama harus dipulihkan dari backup.
+
+Langkah aman sebelum migrasi dijalankan:
+
+1. Ambil backup database: `mysqldump -h 127.0.0.1 -u root noto > noto_sebelum_0039.sql`.
+2. Pastikan semua modul sudah pindah ke `inventory_stocks` (sudah terpenuhi).
+
+Bila perlu kembali ke kode lama setelah `0039` diterapkan:
+
+1. Jalankan kode lama (sebelum commit penghapusan port `StockRepository`).
+2. Tambah ulang kolom:
+
+```sql
+ALTER TABLE products
+    ADD COLUMN stock_quantity INT NOT NULL DEFAULT 0 AFTER cost_price;
+```
+
+3. Isi ulang dari stok per gudang bila dump tidak tersedia. Nilai lama adalah
+   agregat tanpa dimensi gudang, jadi hasilnya pembulatan total per produk:
+
+```sql
+UPDATE products p
+SET stock_quantity = COALESCE((
+    SELECT ROUND(SUM(s.quantity)) FROM inventory_stocks s WHERE s.product_id = p.id
+), 0);
+```
+
+4. Bila dump tersedia, nilai asli bisa diambil dari
+   `noto_sebelum_0039.sql`: pulihkan kolom `stock_quantity` dari dump, atau
+   pulihkan seluruh database lalu jalankan ulang migrasi setelah `0039`.
+
+Catatan: data `inventory_stocks` tidak terpengaruh oleh `0039`; hanya kolom
+agregat di `products` yang dihapus.
+
 ## Catatan penerapan
 - Ikuti pola `0030`/`0031`: migrasi SQL baru, jangan ubah migrasi lama.
 - Domain memakai `BigDecimal`; DTO JSON mengembalikan string.
