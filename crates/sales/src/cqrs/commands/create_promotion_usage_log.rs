@@ -1,4 +1,5 @@
 use crate::{domain::promotion_usage_log::PromotionUsageLog, ports::PromotionUsageLogRepository};
+use bigdecimal::BigDecimal;
 use shared::{error::AppError, uow::UnitOfWork};
 use time::Date;
 use uuid::Uuid;
@@ -8,7 +9,7 @@ pub struct CreatePromotionUsageLogCommand {
     pub customer_id: Option<Uuid>,
     pub product_id: Option<Uuid>,
     pub usage_date: String,
-    pub qty_used: i32,
+    pub qty_used: BigDecimal,
 }
 
 pub struct CreatePromotionUsageLogHandler<'a> {

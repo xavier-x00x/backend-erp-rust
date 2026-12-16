@@ -96,8 +96,8 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   Kuantitas pembelian sudah pindah ke `DECIMAL(15,3)` lewat migrasi `0034`.
   Kuantitas penjualan dan catalog (`pos_invoice_items`, `pos_return_items`,
   `store_product_assortments.display_facing_qty`) pindah lewat migrasi `0035`.
-  Sisa kolom `INT`: `promotion_usage_logs.qty_used` (penghitung). Kolom ini
-  akan diubah ke `DECIMAL(15,3)` (lihat P3 butir 8).
+  Kolom `promotion_usage_logs.qty_used` sudah menjadi `DECIMAL(15,3)` lewat
+  migrasi `0040`. Tidak ada lagi kolom `INT` kuantitas.
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,
@@ -165,6 +165,8 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `fk_inv_stock_prod`, `DISTINCT product_id` per gudang memakai covering index
    `uq_inv_stock_wh_prod`, dan lookup `warehouse_id + product_id` memakai prefix
    unik yang sama. Tidak perlu indeks baru.
-8. [ ] Ubah `promotion_usage_logs.qty_used` menjadi `DECIMAL(15,3)`. Domain,
+8. [x] Ubah `promotion_usage_logs.qty_used` menjadi `DECIMAL(15,3)`. Domain,
    DTO, repository, dan uji sales memakai `BigDecimal`; hapus entri dari
    `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
+   Hasil: migrasi `0040_promotion_usage_qty_decimal.sql`; `LEGACY_INT_QUANTITIES`
+   sekarang kosong.

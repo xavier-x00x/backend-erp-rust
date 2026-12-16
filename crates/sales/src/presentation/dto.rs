@@ -496,7 +496,7 @@ pub struct CreatePromotionUsageLogRequest {
     pub customer_id: Option<Uuid>,
     pub product_id: Option<Uuid>,
     pub usage_date: String,
-    pub qty_used: i32,
+    pub qty_used: bigdecimal::BigDecimal,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -506,7 +506,7 @@ pub struct PromotionUsageLogResponse {
     pub customer_id: Option<Uuid>,
     pub product_id: Option<Uuid>,
     pub usage_date: String,
-    pub qty_used: i32,
+    pub qty_used: bigdecimal::BigDecimal,
 }
 
 impl From<&crate::domain::promotion_usage_log::PromotionUsageLog> for PromotionUsageLogResponse {
@@ -517,7 +517,7 @@ impl From<&crate::domain::promotion_usage_log::PromotionUsageLog> for PromotionU
             customer_id: value.customer_id,
             product_id: value.product_id,
             usage_date: value.usage_date.to_string(),
-            qty_used: value.qty_used,
+            qty_used: quantity(&value.qty_used),
         }
     }
 }

@@ -10,9 +10,8 @@ use sqlx::{MySqlPool, Row};
 
 const TEST_DATABASE_URL: &str = "mysql://root@127.0.0.1:3306/noto_test";
 
-/// Kolom kuantitas lama yang masih `INT`. Hapus entri saat modulnya
-/// dimigrasikan (lihat `docs/decimal-migration-plan.md`).
-const LEGACY_INT_QUANTITIES: &[(&str, &str)] = &[("promotion_usage_logs", "qty_used")];
+/// Kolom kuantitas lama yang masih `INT`. Kosong: semua sudah dimigrasikan.
+const LEGACY_INT_QUANTITIES: &[(&str, &str)] = &[];
 
 /// Pengecualian aturan yang disengaja.
 const EXCEPTIONS: &[(&str, &str)] = &[

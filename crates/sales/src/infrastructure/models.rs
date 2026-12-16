@@ -153,7 +153,7 @@ pub struct PromotionUsageLogRow {
     pub customer_id: Option<String>,
     pub product_id: Option<String>,
     pub usage_date: Date,
-    pub qty_used: i32,
+    pub qty_used: bigdecimal::BigDecimal,
 }
 
 #[derive(Debug, FromRow)]

@@ -39,13 +39,12 @@ Tanggal audit: 2026-12-13. Aturan keras: `docs/parity.md` bagian 1.0.
   `products.stock_quantity`. Port `StockRepository` dan perintah stok lama
   (`add_stock`, `reduce_stock`) dihapus. Semua modul sekarang memakai
   `inventory_stocks`.
+- Migrasi `0040_promotion_usage_qty_decimal.sql` mengubah
+  `promotion_usage_logs.qty_used` menjadi `DECIMAL(15,3)`. Domain, DTO, dan
+  repository sales memakai `BigDecimal`; tidak ada lagi kolom `INT` kuantitas.
 
 ## Sisa kolom INT yang menyimpan kuantitas
-Semua harus menjadi `DECIMAL(15,3)`.
-
-| Tabel | Kolom | Modul Rust | Catatan |
-|---|---|---|---|
-| `promotion_usage_logs` | `qty_used` | sales | Penghitung pemakaian. Akan diubah ke `DECIMAL(15,3)` (P3 butir 8). |
+Tidak ada lagi. Semua kolom kuantitas sudah `DECIMAL(15,3)`.
 
 ## Urutan migrasi yang disarankan
 1. ~~Penerimaan dan pembelian~~ Selesai: migrasi `0034`, kode purchasing

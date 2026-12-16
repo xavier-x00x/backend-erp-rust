@@ -86,7 +86,7 @@ impl PromotionUsageLogRepository for SqlxPromotionUsageLogRepository {
         .bind(log.customer_id.map(|id| id.to_string()))
         .bind(log.product_id.map(|id| id.to_string()))
         .bind(log.usage_date)
-        .bind(log.qty_used)
+        .bind(&log.qty_used)
         .execute(uow.conn())
         .await
         .map_err(|err| {

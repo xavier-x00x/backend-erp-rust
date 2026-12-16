@@ -266,7 +266,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
                             cmd.customer_id,
                             None,
                             time::OffsetDateTime::now_utc().date(),
-                            1,
+                            BigDecimal::from(1),
                         ),
                     )
                     .await?;

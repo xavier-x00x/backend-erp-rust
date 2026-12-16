@@ -45,8 +45,6 @@ Skala Go menjadi rujukan perilaku, bukan skala kolom.
 
 Pengecualian yang disengaja:
 
-- `promotion_usage_logs.qty_used`: penghitung pemakaian promosi. Akan diubah
-  ke `DECIMAL(15,3)` (P3 butir 8).
 - `product_uom_conversions.conversion_rate`: faktor konversi satuan,
   `DECIMAL(19,4)`.
 - `products.length`, `width`, `height`, `weight`: dimensi produk,
@@ -65,8 +63,8 @@ Ringkasan aturan:
   kuantitas berupa string tiga angka desimal.
 - Kolom agregat `products.stock_quantity` sudah dihapus lewat migrasi `0039`.
   Semua stok ada di `inventory_stocks`.
-- Sisa kolom `INT`: `promotion_usage_logs.qty_used` (penghitung pemakaian);
-  lihat `docs/decimal-migration-plan.md`.
+- `promotion_usage_logs.qty_used` sudah menjadi `DECIMAL(15,3)` lewat migrasi
+  `0040`. Tidak ada lagi kolom `INT` untuk kuantitas, persentase, atau uang.
 
 ### 1.2 Aritmetika
 
