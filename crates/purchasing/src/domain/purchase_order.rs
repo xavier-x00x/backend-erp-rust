@@ -7,6 +7,13 @@ pub const STATUS_DRAFT: &str = "draft";
 pub const STATUS_APPROVED: &str = "approved";
 pub const STATUS_PARTIALLY_RECEIVED: &str = "partially_received";
 pub const STATUS_RECEIVED: &str = "received";
+pub const NOTIFICATION_METHOD_EMAIL: &str = "EMAIL";
+pub const NOTIFICATION_METHOD_WHATSAPP: &str = "WHATSAPP";
+pub const NOTIFICATION_METHOD_NONE: &str = "NONE";
+pub const NOTIFICATION_STATUS_NONE: &str = "NONE";
+pub const NOTIFICATION_STATUS_PENDING: &str = "PENDING";
+pub const NOTIFICATION_STATUS_SENT: &str = "SENT";
+pub const NOTIFICATION_STATUS_FAILED: &str = "FAILED";
 
 /// Pesanan pembelian ke supplier.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +28,9 @@ pub struct PurchaseOrder {
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
     pub expected_delivery: Option<Date>,
+    pub notification_method: String,
+    pub notification_status: String,
+    pub sent_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -64,19 +74,36 @@ impl PurchaseOrder {
             notes,
             created_by,
             expected_delivery,
+            notification_method: NOTIFICATION_METHOD_EMAIL.to_string(),
+            notification_status: NOTIFICATION_STATUS_NONE.to_string(),
+            sent_at: None,
             created_at: now,
             updated_at: now,
         })
     }
 
-    /// Setujui PO yang masih draft.
+    /// Setujui PO yang masih draft dan antrekan notifikasi ke supplier.
     pub fn approve(&mut self, at: Timestamp) -> Result<(), PurchaseOrderError> {
         if self.status != STATUS_DRAFT {
             return Err(PurchaseOrderError::SudahDisetujui);
         }
         self.status = STATUS_APPROVED.to_string();
+        self.notification_status = NOTIFICATION_STATUS_PENDING.to_string();
         self.updated_at = at;
         Ok(())
+    }
+
+    /// Tandai notifikasi PO berhasil dikirim.
+    pub fn mark_notification_sent(&mut self, at: Timestamp) {
+        self.notification_status = NOTIFICATION_STATUS_SENT.to_string();
+        self.sent_at = Some(at);
+        self.updated_at = at;
+    }
+
+    /// Tandai notifikasi PO gagal dikirim.
+    pub fn mark_notification_failed(&mut self, at: Timestamp) {
+        self.notification_status = NOTIFICATION_STATUS_FAILED.to_string();
+        self.updated_at = at;
     }
 }
 

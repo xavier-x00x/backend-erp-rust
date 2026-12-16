@@ -170,14 +170,17 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
    Hasil: migrasi `0040_promotion_usage_qty_decimal.sql`; `LEGACY_INT_QUANTITIES`
    sekarang kosong.
-9. [ ] Migrasi `go-modular-monolith/pkg/go-jasperxml` dan pembuatan PDF PO ke
-   Rust. Paket ini belum punya padanan di Rust (tidak ada parser JRXML, pembuat
-   PDF, maupun `templates/PO_Template.jrxml`). Pemakai di Go:
-   `internal/modules/system/infrastructure/services/jasper_pdf_generator.go`
-   (implementasi port `PDFGenerator`, memakai paket `go-jasperxml`), dipanggil
-   oleh `internal/modules/purchasing/infrastructure/services/notification_service.go`
-   untuk merakit PDF PO dari `templates/PO_Template.jrxml`. `PRD.md` mencatat
-   pembuatan PDF JasperReport akan menjadi layanan terpisah.
+9. [x] Migrasi `go-modular-monolith/pkg/go-jasperxml` dan pembuatan PDF PO ke
+   Rust, termasuk `templates/PO_Template.jrxml` dan alur notifikasi purchasing.
+   Hasil: crate `crates/jasperxml` (parser JRXML, evaluator ekspresi, penulis
+   PDF 1.4 mandiri), `JasperPdfGenerator` di modul system, layanan
+   `PurchaseOrderNotificationService` di purchasing, migrasi
+   `0042_purchase_order_notification.sql`, dan template di
+   `templates/PO_Template.jrxml`. Approve PO mengubah status notifikasi menjadi
+   `PENDING` lalu memproses email (dengan lampiran PDF) atau WhatsApp menjadi
+   `SENT`/`FAILED`. Uji: `crates/jasperxml/tests/po_template.rs`,
+   `crates/system/tests/jasper_pdf_generator.rs`, dan
+   `crates/purchasing/tests/purchase_order_notification_db.rs`.
 
 ## P3 — Review temuan nomor 1–6 dan migrasi 0041
 - [x] Void menolak sesi yang sudah ditutup (409), sama seperti retur.

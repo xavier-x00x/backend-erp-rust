@@ -810,8 +810,18 @@ async fn approve_purchase_order(
     let id =
         Uuid::parse_str(&id).map_err(|_| AppError::validation("id purchase order tidak valid"))?;
     let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
+    let pdf_generator = system::infrastructure::JasperPdfGenerator::new();
+    let whatsapp_client = crate::infrastructure::services::LogWhatsAppClient;
+    let email_client = crate::infrastructure::services::LogEmailClient;
+    let notification_service =
+        crate::infrastructure::services::PurchaseOrderNotificationService::new(
+            &repo,
+            &pdf_generator,
+            &whatsapp_client,
+            &email_client,
+        );
 
-    let order = ApprovePurchaseOrderHandler::new(&repo)
+    let order = ApprovePurchaseOrderHandler::new(&repo, Some(&notification_service))
         .handle(ApprovePurchaseOrderCommand { id })
         .await?;
 

@@ -224,6 +224,9 @@ pub struct PurchaseOrderResponse {
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
     pub expected_delivery: Option<jiff::civil::Date>,
+    pub notification_method: String,
+    pub notification_status: String,
+    pub sent_at: Option<jiff::Timestamp>,
 }
 
 impl From<&PurchaseOrder> for PurchaseOrderResponse {
@@ -239,6 +242,9 @@ impl From<&PurchaseOrder> for PurchaseOrderResponse {
             notes: order.notes.clone(),
             created_by: order.created_by,
             expected_delivery: order.expected_delivery,
+            notification_method: order.notification_method.clone(),
+            notification_status: order.notification_status.clone(),
+            sent_at: order.sent_at,
         }
     }
 }

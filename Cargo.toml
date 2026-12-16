@@ -10,6 +10,7 @@ members = [
     "crates/finance",
     "crates/sales",
     "crates/system",
+    "crates/jasperxml",
 ]
 
 [workspace.package]

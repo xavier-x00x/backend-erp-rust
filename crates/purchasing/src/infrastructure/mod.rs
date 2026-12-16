@@ -2,6 +2,7 @@ pub mod mapper;
 pub mod models;
 pub mod pin_verifier;
 pub mod repositories;
+pub mod services;
 
 pub use pin_verifier::IdentityPinVerifier;
 

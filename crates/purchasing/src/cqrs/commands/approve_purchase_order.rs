@@ -1,6 +1,8 @@
 use crate::{
     domain::purchase_order::PurchaseOrder,
-    ports::purchase_order_repository::PurchaseOrderRepository,
+    ports::{
+        notification::NotificationService, purchase_order_repository::PurchaseOrderRepository,
+    },
 };
 use jiff::Timestamp;
 use shared::error::AppError;
@@ -12,11 +14,18 @@ pub struct ApprovePurchaseOrderCommand {
 
 pub struct ApprovePurchaseOrderHandler<'a> {
     repo: &'a dyn PurchaseOrderRepository,
+    notification_service: Option<&'a dyn NotificationService>,
 }
 
 impl<'a> ApprovePurchaseOrderHandler<'a> {
-    pub fn new(repo: &'a dyn PurchaseOrderRepository) -> Self {
-        Self { repo }
+    pub fn new(
+        repo: &'a dyn PurchaseOrderRepository,
+        notification_service: Option<&'a dyn NotificationService>,
+    ) -> Self {
+        Self {
+            repo,
+            notification_service,
+        }
     }
 
     pub async fn handle(
@@ -34,6 +43,19 @@ impl<'a> ApprovePurchaseOrderHandler<'a> {
             .map_err(|err| AppError::conflict(err.to_string()))?;
 
         self.repo.approve(&order).await?;
+
+        if let Some(notification_service) = self.notification_service {
+            if let Err(err) = notification_service.queue_notification(order.id).await {
+                tracing::warn!(
+                    po_id = %order.id,
+                    error = %err,
+                    "notifikasi purchase order gagal; status ditandai FAILED"
+                );
+            }
+            if let Ok(Some(updated)) = self.repo.find_by_id(order.id).await {
+                order = updated;
+            }
+        }
 
         Ok(order)
     }

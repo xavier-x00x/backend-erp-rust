@@ -515,6 +515,11 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     CONSTRAINT fk_po_approved_by FOREIGN KEY (approved_by) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+Catatan: migrasi `0042_purchase_order_notification.sql` menambah kolom
+`notification_method` (`VARCHAR(20)`, default `EMAIL`), `notification_status`
+(`VARCHAR(20)`, default `NONE`), dan `sent_at` (`DATETIME(6)`) pada
+`purchase_orders` untuk alur notifikasi PO.
+
 CREATE TABLE IF NOT EXISTS purchase_order_items (
     id                CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     purchase_order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
