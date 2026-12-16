@@ -241,6 +241,11 @@ fn parse_element(node: &Node) -> Element {
             "pen" | "topPen" | "bottomPen" | "leftPen" | "rightPen" => {
                 apply_pen(&mut element, child);
             }
+            "graphicElement" => {
+                for grand in &child.children {
+                    apply_pen(&mut element, grand);
+                }
+            }
             "textFieldExpression" | "text" => {
                 let content = child.text.trim();
                 if !content.is_empty() {

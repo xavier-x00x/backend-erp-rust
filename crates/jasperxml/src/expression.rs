@@ -1,6 +1,6 @@
 //! Evaluator ekspresi JRXML untuk template PO.
 //!
-//! Mendukung field `$F{}`, parameter `$P{}`, variabel `$B{}`/`$V{}`, literal
+//! Mendukung field `$F{}`, parameter `$P{}`, variabel `$V{}`, literal
 //! string/angka, `null`, operator `+`, `==`, `!=`, `&&`, `||`, `!`, ternary
 //! `? :`, dan metode `.equals("")`.
 

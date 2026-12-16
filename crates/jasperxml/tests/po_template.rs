@@ -53,7 +53,12 @@ fn parser_membaca_template_po() {
     assert!(report.fields.iter().any(|field| field.name == "namaItem"));
     let title = report.title.as_ref().expect("title ada");
     assert_eq!(title.height, 215);
-    assert!(title.elements.iter().any(|element| element.kind == "line"));
+    let line = title
+        .elements
+        .iter()
+        .find(|element| element.kind == "line")
+        .expect("garis ada");
+    assert_eq!(line.border_width, 0.5);
     let header = report.column_header.as_ref().expect("columnHeader ada");
     assert_eq!(header.elements.len(), 6);
     assert!(

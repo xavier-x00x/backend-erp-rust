@@ -118,7 +118,6 @@ impl<'a> Generator<'a> {
             let text = match elem.kind.as_str() {
                 "textField" => evaluate(&elem.text, row, self.params, row_index, &elem.pattern)?,
                 "staticText" => elem.text.clone(),
-                "barcode" => evaluate(&elem.barcode_expression, row, self.params, row_index, "")?,
                 _ => String::new(),
             };
 
@@ -150,7 +149,9 @@ impl<'a> Generator<'a> {
             band_height = max_y;
         }
 
-        if self.cursor_y + band_height > self.page_h - self.bottom + 0.1 {
+        if self.cursor_y + band_height > self.page_h - self.bottom + 0.1
+            && self.cursor_y > self.top + 0.1
+        {
             self.add_page();
             self.cursor_y = self.top;
         }
@@ -200,10 +201,15 @@ impl<'a> Generator<'a> {
                 } else {
                     y
                 };
-                self.emit("0.5 w\n");
+                let line_width = if elem.border_width > 0.0 {
+                    elem.border_width
+                } else {
+                    0.5
+                };
+                self.emit(&format!("{line_width:.2} w\n"));
                 self.stroke_line(x, y, x2, y2);
             }
-            "rect" => {
+            "rectangle" => {
                 let line_width = if elem.border_width > 0.0 {
                     elem.border_width
                 } else {
@@ -570,6 +576,27 @@ fn wrap_text(text: &str, max_width: f64, size: f64) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persegi_digambar_sebagai_rectangle() {
+        let report = JasperReport {
+            page_width: 100,
+            page_height: 100,
+            detail: Some(Band {
+                height: 20,
+                elements: vec![Element {
+                    kind: "rectangle".into(),
+                    width: 10,
+                    height: 10,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pdf = generate_pdf(&report, &[ReportRow::new()], &ReportParams::new()).expect("PDF");
+        assert!(String::from_utf8_lossy(&pdf).contains("re S"));
+    }
 
     #[test]
     fn bungkus_teks_mengikuti_lebar() {

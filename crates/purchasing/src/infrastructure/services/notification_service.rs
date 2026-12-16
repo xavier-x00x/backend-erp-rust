@@ -91,9 +91,7 @@ impl<'a> PurchaseOrderNotificationService<'a> {
             return Err(AppError::not_found("purchase order tidak ditemukan"));
         };
         let mut order = data.order.clone();
-        if order.notification_status != NOTIFICATION_STATUS_PENDING
-            && !order.notification_status.is_empty()
-        {
+        if order.notification_status != NOTIFICATION_STATUS_PENDING {
             return Ok(());
         }
 
