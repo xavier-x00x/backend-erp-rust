@@ -157,9 +157,14 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    (`update_stock`, `deduct_stock`, `save`), dan semuanya menerima `UnitOfWork`.
    Pemanggil: purchasing (penerimaan, retur), sales (POS invoice/retur/void),
    inventory (koreksi, pemusnahan, opname, transfer, produksi).
-6. [ ] Tulis rencana rollback untuk migrasi `0039` (penghapusan kolom).
-7. [ ] Periksa indeks untuk query `SUM(inventory_stocks)` dan
+6. [x] Tulis rencana rollback untuk migrasi `0039` (penghapusan kolom).
+   Hasil: bagian "Rollback migrasi `0039`" di `docs/decimal-migration-plan.md`.
+7. [x] Periksa indeks untuk query `SUM(inventory_stocks)` dan
    `update_stock`/`deduct_stock`; ukur satu query nyata sebelum mengubah.
+   Hasil: `EXPLAIN` menunjukkan `SUM` rencana pembelian memakai
+   `fk_inv_stock_prod`, `DISTINCT product_id` per gudang memakai covering index
+   `uq_inv_stock_wh_prod`, dan lookup `warehouse_id + product_id` memakai prefix
+   unik yang sama. Tidak perlu indeks baru.
 8. [ ] Ubah `promotion_usage_logs.qty_used` menjadi `DECIMAL(15,3)`. Domain,
    DTO, repository, dan uji sales memakai `BigDecimal`; hapus entri dari
    `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
