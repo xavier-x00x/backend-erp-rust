@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod database;
+pub mod decimal_math;
 pub mod error;
 pub mod jwt;
 pub mod middleware;
