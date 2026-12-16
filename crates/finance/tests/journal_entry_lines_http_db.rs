@@ -31,6 +31,7 @@ fn config() -> Config {
         database_url: TEST_DATABASE_URL.to_string(),
         jwt_secret: "rahasia-uji-minimal-32-karakter-ya".to_string(),
         jwt_expiry_seconds: 3600,
+        smtp: None,
     }
 }
 fn amount(value: &Value) -> f64 {

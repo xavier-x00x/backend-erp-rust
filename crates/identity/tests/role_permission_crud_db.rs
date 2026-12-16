@@ -42,6 +42,7 @@ fn config() -> Config {
         database_url: TEST_DATABASE_URL.to_string(),
         jwt_secret: SECRET.to_string(),
         jwt_expiry_seconds: 3600,
+        smtp: None,
     }
 }
 

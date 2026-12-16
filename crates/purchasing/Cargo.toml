@@ -14,6 +14,7 @@ async-trait.workspace = true
 axum.workspace = true
 bigdecimal.workspace = true
 jiff.workspace = true
+lettre.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

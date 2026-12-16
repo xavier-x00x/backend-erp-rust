@@ -812,13 +812,22 @@ async fn approve_purchase_order(
     let repo = SqlxPurchaseOrderRepository::new(state.pool.clone());
     let pdf_generator = system::infrastructure::JasperPdfGenerator::new();
     let whatsapp_client = crate::infrastructure::services::LogWhatsAppClient;
-    let email_client = crate::infrastructure::services::LogEmailClient;
+    let log_email_client = crate::infrastructure::services::LogEmailClient;
+    let smtp_email_client = state
+        .config
+        .smtp
+        .as_ref()
+        .map(crate::infrastructure::services::SmtpEmailClient::new);
+    let email_client: &dyn crate::ports::notification::EmailClient = match &smtp_email_client {
+        Some(client) => client,
+        None => &log_email_client,
+    };
     let notification_service =
         crate::infrastructure::services::PurchaseOrderNotificationService::new(
             &repo,
             &pdf_generator,
             &whatsapp_client,
-            &email_client,
+            email_client,
         );
 
     let order = ApprovePurchaseOrderHandler::new(&repo, Some(&notification_service))
