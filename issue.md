@@ -90,13 +90,14 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   mengurangi. Query stok rencana produksi sudah diperbaiki dan diuji. Tipe
   domain dan laporan memakai `BigDecimal`; uji pecahan ada di
   `inventory_stock_decimal_db`. Hasil produksi sekarang masuk `inventory_stocks`
-  (sumber kebenaran) tanpa pembulatan; `products.stock_quantity` hanya untuk
-  batch lama tanpa gudang. Pemakaian bahan BOM juga masuk `inventory_stocks`.
+  (sumber kebenaran) tanpa pembulatan. Pemakaian bahan BOM juga masuk
+  `inventory_stocks`. Kolom agregat `products.stock_quantity` dan port
+  `StockRepository` sudah dihapus lewat migrasi `0039`.
   Kuantitas pembelian sudah pindah ke `DECIMAL(15,3)` lewat migrasi `0034`.
   Kuantitas penjualan dan catalog (`pos_invoice_items`, `pos_return_items`,
   `store_product_assortments.display_facing_qty`) pindah lewat migrasi `0035`.
-  Sisa kolom `INT`: `products.stock_quantity` (agregat lama) dan
-  `promotion_usage_logs.qty_used` (penghitung).
+  Sisa kolom `INT`: `promotion_usage_logs.qty_used` (penghitung). Kolom ini
+  akan diubah ke `DECIMAL(15,3)` (lihat P3 butir 8).
 
 ### 8. Audit alur dokumen transfer
 - Periksa `ship`, `receive`, `cancel`, `create-return`: transisi status,
@@ -120,6 +121,9 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
   `products.stock_quantity` (agregat lama).
 - Urutan: inventory koreksi/pemusnahan → pembelian/penerimaan → POS →
   parameter → hapus agregat lama.
+- Status: selesai. Migrasi `0030`–`0035` mengubah semua kolom kuantitas;
+  agregat `products.stock_quantity` dihapus lewat migrasi `0039`; port
+  `StockRepository` dihapus.
 
 ## P2 Item 11 — Koreksi dan pemusnahan stok decimal
 - Migrasi `0032_adjustment_disposal_decimal_scale.sql`.
@@ -133,7 +137,7 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 Daftar ini disimpan agar tidak lupa. Kerjakan satu per satu, satu commit per
 butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
 
-1. [ ] Segarkan dokumen dan komentar yang masih menyebut `products.stock_quantity`
+1. [x] Segarkan dokumen dan komentar yang masih menyebut `products.stock_quantity`
    sebagai kolom yang ada (`MIGRATION_PLAN.md`, `docs/decimal-migration-plan.md`,
    `docs/parity.md`, `issue.md`, komentar `stock_units.rs` dan
    `update_production_batch_status.rs`).

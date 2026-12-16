@@ -36,14 +36,17 @@ Tanggal audit: 2026-12-13. Aturan keras: `docs/parity.md` bagian 1.0.
 - `store_product_assortments.safety_stock_qty`, `reorder_point_qty`,
   `max_stock_qty`, `display_shelf_capacity`: `DECIMAL(15,3)`.
 - Produksi: hasil dan pemakaian bahan masuk `inventory_stocks` (sumber kebenaran).
+- Migrasi `0039_drop_products_stock_quantity.sql` menghapus kolom agregat
+  `products.stock_quantity`. Port `StockRepository` dan perintah stok lama
+  (`add_stock`, `reduce_stock`) dihapus. Semua modul sekarang memakai
+  `inventory_stocks`.
 
 ## Sisa kolom INT yang menyimpan kuantitas
 Semua harus menjadi `DECIMAL(15,3)`.
 
 | Tabel | Kolom | Modul Rust | Catatan |
 |---|---|---|---|
-| `products` | `stock_quantity` | inventory | Agregat lama. Tetap INT sampai dihapus (tahap terakhir). |
-| `promotion_usage_logs` | `qty_used` | sales | Penghitung pemakaian, tetap INT. |
+| `promotion_usage_logs` | `qty_used` | sales | Penghitung pemakaian. Akan diubah ke `DECIMAL(15,3)` (P3 butir 8). |
 
 ## Urutan migrasi yang disarankan
 1. ~~Penerimaan dan pembelian~~ Selesai: migrasi `0034`, kode purchasing
@@ -51,8 +54,9 @@ Semua harus menjadi `DECIMAL(15,3)`.
 2. ~~Penjualan POS~~ Selesai: migrasi `0035` untuk `pos_invoice_items`,
    `pos_return_items`, dan `store_product_assortments.display_facing_qty`;
    kode sales memakai `BigDecimal`.
-3. **Agregat lama** (`products.stock_quantity`): hapus setelah pembelian dan POS
-   pindah ke `inventory_stocks`. Ini tahap terakhir.
+3. ~~Agregat lama (`products.stock_quantity`)~~ Selesai: migrasi `0039`
+   menghapus kolom dan port `StockRepository`, setelah pembelian dan POS pindah
+   ke `inventory_stocks`.
 
 ## Catatan penerapan
 - Ikuti pola `0030`/`0031`: migrasi SQL baru, jangan ubah migrasi lama.

@@ -263,7 +263,7 @@ CREATE TABLE IF NOT EXISTS products (
     brand_id       CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
     price          DECIMAL(19,2) NOT NULL DEFAULT 0.00,
     cost_price     DECIMAL(19,2) NULL,
-    stock_quantity INT NOT NULL DEFAULT 0,
+    -- Kolom stock_quantity dihapus oleh migrasi 0039; stok ada di inventory_stocks.
     is_active      BOOLEAN NOT NULL DEFAULT TRUE,
     is_tracked     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at     DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -1070,6 +1070,6 @@ dulu bentuknya, lalu tambahkan sebagai `0004_...sql`.
 | Lampiran/gambar produk | catalog | `product_media(id, product_id, url, kind, sort_order)` |
 | Audit log | shared | `audit_logs(id, user_id, module, action, entity_id, before_json, after_json, created_at)` |
 
-Catatan penting: `products.stock_quantity` saat ini menyimpan stok agregat
-tanpa dimensi gudang. Selama `stock_balances` belum ada, fitur multi-gudang
-hanya bisa dilaporkan dari tabel mutasi. Putuskan hal ini **sebelum** Modul Inventory dikerjakan (lihat `MIGRATION_PLAN.md` Fase 8).
+Catatan penting: dulu `products.stock_quantity` menyimpan stok agregat tanpa
+dimensi gudang. Kolom itu sudah dihapus lewat migrasi `0039`. Saldo per gudang
+sekarang ada di `inventory_stocks` (migrasi `0030`).

@@ -373,8 +373,12 @@ impl ProductRepository for SqlxProductRepository {
 ```rust
 let mut tx = pool.begin().await?;
 
-sqlx::query("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?")
+sqlx::query(
+    "UPDATE inventory_stocks SET quantity = quantity + ? \
+     WHERE warehouse_id = ? AND product_id = ?",
+)
     .bind(qty)
+    .bind(warehouse_id.to_string())
     .bind(product_id.to_string())
     .execute(&mut *tx)
     .await?;

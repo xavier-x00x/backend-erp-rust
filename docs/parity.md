@@ -45,10 +45,8 @@ Skala Go menjadi rujukan perilaku, bukan skala kolom.
 
 Pengecualian yang disengaja:
 
-- `products.stock_quantity`: agregat lama `INT`, hanya untuk batch tanpa gudang.
-  Menunggu penghapusan (tahap terakhir).
-- `promotion_usage_logs.qty_used`: penghitung pemakaian promosi, bukan kuantitas
-  stok.
+- `promotion_usage_logs.qty_used`: penghitung pemakaian promosi. Akan diubah
+  ke `DECIMAL(15,3)` (P3 butir 8).
 - `product_uom_conversions.conversion_rate`: faktor konversi satuan,
   `DECIMAL(19,4)`.
 - `products.length`, `width`, `height`, `weight`: dimensi produk,
@@ -65,9 +63,10 @@ Ringkasan aturan:
   `store_product_assortments.display_facing_qty` sudah memakai `DECIMAL(15,3)`
   lewat migrasi `0035`. Domain sales memakai `BigDecimal`; respons JSON
   kuantitas berupa string tiga angka desimal.
-- Sisa kolom `INT`: `products.stock_quantity` (agregat lama) dan
-  `promotion_usage_logs.qty_used` (penghitung pemakaian). Keduanya pengecualian
-  tetap; lihat `docs/decimal-migration-plan.md`.
+- Kolom agregat `products.stock_quantity` sudah dihapus lewat migrasi `0039`.
+  Semua stok ada di `inventory_stocks`.
+- Sisa kolom `INT`: `promotion_usage_logs.qty_used` (penghitung pemakaian);
+  lihat `docs/decimal-migration-plan.md`.
 
 ### 1.2 Aritmetika
 
@@ -114,17 +113,16 @@ Go mengurangi `reserved_qty` hanya di beberapa tempat. Rust harus sama.
    `production_batch_http_db::production_batch_keeps_fractional_planned_quantity`
    (rencana `2.75` tersimpan utuh).
    `production_batch_bom_http_db::production_batch_completion_keeps_fractional_stock_in_inventory`
-   (batch selesai `2.75` menyimpan `2.75` di `inventory_stocks`, agregat lama 0),
+   (batch selesai `2.75` menyimpan `2.75` di `inventory_stocks`),
    dan pemakaian bahan BOM mengurangi `inventory_stocks`.
 4. Sumber kebenaran hasil produksi adalah `inventory_stocks`. Saat batch
    selesai dan batch punya gudang, kuantitas pecahan ditambahkan apa adanya ke
    `inventory_stocks` (skala 2 desimal), dan `actual_qty` tiap output sama dengan
    nilai itu. Pembagian ke output memakai skala 2 desimal; sisa pembulatan masuk
    ke output terakhir.
-5. `products.stock_quantity` masih `INT` dan hanya dipakai untuk batch lama yang
-   tidak punya gudang, dengan pembulatan half-up. Hasil produksi dan pemakaian
-   bahan BOM sekarang masuk `inventory_stocks` (sumber kebenaran) dengan
-   `BigDecimal`.
+5. Hasil produksi dan pemakaian bahan BOM masuk `inventory_stocks` (sumber
+   kebenaran) dengan `BigDecimal`. Kolom agregat `products.stock_quantity`
+   sudah dihapus lewat migrasi `0039`; batch tanpa gudang ditolak.
 3. ~~Ubah query stok rencana produksi agar memakai `quantity` saja.~~ Selesai:
    `SELECT CAST(quantity AS DECIMAL(15,3))`. Uji:
    `production_plan_stock_ignores_reserved_qty` (stok 7, cadangan 5, hasil 7).

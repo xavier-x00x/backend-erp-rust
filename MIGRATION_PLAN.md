@@ -1348,8 +1348,8 @@ harus menulis jurnal sementara yang nanti dibongkar.
 
 **Sebelum mulai:** baca `schema.md` bagian 9. Tabel `stock_balances` dan
 `stock_movements` belum ada, padahal fitur multi-gudang membutuhkannya.
-Putuskan bersama tim: tambahkan `0004_stock_ledger.sql` lebih dulu, atau
-lanjutkan dengan `products.stock_quantity` saja untuk satu gudang.
+Keputusan: stok per gudang disimpan di `inventory_stocks` (migrasi `0030`).
+Kolom agregat `products.stock_quantity` sudah dihapus lewat migrasi `0039`.
 
 ### Langkah
 
@@ -1367,7 +1367,7 @@ lanjutkan dengan `products.stock_quantity` saja untuk satu gudang.
 ### Aturan khusus
 
 1. Setiap perubahan stok wajib meninggalkan jejak (baris mutasi atau
-   penyesuaian). Tidak boleh ada `UPDATE stock_quantity` tanpa catatan.
+   penyesuaian). Tidak boleh ada `UPDATE inventory_stocks` tanpa catatan.
 2. Update saldo memakai `SELECT ... FOR UPDATE` di dalam transaksi untuk
    mencegah dua request menimpa saldo yang sama.
 3. Stok negatif ditolak kecuali gudang dikonfigurasi mengizinkan.
@@ -1481,15 +1481,15 @@ apps/api/src/app.rs                                   # registry + merge route
 
 ### Langkah
 
-- [ ] `customers`: CRUD + pencarian.
-- [ ] `pos_registers`: CRUD.
-- [ ] `pos_sessions`: buka sesi (kas awal), tutup sesi (hitung kas aktual,
+- [x] `customers`: CRUD + pencarian.
+- [x] `pos_registers`: CRUD.
+- [x] `pos_sessions`: buka sesi (kas awal), tutup sesi (hitung kas aktual,
       selisih), cetak Z-report (data, bukan PDF).
-- [ ] `pos_invoices`: buat invoice, hitung subtotal/diskon/pajak/total,
+- [x] `pos_invoices`: buat invoice, hitung subtotal/diskon/pajak/total,
       kurangi stok, buat jurnal penjualan — **satu transaksi**.
-- [ ] `pos_returns`: retur sebagian/seluruh, kembalikan stok, jurnal pembalik.
-- [ ] `promotions` + `promotions_products`: validasi periode, kuota, tipe.
-- [ ] Laporan: ringkasan pembayaran, analisis produk, rekap harian.
+- [x] `pos_returns`: retur sebagian/seluruh, kembalikan stok, jurnal pembalik.
+- [x] `promotions` + `promotions_products`: validasi periode, kuota, tipe.
+- [x] Laporan: ringkasan pembayaran, analisis produk, rekap harian.
 
 ### Aturan khusus
 
@@ -1501,10 +1501,10 @@ apps/api/src/app.rs                                   # registry + merge route
 
 ### Kriteria Selesai
 
-- [ ] Satu transaksi POS mengurangi stok dan membuat jurnal
-- [ ] Retur mengembalikan stok dan membuat jurnal pembalik
-- [ ] Promo kedaluwarsa ditolak
-- [ ] Z-report menghitung kas sesuai rumus yang disepakati
+- [x] Satu transaksi POS mengurangi stok dan membuat jurnal
+- [x] Retur mengembalikan stok dan membuat jurnal pembalik
+- [x] Promo kedaluwarsa ditolak
+- [x] Z-report menghitung kas sesuai rumus yang disepakati
 
 ---
 

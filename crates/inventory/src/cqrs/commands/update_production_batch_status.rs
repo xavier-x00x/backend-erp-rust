@@ -107,8 +107,7 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
     /// Kurangi bahan sesuai BOM, lalu tambahkan hasil produksi ke stok gudang.
     ///
     /// `inventory_stocks` adalah sumber kebenaran, jadi kuantitas pecahan
-    /// disimpan apa adanya. `products.stock_quantity` hanya dipakai untuk batch
-    /// lama yang tidak punya gudang.
+    /// disimpan apa adanya. Batch wajib punya gudang.
     async fn store_output(
         &self,
         uow: &mut UnitOfWork<'_>,
@@ -135,7 +134,8 @@ impl<'a> UpdateProductionBatchStatusHandler<'a> {
 
     /// Kurangi stok bahan sesuai BOM untuk satu produk output.
     ///
-    /// `products.stock_quantity` masih `INT`, jadi jumlah bahan dibulatkan.
+    /// Jumlah bahan disimpan apa adanya di `inventory_stocks` dengan skala 3
+    /// angka desimal.
     async fn consume_components(
         &self,
         uow: &mut UnitOfWork<'_>,

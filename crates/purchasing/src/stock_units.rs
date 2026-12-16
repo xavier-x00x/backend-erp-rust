@@ -1,8 +1,8 @@
-//! Konversi kuantitas pecahan ke satuan stok lama.
+//! Konversi kuantitas pecahan ke satuan stok bulat.
 //!
-//! Perintah stok inventory masih memakai `i32`. Kuantitas pecahan dibulatkan
-//! setengah ke atas sampai kolom agregat `products.stock_quantity` juga
-//! dimigrasikan.
+//! Kuantitas stok sekarang disimpan sebagai `DECIMAL(15,3)` di
+//! `inventory_stocks`. Fungsi ini hanya membulatkan ke bilangan bulat bila ada
+//! pemanggil lama yang masih membutuhkannya.
 
 use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
 use shared::error::AppError;
