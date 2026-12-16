@@ -371,6 +371,7 @@ async fn create_pos_register(
             code: req.code,
             starting_cash,
             warehouse_id,
+            store_id: req.store_id,
         })
         .await?;
 

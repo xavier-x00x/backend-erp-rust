@@ -23,7 +23,7 @@ impl SqlxPosRegisterRepository {
 impl PosRegisterRepository for SqlxPosRegisterRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PosRegister>, AppError> {
         let row = sqlx::query_as::<_, PosRegisterRow>(
-            "SELECT id, name, code, status, starting_cash, warehouse_id, created_at, updated_at \
+            "SELECT id, name, code, status, starting_cash, warehouse_id, store_id, created_at, updated_at \
              FROM pos_registers WHERE id = ?",
         )
         .bind(id.to_string())
@@ -35,7 +35,7 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
 
     async fn find_by_code(&self, code: &str) -> Result<Option<PosRegister>, AppError> {
         let row = sqlx::query_as::<_, PosRegisterRow>(
-            "SELECT id, name, code, status, starting_cash, warehouse_id, created_at, updated_at \
+            "SELECT id, name, code, status, starting_cash, warehouse_id, store_id, created_at, updated_at \
              FROM pos_registers WHERE code = ? LIMIT 1",
         )
         .bind(code.trim())
@@ -47,7 +47,7 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosRegister>, AppError> {
         let rows = sqlx::query_as::<_, PosRegisterRow>(
-            "SELECT id, name, code, status, starting_cash, warehouse_id, created_at, updated_at \
+            "SELECT id, name, code, status, starting_cash, warehouse_id, store_id, created_at, updated_at \
              FROM pos_registers ORDER BY name ASC, id ASC LIMIT ? OFFSET ?",
         )
         .bind(i64::from(limit))
@@ -60,8 +60,8 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
 
     async fn create(&self, register: &PosRegister) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO pos_registers (id, name, code, status, starting_cash, warehouse_id, created_at, \
-             updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO pos_registers (id, name, code, status, starting_cash, warehouse_id, store_id, \
+             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(register.id.to_string())
         .bind(&register.name)
@@ -69,6 +69,7 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
         .bind(register.status.as_str())
         .bind(&register.starting_cash)
         .bind(register.warehouse_id.to_string())
+        .bind(register.store_id.map(|value| value.to_string()))
         .bind(ts_to_sql(register.created_at))
         .bind(ts_to_sql(register.updated_at))
         .execute(&self.pool)
@@ -81,13 +82,14 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
     async fn update(&self, register: &PosRegister) -> Result<(), AppError> {
         sqlx::query(
             "UPDATE pos_registers SET name = ?, code = ?, status = ?, starting_cash = ?, \
-             warehouse_id = ?, updated_at = ? WHERE id = ?",
+             warehouse_id = ?, store_id = ?, updated_at = ? WHERE id = ?",
         )
         .bind(&register.name)
         .bind(&register.code)
         .bind(register.status.as_str())
         .bind(&register.starting_cash)
         .bind(register.warehouse_id.to_string())
+        .bind(register.store_id.map(|value| value.to_string()))
         .bind(ts_to_sql(register.updated_at))
         .bind(register.id.to_string())
         .execute(&self.pool)
@@ -105,7 +107,7 @@ impl PosRegisterRepository for SqlxPosRegisterRepository {
         id: Uuid,
     ) -> Result<Option<PosRegister>, AppError> {
         let row = sqlx::query_as::<_, PosRegisterRow>(
-            "SELECT id, name, code, status, starting_cash, warehouse_id, created_at, updated_at \
+            "SELECT id, name, code, status, starting_cash, warehouse_id, store_id, created_at, updated_at \
              FROM pos_registers WHERE id = ? FOR UPDATE",
         )
         .bind(id.to_string())

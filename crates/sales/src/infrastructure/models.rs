@@ -23,6 +23,7 @@ pub struct PosRegisterRow {
     pub status: String,
     pub starting_cash: bigdecimal::BigDecimal,
     pub warehouse_id: String,
+    pub store_id: Option<String>,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }
@@ -32,6 +33,7 @@ pub struct PosSessionRow {
     pub id: String,
     pub pos_register_id: String,
     pub warehouse_id: String,
+    pub store_id: Option<String>,
     pub user_id: String,
     pub start_time: PrimitiveDateTime,
     pub end_time: Option<PrimitiveDateTime>,
@@ -48,6 +50,7 @@ pub struct PosSessionRow {
 pub struct PosInvoiceRow {
     pub id: String,
     pub pos_session_id: String,
+    pub store_id: Option<String>,
     pub customer_id: Option<String>,
     pub server_user_id: Option<String>,
     pub subtotal: bigdecimal::BigDecimal,
@@ -67,6 +70,7 @@ pub struct PosInvoiceRow {
 pub struct PosReturnRow {
     pub id: String,
     pub pos_session_id: String,
+    pub store_id: Option<String>,
     pub customer_id: Option<String>,
     pub pos_invoice_id: Option<String>,
     pub reason: Option<String>,

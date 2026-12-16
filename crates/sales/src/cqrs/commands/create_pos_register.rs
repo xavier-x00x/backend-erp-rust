@@ -10,6 +10,7 @@ pub struct CreatePosRegisterCommand {
     pub code: String,
     pub starting_cash: BigDecimal,
     pub warehouse_id: Uuid,
+    pub store_id: Option<Uuid>,
 }
 
 pub struct CreatePosRegisterHandler<'a> {
@@ -25,8 +26,10 @@ impl<'a> CreatePosRegisterHandler<'a> {
     /// `INSERT`; unique index `uq_pos_registers_code` tetap menjadi pengaman
     /// terakhir (repository menerjemahkan error 1062).
     pub async fn handle(&self, cmd: CreatePosRegisterCommand) -> Result<PosRegister, AppError> {
-        let register = PosRegister::new(cmd.name, cmd.code, cmd.starting_cash, cmd.warehouse_id)
-            .map_err(|err| AppError::validation(err.to_string()))?;
+        let mut register =
+            PosRegister::new(cmd.name, cmd.code, cmd.starting_cash, cmd.warehouse_id)
+                .map_err(|err| AppError::validation(err.to_string()))?;
+        register.store_id = cmd.store_id;
 
         if self.repo.find_by_code(&register.code).await?.is_some() {
             return Err(AppError::conflict("kode register sudah dipakai"));
@@ -49,6 +52,7 @@ mod tests {
             code: code.into(),
             starting_cash: BigDecimal::from(cash),
             warehouse_id: Uuid::nil(),
+            store_id: None,
         }
     }
 

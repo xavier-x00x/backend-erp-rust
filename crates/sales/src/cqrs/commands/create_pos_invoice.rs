@@ -288,7 +288,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
         if total_discount > subtotal {
             total_discount = subtotal.clone();
         }
-        let (invoice, items) = PosInvoice::build(
+        let (mut invoice, items) = PosInvoice::build(
             cmd.pos_session_id,
             cmd.customer_id,
             cmd.server_user_id,
@@ -298,6 +298,7 @@ impl<'a> CreatePosInvoiceHandler<'a> {
             drafts,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
+        invoice.store_id = session.store_id;
 
         for item in &items {
             if item.quantity > 0 {

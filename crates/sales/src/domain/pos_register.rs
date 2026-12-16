@@ -48,6 +48,7 @@ pub struct PosRegister {
     pub status: PosRegisterStatus,
     pub starting_cash: BigDecimal,
     pub warehouse_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -85,6 +86,7 @@ impl PosRegister {
             status: PosRegisterStatus::Active,
             starting_cash,
             warehouse_id,
+            store_id: None,
             created_at: now,
             updated_at: now,
         })

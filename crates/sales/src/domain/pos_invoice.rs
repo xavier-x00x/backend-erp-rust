@@ -68,6 +68,7 @@ pub struct NewInvoiceItem {
 pub struct PosInvoice {
     pub id: Uuid,
     pub pos_session_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
     pub server_user_id: Option<Uuid>,
     pub subtotal: BigDecimal,
@@ -148,6 +149,7 @@ impl PosInvoice {
             Self {
                 id,
                 pos_session_id,
+                store_id: None,
                 customer_id,
                 server_user_id,
                 subtotal,

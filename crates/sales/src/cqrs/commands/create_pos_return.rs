@@ -154,7 +154,7 @@ impl<'a> CreatePosReturnHandler<'a> {
             });
         }
 
-        let (pos_return, lines) = PosReturn::build(
+        let (mut pos_return, lines) = PosReturn::build(
             invoice.pos_session_id,
             invoice.customer_id,
             invoice.id,
@@ -162,6 +162,7 @@ impl<'a> CreatePosReturnHandler<'a> {
             drafts,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
+        pos_return.store_id = session.store_id;
 
         for line in &lines {
             if line.quantity > 0 {

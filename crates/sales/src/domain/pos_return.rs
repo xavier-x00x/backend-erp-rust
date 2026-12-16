@@ -61,6 +61,7 @@ pub struct NewReturnItem {
 pub struct PosReturn {
     pub id: Uuid,
     pub pos_session_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
     pub pos_invoice_id: Uuid,
     pub reason: Option<String>,
@@ -112,6 +113,7 @@ impl PosReturn {
             Self {
                 id,
                 pos_session_id,
+                store_id: None,
                 customer_id,
                 pos_invoice_id,
                 reason,

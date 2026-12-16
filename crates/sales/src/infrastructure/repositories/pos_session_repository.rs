@@ -24,7 +24,7 @@ impl SqlxPosSessionRepository {
 impl PosSessionRepository for SqlxPosSessionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PosSession>, AppError> {
         let row = sqlx::query_as::<_, PosSessionRow>(
-            "SELECT id, pos_register_id, warehouse_id, user_id, start_time, end_time, start_cash, \
+            "SELECT id, pos_register_id, warehouse_id, store_id, user_id, start_time, end_time, start_cash, \
              expected_cash, end_cash, cash_difference, status, z_report_generated, created_at \
              FROM pos_sessions WHERE id = ?",
         )
@@ -41,7 +41,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         register_id: Uuid,
     ) -> Result<Option<PosSession>, AppError> {
         let row = sqlx::query_as::<_, PosSessionRow>(
-            "SELECT id, pos_register_id, warehouse_id, user_id, start_time, end_time, start_cash, \
+            "SELECT id, pos_register_id, warehouse_id, store_id, user_id, start_time, end_time, start_cash, \
              expected_cash, end_cash, cash_difference, status, z_report_generated, created_at \
              FROM pos_sessions WHERE pos_register_id = ? AND status = ? \
              ORDER BY start_time DESC LIMIT 1",
@@ -56,7 +56,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosSession>, AppError> {
         let rows = sqlx::query_as::<_, PosSessionRow>(
-            "SELECT id, pos_register_id, warehouse_id, user_id, start_time, end_time, start_cash, \
+            "SELECT id, pos_register_id, warehouse_id, store_id, user_id, start_time, end_time, start_cash, \
              expected_cash, end_cash, cash_difference, status, z_report_generated, created_at \
              FROM pos_sessions ORDER BY start_time DESC, id ASC LIMIT ? OFFSET ?",
         )
@@ -70,13 +70,14 @@ impl PosSessionRepository for SqlxPosSessionRepository {
 
     async fn create(&self, uow: &mut UnitOfWork<'_>, session: &PosSession) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO pos_sessions (id, pos_register_id, warehouse_id, user_id, start_time, end_time, \
+            "INSERT INTO pos_sessions (id, pos_register_id, warehouse_id, store_id, user_id, start_time, end_time, \
              start_cash, expected_cash, end_cash, cash_difference, status, z_report_generated, \
-             created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(session.id.to_string())
         .bind(session.pos_register_id.to_string())
         .bind(session.warehouse_id.to_string())
+        .bind(session.store_id.map(|value| value.to_string()))
         .bind(session.user_id.to_string())
         .bind(ts_to_sql(session.start_time))
         .bind(session.end_time.map(ts_to_sql))
@@ -100,7 +101,7 @@ impl PosSessionRepository for SqlxPosSessionRepository {
         id: Uuid,
     ) -> Result<Option<PosSession>, AppError> {
         let row = sqlx::query_as::<_, PosSessionRow>(
-            "SELECT id, pos_register_id, warehouse_id, user_id, start_time, end_time, start_cash, \
+            "SELECT id, pos_register_id, warehouse_id, store_id, user_id, start_time, end_time, start_cash, \
              expected_cash, end_cash, cash_difference, status, z_report_generated, created_at \
              FROM pos_sessions WHERE id = ? FOR UPDATE",
         )

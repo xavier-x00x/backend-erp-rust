@@ -51,13 +51,14 @@ impl<'a> OpenPosSessionHandler<'a> {
         }
 
         // Validasi bentuk dulu agar input tidak valid selalu 422, bukan 409.
-        let session = PosSession::open(
+        let mut session = PosSession::open(
             cmd.pos_register_id,
             register.warehouse_id,
             cmd.user_id,
             cmd.start_cash,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
+        session.store_id = register.store_id;
 
         if self
             .session_repo

@@ -27,7 +27,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         id: Uuid,
     ) -> Result<Option<(PosReturn, Vec<PosReturnItem>)>, AppError> {
         let row = sqlx::query_as::<_, PosReturnRow>(
-            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+            "SELECT id, pos_session_id, store_id, customer_id, pos_invoice_id, reason, total_amount, \
              status, created_at FROM pos_returns WHERE id = ?",
         )
         .bind(id.to_string())
@@ -59,7 +59,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         invoice_id: Uuid,
     ) -> Result<Vec<(PosReturn, Vec<PosReturnItem>)>, AppError> {
         let rows = sqlx::query_as::<_, PosReturnRow>(
-            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+            "SELECT id, pos_session_id, store_id, customer_id, pos_invoice_id, reason, total_amount, \
              status, created_at FROM pos_returns WHERE pos_invoice_id = ? \
              ORDER BY created_at ASC, id ASC",
         )
@@ -111,7 +111,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosReturn>, AppError> {
         let rows = sqlx::query_as::<_, PosReturnRow>(
-            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+            "SELECT id, pos_session_id, store_id, customer_id, pos_invoice_id, reason, total_amount, \
              status, created_at FROM pos_returns ORDER BY created_at DESC, id ASC \
              LIMIT ? OFFSET ?",
         )
@@ -125,7 +125,7 @@ impl PosReturnRepository for SqlxPosReturnRepository {
 
     async fn list_by_session(&self, session_id: Uuid) -> Result<Vec<PosReturn>, AppError> {
         let rows = sqlx::query_as::<_, PosReturnRow>(
-            "SELECT id, pos_session_id, customer_id, pos_invoice_id, reason, total_amount, \
+            "SELECT id, pos_session_id, store_id, customer_id, pos_invoice_id, reason, total_amount, \
              status, created_at FROM pos_returns WHERE pos_session_id = ? \
              ORDER BY created_at ASC, id ASC",
         )
@@ -193,11 +193,12 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         items: &[PosReturnItem],
     ) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO pos_returns (id, pos_session_id, customer_id, pos_invoice_id, reason, \
-             total_amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO pos_returns (id, pos_session_id, store_id, customer_id, pos_invoice_id, reason, \
+             total_amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(pos_return.id.to_string())
         .bind(pos_return.pos_session_id.to_string())
+        .bind(pos_return.store_id.map(|value| value.to_string()))
         .bind(pos_return.customer_id.map(|value| value.to_string()))
         .bind(pos_return.pos_invoice_id.to_string())
         .bind(&pos_return.reason)

@@ -46,6 +46,12 @@ impl TryFrom<PosRegisterRow> for PosRegister {
             starting_cash: row.starting_cash,
             warehouse_id: Uuid::parse_str(&row.warehouse_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse_id tidak valid")))?,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })
@@ -63,6 +69,12 @@ impl TryFrom<PosSessionRow> for PosSession {
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("pos_register_id tidak valid")))?,
             warehouse_id: Uuid::parse_str(&row.warehouse_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("warehouse_id tidak valid")))?,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
             user_id: Uuid::parse_str(&row.user_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("user_id tidak valid")))?,
             start_time: sql_to_ts(row.start_time)?,
@@ -98,6 +110,12 @@ impl TryFrom<PosInvoiceRow> for PosInvoice {
                 .map(|value| Uuid::parse_str(&value))
                 .transpose()
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("server_user_id tidak valid")))?,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
             subtotal: row.subtotal,
             discount_amount: row.discount_amount,
             tax_amount: row.tax_amount,
@@ -131,6 +149,12 @@ impl TryFrom<PosReturnRow> for PosReturn {
                 .map(|value| Uuid::parse_str(&value))
                 .transpose()
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("customer_id tidak valid")))?,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
             pos_invoice_id: Uuid::parse_str(row.pos_invoice_id.as_deref().ok_or_else(|| {
                 AppError::Internal(anyhow::anyhow!("pos_invoice_id retur kosong"))
             })?)

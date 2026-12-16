@@ -63,6 +63,7 @@ pub struct CreatePosRegisterRequest {
     /// Dikirim sebagai string, mis. "150000.50"; kosong berarti 0.
     pub starting_cash: Option<String>,
     pub warehouse_id: Option<Uuid>,
+    pub store_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -80,6 +81,7 @@ pub struct PosRegisterResponse {
     pub code: String,
     pub status: String,
     pub starting_cash: String,
+    pub store_id: Option<Uuid>,
 }
 
 impl From<&PosRegister> for PosRegisterResponse {
@@ -90,6 +92,7 @@ impl From<&PosRegister> for PosRegisterResponse {
             code: register.code.clone(),
             status: register.status.as_str().to_string(),
             starting_cash: register.starting_cash.to_string(),
+            store_id: register.store_id,
         }
     }
 }
@@ -146,6 +149,7 @@ impl From<&PosInvoiceItem> for PosInvoiceItemResponse {
 pub struct PosInvoiceResponse {
     pub id: Uuid,
     pub pos_session_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
     pub server_user_id: Option<Uuid>,
     pub subtotal: String,
@@ -173,6 +177,7 @@ impl PosInvoiceResponse {
         Self {
             id: invoice.id,
             pos_session_id: invoice.pos_session_id,
+            store_id: invoice.store_id,
             customer_id: invoice.customer_id,
             server_user_id: invoice.server_user_id,
             subtotal: invoice.subtotal.to_string(),
@@ -233,6 +238,7 @@ impl From<&PosReturnItem> for PosReturnItemResponse {
 pub struct PosReturnResponse {
     pub id: Uuid,
     pub pos_session_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
     pub pos_invoice_id: Uuid,
     pub reason: Option<String>,
@@ -248,6 +254,7 @@ impl PosReturnResponse {
         Self {
             id: pos_return.id,
             pos_session_id: pos_return.pos_session_id,
+            store_id: pos_return.store_id,
             customer_id: pos_return.customer_id,
             pos_invoice_id: pos_return.pos_invoice_id,
             reason: pos_return.reason.clone(),
@@ -269,6 +276,7 @@ pub struct ClosePosSessionRequest {
 pub struct PosSessionResponse {
     pub id: Uuid,
     pub pos_register_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub user_id: Uuid,
     pub start_time: jiff::Timestamp,
     pub end_time: Option<jiff::Timestamp>,
@@ -285,6 +293,7 @@ impl From<&PosSession> for PosSessionResponse {
         Self {
             id: session.id,
             pos_register_id: session.pos_register_id,
+            store_id: session.store_id,
             user_id: session.user_id,
             start_time: session.start_time,
             end_time: session.end_time,

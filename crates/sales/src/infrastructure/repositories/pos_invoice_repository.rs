@@ -26,7 +26,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         id: Uuid,
     ) -> Result<Option<(PosInvoice, Vec<PosInvoiceItem>)>, AppError> {
         let row = sqlx::query_as::<_, PosInvoiceRow>(
-            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+            "SELECT id, pos_session_id, store_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
              voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE id = ?",
         )
@@ -60,7 +60,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         id: Uuid,
     ) -> Result<Option<(PosInvoice, Vec<PosInvoiceItem>)>, AppError> {
         let row = sqlx::query_as::<_, PosInvoiceRow>(
-            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+            "SELECT id, pos_session_id, store_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
              voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE id = ? FOR UPDATE",
         )
@@ -90,7 +90,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
 
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PosInvoice>, AppError> {
         let rows = sqlx::query_as::<_, PosInvoiceRow>(
-            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+            "SELECT id, pos_session_id, store_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
              voided_by_id, void_reason, voided_at, created_at FROM pos_invoices ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
@@ -104,7 +104,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
 
     async fn list_by_session(&self, session_id: Uuid) -> Result<Vec<PosInvoice>, AppError> {
         let rows = sqlx::query_as::<_, PosInvoiceRow>(
-            "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
+            "SELECT id, pos_session_id, store_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
              voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE pos_session_id = ? \
              ORDER BY created_at ASC, id ASC",
@@ -150,12 +150,13 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         items: &[PosInvoiceItem],
     ) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO pos_invoices (id, pos_session_id, customer_id, server_user_id, \
+            "INSERT INTO pos_invoices (id, pos_session_id, store_id, customer_id, server_user_id, \
              subtotal, discount_amount, tax_amount, total_amount, payment_method, status, \
-             is_z_closed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             is_z_closed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(invoice.id.to_string())
         .bind(invoice.pos_session_id.to_string())
+        .bind(invoice.store_id.map(|value| value.to_string()))
         .bind(invoice.customer_id.map(|value| value.to_string()))
         .bind(invoice.server_user_id.map(|value| value.to_string()))
         .bind(&invoice.subtotal)
