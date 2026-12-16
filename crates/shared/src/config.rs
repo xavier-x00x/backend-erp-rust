@@ -79,11 +79,13 @@ fn parse_smtp(get: impl Fn(&str) -> Option<String>) -> Result<Option<SmtpConfig>
     let Some(host) = read("SMTP_HOST") else {
         return Ok(None);
     };
+    if host.chars().any(char::is_whitespace) {
+        return Err(ConfigError::Invalid("SMTP_HOST"));
+    }
     let from_email = read("SMTP_FROM_EMAIL").ok_or(ConfigError::Missing("SMTP_FROM_EMAIL"))?;
-    let valid_email = from_email
-        .split_once('@')
-        .is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty())
-        && !from_email.chars().any(char::is_whitespace);
+    let valid_email = from_email.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+    }) && !from_email.chars().any(char::is_whitespace);
     if !valid_email {
         return Err(ConfigError::Invalid("SMTP_FROM_EMAIL"));
     }
@@ -129,6 +131,12 @@ mod tests {
     #[test]
     fn smtp_kosong_tidak_aktif() {
         assert!(smtp_with(&[]).expect("valid").is_none());
+        assert!(smtp_with(&[("SMTP_HOST", "   ")]).expect("valid").is_none());
+        assert!(
+            smtp_with(&[("SMTP_FROM_EMAIL", "no-reply@example.com")])
+                .expect("valid")
+                .is_none()
+        );
     }
 
     #[test]
@@ -148,6 +156,18 @@ mod tests {
         assert_eq!(config.from_name, "Noto");
         assert_eq!(config.username, "user");
         assert_eq!(config.password, "rahasia");
+        assert_eq!(config.from_email, "no-reply@example.com");
+
+        let port_465 = smtp_with(&[
+            ("SMTP_HOST", " smtp.example.com "),
+            ("SMTP_PORT", "465"),
+            ("SMTP_FROM_EMAIL", "no-reply@example.com"),
+        ])
+        .expect("valid")
+        .expect("aktif");
+        assert_eq!(port_465.host, "smtp.example.com");
+        assert_eq!(port_465.port, 465);
+        assert_eq!(port_465.username, "");
     }
 
     #[test]
@@ -170,6 +190,28 @@ mod tests {
         assert!(matches!(
             smtp_with(&[("SMTP_HOST", "smtp.example.com")]),
             Err(ConfigError::Missing("SMTP_FROM_EMAIL"))
+        ));
+        assert!(matches!(
+            smtp_with(&[
+                ("SMTP_HOST", "smtp.example.com"),
+                ("SMTP_FROM_EMAIL", "no-reply@example.com"),
+                ("SMTP_PORT", "0"),
+            ]),
+            Err(ConfigError::Invalid("SMTP_PORT"))
+        ));
+        assert!(matches!(
+            smtp_with(&[
+                ("SMTP_HOST", "smtp example com"),
+                ("SMTP_FROM_EMAIL", "no-reply@example.com"),
+            ]),
+            Err(ConfigError::Invalid("SMTP_HOST"))
+        ));
+        assert!(matches!(
+            smtp_with(&[
+                ("SMTP_HOST", "smtp.example.com"),
+                ("SMTP_FROM_EMAIL", "a@b@c"),
+            ]),
+            Err(ConfigError::Invalid("SMTP_FROM_EMAIL"))
         ));
     }
 }

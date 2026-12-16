@@ -13,8 +13,13 @@ use std::str::FromStr;
 pub struct SmtpEmailClient {
     from_name: String,
     from_email: String,
-    transport: Option<AsyncSmtpTransport<Tokio1Executor>>,
-    connection: Option<SmtpConnection>,
+    source: TransportSource,
+}
+
+/// Sumber transport: siap pakai (test) atau dibuat dari koneksi saat kirim.
+enum TransportSource {
+    Ready(AsyncSmtpTransport<Tokio1Executor>),
+    Connection(SmtpConnection),
 }
 
 struct SmtpConnection {
@@ -30,8 +35,7 @@ impl SmtpEmailClient {
         Self {
             from_name: config.from_name.clone(),
             from_email: config.from_email.clone(),
-            transport: None,
-            connection: Some(SmtpConnection {
+            source: TransportSource::Connection(SmtpConnection {
                 host: config.host.clone(),
                 port: config.port,
                 username: config.username.clone(),
@@ -49,8 +53,14 @@ impl SmtpEmailClient {
         Self {
             from_name: from_name.into(),
             from_email: from_email.into(),
-            transport: Some(transport),
-            connection: None,
+            source: TransportSource::Ready(transport),
+        }
+    }
+
+    fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, AppError> {
+        match &self.source {
+            TransportSource::Ready(transport) => Ok(transport.clone()),
+            TransportSource::Connection(connection) => Self::build_transport(connection),
         }
     }
 
@@ -107,17 +117,6 @@ impl SmtpEmailClient {
             )
             .map_err(|err| AppError::Internal(anyhow::anyhow!("gagal menyusun email: {err}")))
     }
-
-    async fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, AppError> {
-        if let Some(transport) = &self.transport {
-            return Ok(transport.clone());
-        }
-        let connection = self
-            .connection
-            .as_ref()
-            .ok_or_else(|| AppError::Internal(anyhow::anyhow!("konfigurasi SMTP kosong")))?;
-        Self::build_transport(connection)
-    }
 }
 
 #[async_trait::async_trait]
@@ -131,7 +130,7 @@ impl EmailClient for SmtpEmailClient {
         filename: &str,
     ) -> Result<(), AppError> {
         let email = self.build_message(to, subject, body, attachment, filename)?;
-        let transport = self.transport().await?;
+        let transport = self.transport()?;
         transport.send(email).await.map_err(|err| {
             AppError::Internal(anyhow::anyhow!("gagal mengirim email SMTP: {err}"))
         })?;
@@ -222,13 +221,17 @@ mod tests {
         FakeSmtp { port, received }
     }
 
+    fn local_client(port: u16, from_name: &str) -> SmtpEmailClient {
+        let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+            .port(port)
+            .build();
+        SmtpEmailClient::from_transport(transport, from_name, "no-reply@example.com")
+    }
+
     #[tokio::test]
     async fn smtp_mengirim_email_dengan_lampiran_pdf() {
         let server = start_fake_smtp().await;
-        let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
-            .port(server.port)
-            .build();
-        let client = SmtpEmailClient::from_transport(transport, "Noto", "no-reply@example.com");
+        let client = local_client(server.port, "Noto");
         let pdf = b"%PDF-1.4\nisi pdf\n%%EOF\n";
 
         client
@@ -257,10 +260,7 @@ mod tests {
     #[tokio::test]
     async fn smtp_menolak_alamat_penerima_tidak_valid() {
         let server = start_fake_smtp().await;
-        let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
-            .port(server.port)
-            .build();
-        let client = SmtpEmailClient::from_transport(transport, "Noto", "no-reply@example.com");
+        let client = local_client(server.port, "Noto");
 
         let err = client
             .send_email_with_attachment("bukan-email", "Subjek", "Isi", b"%PDF", "PO.pdf")
@@ -268,5 +268,35 @@ mod tests {
             .expect_err("email tidak valid harus gagal");
 
         assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn smtp_menolak_alamat_pengirim_tidak_valid() {
+        let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+            .port(2525)
+            .build();
+        let client = SmtpEmailClient::from_transport(transport, "Noto", "bukan-email");
+
+        let err = client
+            .build_message("supplier@example.com", "Subjek", "Isi", b"%PDF", "PO.pdf")
+            .expect_err("pengirim tidak valid harus gagal");
+
+        assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn smtp_tanpa_nama_pengirim_tidak_memakai_display_name() {
+        let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+            .port(2525)
+            .build();
+        let client = SmtpEmailClient::from_transport(transport, "   ", "no-reply@example.com");
+
+        let message = client
+            .build_message("supplier@example.com", "Subjek", "Isi", b"%PDF", "PO.pdf")
+            .expect("pesan valid");
+        let formatted = message.formatted();
+        let raw = String::from_utf8_lossy(&formatted);
+
+        assert!(raw.contains("From: no-reply@example.com\r\n"));
     }
 }
