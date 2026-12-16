@@ -48,8 +48,10 @@ async fn reset_all(pool: &MySqlPool) {
         "DELETE FROM products WHERE sku LIKE 'SKU-UJI-%'",
         "DELETE FROM users WHERE email LIKE 'uji-%'",
         "DELETE FROM journal_entry_lines WHERE journal_entry_id IN \
-         (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%')",
-        "DELETE FROM journal_entries WHERE reference_number LIKE 'POS-%'",
+         (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%' \
+          OR reference_number LIKE 'VOID-POS-%')",
+        "DELETE FROM journal_entries WHERE reference_number LIKE 'POS-%' \
+         OR reference_number LIKE 'VOID-POS-%'",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
             .execute(&mut *conn)

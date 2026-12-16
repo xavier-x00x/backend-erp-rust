@@ -1324,20 +1324,27 @@ async fn void_pos_invoice(
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
     let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
+    let journal_repo = finance::infrastructure::repositories::SqlxJournalPostingRepository::new();
     let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
         state.pool.clone(),
     );
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &return_repo, &inventory_repo)
-        .handle(
-            &mut uow,
-            VoidPosInvoiceCommand {
-                invoice_id: id,
-                voided_by_id: req.voided_by_id,
-                void_reason: req.void_reason,
-            },
-        )
-        .await?;
+    VoidPosInvoiceHandler::new(
+        &invoice_repo,
+        &session_repo,
+        &return_repo,
+        &inventory_repo,
+        &journal_repo,
+    )
+    .handle(
+        &mut uow,
+        VoidPosInvoiceCommand {
+            invoice_id: id,
+            voided_by_id: req.voided_by_id,
+            void_reason: req.void_reason,
+        },
+    )
+    .await?;
     uow.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

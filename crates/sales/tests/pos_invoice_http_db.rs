@@ -39,8 +39,10 @@ async fn reset_all(pool: &MySqlPool) {
         "DELETE FROM customers WHERE code LIKE 'CUST-UJI%'",
         "DELETE FROM users WHERE email LIKE 'uji-%'",
         "DELETE FROM journal_entry_lines WHERE journal_entry_id IN \
-         (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%')",
-        "DELETE FROM journal_entries WHERE reference_number LIKE 'POS-%'",
+         (SELECT id FROM journal_entries WHERE reference_number LIKE 'POS-%' \
+          OR reference_number LIKE 'VOID-POS-%')",
+        "DELETE FROM journal_entries WHERE reference_number LIKE 'POS-%' \
+         OR reference_number LIKE 'VOID-POS-%'",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
             .execute(&mut *conn)
@@ -1476,6 +1478,25 @@ async fn void_invoice_mengembalikan_expected_cash() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Jurnal pembalik dibuat dan jejak audit void tersimpan.
+    let reversal: i64 = sqlx::query_scalar(
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM journal_entries \
+         WHERE reference_number = ?",
+    )
+    .bind(format!("VOID-POS-{invoice_id}"))
+    .fetch_one(&pool)
+    .await
+    .expect("hitung jurnal pembalik");
+    assert_eq!(reversal, 1, "jurnal pembalik void harus ada");
+    let (voided_by, reason): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT voided_by_id, void_reason FROM pos_invoices WHERE id = ?")
+            .bind(invoice_id)
+            .fetch_one(&pool)
+            .await
+            .expect("baca jejak void");
+    assert_eq!(voided_by.as_deref(), Some(user_id.to_string().as_str()));
+    assert_eq!(reason.as_deref(), Some("salah input"));
 
     let (status, response) = send(
         &app,

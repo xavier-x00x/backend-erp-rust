@@ -116,17 +116,26 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn set_status(
+    async fn mark_void(
         &self,
         uow: &mut UnitOfWork<'_>,
         id: Uuid,
-        status: &str,
+        voided_by_id: Uuid,
+        void_reason: &str,
+        voided_at: jiff::Timestamp,
     ) -> Result<(), AppError> {
-        let result = sqlx::query("UPDATE pos_invoices SET status = ? WHERE id = ?")
-            .bind(status)
-            .bind(id.to_string())
-            .execute(uow.conn())
-            .await?;
+        let result = sqlx::query(
+            "UPDATE pos_invoices SET status = ?, voided_by_id = ?, void_reason = ?, \
+             voided_at = ? WHERE id = ?",
+        )
+        .bind(crate::domain::pos_invoice::STATUS_VOID)
+        .bind(voided_by_id.to_string())
+        .bind(void_reason)
+        .bind(ts_to_sql(voided_at))
+        .bind(id.to_string())
+        .execute(uow.conn())
+        .await
+        .map_err(|err| map_foreign_key_violation(err, "pengguna tidak ditemukan"))?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::not_found("invoice tidak ditemukan"));

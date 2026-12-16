@@ -6,9 +6,20 @@ use crate::{
     },
 };
 use bigdecimal::BigDecimal;
+use finance::{
+    cqrs::commands::post_journal_entry::{
+        JournalPostingLine, PostJournalEntryCommand, PostJournalEntryHandler,
+    },
+    ports::journal_posting_repository::JournalPostingRepository,
+};
 use inventory::ports::inventory_stock_repository::InventoryStockRepository;
 use shared::{error::AppError, uow::UnitOfWork};
 use uuid::Uuid;
+
+/// Kode akun kas, bank, dan pendapatan dari `0004_seed_core.sql`.
+const CASH_ACCOUNT_CODE: &str = "1-1000";
+const BANK_ACCOUNT_CODE: &str = "1-1100";
+const SALES_REVENUE_ACCOUNT_CODE: &str = "4-1000";
 
 pub struct VoidPosInvoiceCommand {
     pub invoice_id: Uuid,
@@ -21,6 +32,7 @@ pub struct VoidPosInvoiceHandler<'a> {
     session_repo: &'a dyn PosSessionRepository,
     return_repo: &'a dyn PosReturnRepository,
     inventory_repo: &'a dyn InventoryStockRepository,
+    journal_repo: &'a dyn JournalPostingRepository,
 }
 
 impl<'a> VoidPosInvoiceHandler<'a> {
@@ -29,12 +41,14 @@ impl<'a> VoidPosInvoiceHandler<'a> {
         session_repo: &'a dyn PosSessionRepository,
         return_repo: &'a dyn PosReturnRepository,
         inventory_repo: &'a dyn InventoryStockRepository,
+        journal_repo: &'a dyn JournalPostingRepository,
     ) -> Self {
         Self {
             invoice_repo,
             session_repo,
             return_repo,
             inventory_repo,
+            journal_repo,
         }
     }
 
@@ -62,8 +76,9 @@ impl<'a> VoidPosInvoiceHandler<'a> {
             ));
         }
 
+        let now = jiff::Timestamp::now();
         self.invoice_repo
-            .set_status(uow, cmd.invoice_id, STATUS_VOID)
+            .mark_void(uow, cmd.invoice_id, cmd.voided_by_id, &cmd.void_reason, now)
             .await?;
 
         let session = self
@@ -94,7 +109,52 @@ impl<'a> VoidPosInvoiceHandler<'a> {
                 .await?;
         }
 
+        PostJournalEntryHandler::new(self.journal_repo)
+            .handle(uow, journal_command(&invoice, cmd.voided_by_id, now)?)
+            .await?;
+
         invoice.status = STATUS_VOID.to_string();
         Ok(invoice)
     }
+}
+
+/// Jurnal pembalik void: debit pendapatan, kredit kas/bank.
+fn journal_command(
+    invoice: &PosInvoice,
+    voided_by_id: Uuid,
+    voided_at: jiff::Timestamp,
+) -> Result<PostJournalEntryCommand, AppError> {
+    let entry_date = voided_at
+        .in_tz("UTC")
+        .map_err(|err| AppError::Internal(anyhow::Error::new(err)))?
+        .date();
+    let description = format!("Pembatalan penjualan POS {}", invoice.id);
+    let zero = BigDecimal::from(0);
+    let credit_account = if invoice.is_cash() {
+        CASH_ACCOUNT_CODE
+    } else {
+        BANK_ACCOUNT_CODE
+    };
+
+    Ok(PostJournalEntryCommand {
+        reference_number: format!("VOID-POS-{}", invoice.id),
+        description: Some(description.clone()),
+        entry_date,
+        notes: None,
+        created_by: Some(voided_by_id),
+        lines: vec![
+            JournalPostingLine {
+                account_code: SALES_REVENUE_ACCOUNT_CODE.to_string(),
+                debit: invoice.total_amount.clone(),
+                credit: zero.clone(),
+                description: Some(description.clone()),
+            },
+            JournalPostingLine {
+                account_code: credit_account.to_string(),
+                debit: zero,
+                credit: invoice.total_amount.clone(),
+                description: Some(description),
+            },
+        ],
+    })
 }
