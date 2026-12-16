@@ -1,7 +1,8 @@
 use crate::{
     domain::pos_invoice::{PosInvoice, STATUS_VOID},
     ports::{
-        pos_invoice_repository::PosInvoiceRepository, pos_session_repository::PosSessionRepository,
+        pos_invoice_repository::PosInvoiceRepository, pos_return_repository::PosReturnRepository,
+        pos_session_repository::PosSessionRepository,
     },
 };
 use bigdecimal::BigDecimal;
@@ -18,6 +19,7 @@ pub struct VoidPosInvoiceCommand {
 pub struct VoidPosInvoiceHandler<'a> {
     invoice_repo: &'a dyn PosInvoiceRepository,
     session_repo: &'a dyn PosSessionRepository,
+    return_repo: &'a dyn PosReturnRepository,
     inventory_repo: &'a dyn InventoryStockRepository,
 }
 
@@ -25,11 +27,13 @@ impl<'a> VoidPosInvoiceHandler<'a> {
     pub fn new(
         invoice_repo: &'a dyn PosInvoiceRepository,
         session_repo: &'a dyn PosSessionRepository,
+        return_repo: &'a dyn PosReturnRepository,
         inventory_repo: &'a dyn InventoryStockRepository,
     ) -> Self {
         Self {
             invoice_repo,
             session_repo,
+            return_repo,
             inventory_repo,
         }
     }
@@ -48,6 +52,13 @@ impl<'a> VoidPosInvoiceHandler<'a> {
         if invoice.status == STATUS_VOID {
             return Err(AppError::conflict(
                 "faktur penjualan sudah dibatalkan (VOID)",
+            ));
+        }
+
+        // Retur sudah mengembalikan stok dan uang; void tidak boleh mengembalikan lagi.
+        if self.return_repo.returned_total(uow, invoice.id).await? > 0 {
+            return Err(AppError::conflict(
+                "faktur penjualan sudah diretur, tidak bisa dibatalkan (VOID)",
             ));
         }
 

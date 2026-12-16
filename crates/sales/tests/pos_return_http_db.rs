@@ -722,3 +722,63 @@ async fn retur_menolak_invoice_void() {
     assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
     assert_eq!(stock_of(&pool, product_id).await, 5, "stok tidak berubah");
 }
+
+#[tokio::test]
+#[serial]
+async fn void_menolak_invoice_yang_sudah_diretur() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id, _) = seed_session(&pool, "0.00").await;
+    let product_id = seed_product(&pool, "10000.00", 5).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"].as_str().expect("id ada").to_string();
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-returns",
+        Some(json!({
+            "pos_invoice_id": invoice_id,
+            "items": [{ "product_id": product_id, "quantity": 1 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    assert_eq!(
+        stock_of(&pool, product_id).await,
+        4,
+        "retur mengembalikan 1"
+    );
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}/void"),
+        Some(json!({ "voided_by_id": user_id, "void_reason": "batal" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{response}");
+    assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
+    assert_eq!(
+        stock_of(&pool, product_id).await,
+        4,
+        "stok tidak berubah lagi"
+    );
+}

@@ -1323,11 +1323,12 @@ async fn void_pos_invoice(
     let id = Uuid::parse_str(&id).map_err(|_| AppError::validation("id invoice tidak valid"))?;
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
+    let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
     let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
         state.pool.clone(),
     );
     let mut uow = UnitOfWork::begin(&state.pool).await?;
-    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &inventory_repo)
+    VoidPosInvoiceHandler::new(&invoice_repo, &session_repo, &return_repo, &inventory_repo)
         .handle(
             &mut uow,
             VoidPosInvoiceCommand {
