@@ -20,22 +20,26 @@ async fn test_pool() -> MySqlPool {
 }
 
 async fn reset_all(pool: &MySqlPool) {
-    sqlx::query("DELETE FROM product_compositions")
-        .execute(pool)
+    let mut conn = pool.acquire().await.expect("conn");
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 0")
+        .execute(&mut *conn)
         .await
-        .expect("reset tabel product_compositions harus sukses");
-    sqlx::query("DELETE FROM products")
-        .execute(pool)
+        .expect("matikan fk");
+    for statement in [
+        "DELETE FROM product_compositions",
+        "DELETE FROM products",
+        "DELETE FROM work_centers",
+        "DELETE FROM uoms",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect("reset tabel harus sukses");
+    }
+    sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
+        .execute(&mut *conn)
         .await
-        .expect("reset tabel products harus sukses");
-    sqlx::query("DELETE FROM work_centers")
-        .execute(pool)
-        .await
-        .expect("reset tabel work_centers harus sukses");
-    sqlx::query("DELETE FROM uoms")
-        .execute(pool)
-        .await
-        .expect("reset tabel uoms harus sukses");
+        .expect("nyalakan fk");
 }
 
 #[tokio::test]
