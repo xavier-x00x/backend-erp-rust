@@ -90,7 +90,7 @@ async fn put_warehouse_dengan_store_tidak_ada_mengembalikan_422() {
         .create(&store)
         .await
         .expect("seed toko harus sukses");
-    let warehouse = Warehouse::new(store.id, "W1", "Gudang 1").expect("data valid");
+    let warehouse = Warehouse::new(Some(store.id), "W1", "Gudang 1").expect("data valid");
     SqlxWarehouseRepository::new(pool.clone())
         .create(&warehouse)
         .await

@@ -27,6 +27,7 @@ use crate::{
 pub struct AuthUser {
     pub user_id: Uuid,
     pub role: String,
+    pub store_id: Option<Uuid>,
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -93,6 +94,12 @@ pub async fn auth(
     let claims = jwt::verify(token, &guard.config.jwt_secret)?;
     let user_id = Uuid::parse_str(&claims.sub)
         .map_err(|_| AppError::unauthorized("sub pada token bukan UUID"))?;
+    let store_id = claims
+        .store_id
+        .as_deref()
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|_| AppError::unauthorized("store_id pada token bukan UUID"))?;
 
     if !guard.sessions.is_active(&hash_token(token)).await? {
         return Err(AppError::unauthorized(
@@ -103,6 +110,7 @@ pub async fn auth(
     req.extensions_mut().insert(AuthUser {
         user_id,
         role: claims.role,
+        store_id,
     });
 
     Ok(next.run(req).await)

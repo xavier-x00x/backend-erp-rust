@@ -163,6 +163,7 @@ async fn create_po(pool: &MySqlPool, seed: &Seed, reference: &str) -> PurchaseOr
         Some("Kirim cepat".to_string()),
         None,
         Some(Date::new(2026, 8, 20).expect("tanggal valid")),
+        None,
     )
     .expect("PO valid");
 

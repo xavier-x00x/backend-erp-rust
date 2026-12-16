@@ -55,6 +55,7 @@ pub async fn register(
                 email: req.email,
                 password: req.password,
                 full_name: req.full_name,
+                store_id: req.store_id,
             },
             &state.config.jwt_secret,
             state.config.jwt_expiry_seconds,

@@ -40,14 +40,14 @@ impl From<&Store> for StoreResponse {
 
 #[derive(Deserialize)]
 pub struct CreateWarehouseRequest {
-    pub store_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub code: String,
     pub name: String,
 }
 
 #[derive(Deserialize)]
 pub struct UpdateWarehouseRequest {
-    pub store_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub code: String,
     pub name: String,
     pub is_active: bool,

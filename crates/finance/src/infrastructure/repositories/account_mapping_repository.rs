@@ -21,7 +21,7 @@ impl SqlxAccountMappingRepository {
 impl AccountMappingRepository for SqlxAccountMappingRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<AccountMapping>, AppError> {
         let row = sqlx::query_as::<_, AccountMappingRow>(
-            "SELECT id, from_account_id, to_account_id, description, is_active, created_at FROM account_mappings WHERE id = ?",
+            "SELECT id, from_account_id, to_account_id, description, store_id, is_active, created_at FROM account_mappings WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -30,7 +30,7 @@ impl AccountMappingRepository for SqlxAccountMappingRepository {
     }
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<AccountMapping>, AppError> {
         let rows = sqlx::query_as::<_, AccountMappingRow>(
-            "SELECT id, from_account_id, to_account_id, description, is_active, created_at FROM account_mappings ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
+            "SELECT id, from_account_id, to_account_id, description, store_id, is_active, created_at FROM account_mappings ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
         .bind(i64::from(limit))
         .bind(i64::from(offset))
@@ -40,12 +40,13 @@ impl AccountMappingRepository for SqlxAccountMappingRepository {
     }
     async fn create(&self, item: &AccountMapping) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO account_mappings (id, from_account_id, to_account_id, description, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO account_mappings (id, from_account_id, to_account_id, description, store_id, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(item.id.to_string())
         .bind(item.from_account_id.to_string())
         .bind(item.to_account_id.to_string())
         .bind(&item.description)
+        .bind(item.store_id.map(|id| id.to_string()))
         .bind(item.is_active)
         .bind(ts_to_sql(item.created_at))
         .execute(&self.pool)

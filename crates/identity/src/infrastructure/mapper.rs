@@ -23,6 +23,10 @@ impl TryFrom<UserRow> for User {
             full_name: row.full_name,
             is_active: row.is_active,
             role: row.role,
+            store_id: row
+                .store_id
+                .map(|value| parse_uuid(&value, "store_id user"))
+                .transpose()?,
             created_at: sql_to_ts(row.created_at)?,
             updated_at: sql_to_ts(row.updated_at)?,
         })

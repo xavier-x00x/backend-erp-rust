@@ -15,6 +15,7 @@ pub struct UserRow {
     pub full_name: Option<String>,
     pub is_active: bool,
     pub role: String,
+    pub store_id: Option<String>,
     pub created_at: PrimitiveDateTime,
     pub updated_at: PrimitiveDateTime,
 }

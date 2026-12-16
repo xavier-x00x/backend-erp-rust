@@ -4,7 +4,7 @@ use shared::error::AppError;
 use uuid::Uuid;
 
 pub struct CreateWarehouseCommand {
-    pub store_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub code: String,
     pub name: String,
 }

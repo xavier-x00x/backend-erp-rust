@@ -31,6 +31,7 @@ pub struct AccountMappingRow {
     pub from_account_id: String,
     pub to_account_id: String,
     pub description: Option<String>,
+    pub store_id: Option<String>,
     pub is_active: bool,
     pub created_at: PrimitiveDateTime,
 }

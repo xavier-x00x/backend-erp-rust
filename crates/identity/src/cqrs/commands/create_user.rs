@@ -14,6 +14,7 @@ pub struct CreateUserCommand {
     pub password: String,
     pub full_name: Option<String>,
     pub role: Option<String>,
+    pub store_id: Option<Uuid>,
 }
 
 /// Penanganan command; menerima trait agar bisa diuji tanpa database.
@@ -34,8 +35,9 @@ impl<'a> CreateUserHandler<'a> {
         ensure_password(&cmd.password).map_err(|err| AppError::validation(err.to_string()))?;
 
         let password_hash = hash_password(&cmd.password)?;
-        let user = User::new(cmd.email, password_hash, cmd.full_name, cmd.role)
+        let mut user = User::new(cmd.email, password_hash, cmd.full_name, cmd.role)
             .map_err(|err| AppError::validation(err.to_string()))?;
+        user.store_id = cmd.store_id;
 
         if self.repo.find_by_email(&user.email).await?.is_some() {
             return Err(AppError::conflict("email sudah terdaftar"));
@@ -58,6 +60,7 @@ mod tests {
             password: "rahasia123".into(),
             full_name: Some("  Budi  ".into()),
             role: None,
+            store_id: None,
         }
     }
 

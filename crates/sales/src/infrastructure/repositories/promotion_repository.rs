@@ -47,6 +47,12 @@ impl SqlxPromotionRepository {
             code: row.code,
             name: row.name,
             description: row.description,
+            store_id: row
+                .store_id
+                .as_deref()
+                .map(Uuid::parse_str)
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store id promo tidak valid")))?,
             promotion_type,
             value: row.value,
             start_date: sql_to_ts(row.start_date)?,
@@ -87,7 +93,7 @@ impl SqlxPromotionRepository {
 impl PromotionRepository for SqlxPromotionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
-            "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
+            "SELECT id, code, name, description, store_id, type, value, start_date, end_date, is_active, \
              usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions WHERE id = ?",
         )
         .bind(id.to_string())
@@ -102,7 +108,7 @@ impl PromotionRepository for SqlxPromotionRepository {
 
     async fn find_by_code(&self, code: &str) -> Result<Option<Promotion>, AppError> {
         let row = sqlx::query_as::<_, PromotionRow>(
-            "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
+            "SELECT id, code, name, description, store_id, type, value, start_date, end_date, is_active, \
              usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions WHERE code = ? LIMIT 1",
         )
         .bind(code.trim())
@@ -123,7 +129,7 @@ impl PromotionRepository for SqlxPromotionRepository {
     ) -> Result<Vec<Promotion>, AppError> {
         let search = search.map(str::trim).filter(|value| !value.is_empty());
         let rows = sqlx::query_as::<_, PromotionRow>(
-            "SELECT id, code, name, description, type, value, start_date, end_date, is_active, \
+            "SELECT id, code, name, description, store_id, type, value, start_date, end_date, is_active, \
              usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at FROM promotions \
              WHERE (? IS NULL OR code LIKE CONCAT(?, '%') OR name LIKE CONCAT(?, '%')) \
              ORDER BY priority DESC, name ASC, id ASC LIMIT ? OFFSET ?",
@@ -149,14 +155,15 @@ impl PromotionRepository for SqlxPromotionRepository {
         promotion: &Promotion,
     ) -> Result<(), AppError> {
         sqlx::query(
-            "INSERT INTO promotions (id, code, name, description, type, value, start_date, \
+            "INSERT INTO promotions (id, code, name, description, store_id, type, value, start_date, \
              end_date, is_active, usage_limit, times_used, priority, is_stackable, apply_multiple, max_applications, limit_per_customer, limit_reset_period, sponsor_supplier_id, supplier_funding_pct, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(promotion.id.to_string())
         .bind(&promotion.code)
         .bind(&promotion.name)
         .bind(&promotion.description)
+        .bind(promotion.store_id.map(|id| id.to_string()))
         .bind(promotion.promotion_type.as_str())
         .bind(&promotion.value)
         .bind(ts_to_sql(promotion.start_date))
@@ -200,7 +207,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         promotion: &Promotion,
     ) -> Result<(), AppError> {
         let result = sqlx::query(
-            "UPDATE promotions SET code = ?, name = ?, description = ?, type = ?, value = ?, \
+            "UPDATE promotions SET code = ?, name = ?, description = ?, store_id = ?, type = ?, value = ?, \
              start_date = ?, end_date = ?, is_active = ?, usage_limit = ?, times_used = ?, \
              priority = ?, is_stackable = ?, apply_multiple = ?, max_applications = ?, \
              limit_per_customer = ?, limit_reset_period = ?, sponsor_supplier_id = ?, supplier_funding_pct = ?, updated_at = ? WHERE id = ?",
@@ -208,6 +215,7 @@ impl PromotionRepository for SqlxPromotionRepository {
         .bind(&promotion.code)
         .bind(&promotion.name)
         .bind(&promotion.description)
+        .bind(promotion.store_id.map(|id| id.to_string()))
         .bind(promotion.promotion_type.as_str())
         .bind(&promotion.value)
         .bind(ts_to_sql(promotion.start_date))

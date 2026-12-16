@@ -114,6 +114,7 @@ async fn create_user(
             password: req.password,
             full_name: req.full_name,
             role: req.role,
+            store_id: req.store_id,
         })
         .await?;
 
@@ -159,6 +160,7 @@ async fn update_user(
             id,
             full_name: req.full_name,
             role: req.role,
+            store_id: req.store_id,
         })
         .await?;
 

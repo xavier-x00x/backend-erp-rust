@@ -759,6 +759,7 @@ async fn create_purchase_order(
             notes: req.notes,
             created_by: req.created_by,
             expected_delivery: req.expected_delivery,
+            warehouse_id: req.warehouse_id,
         })
         .await?;
 

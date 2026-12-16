@@ -816,6 +816,7 @@ async fn create_promotion(
                 limit_reset_period: req.limit_reset_period,
                 sponsor_supplier_id: req.sponsor_supplier_id,
                 supplier_funding_pct: req.supplier_funding_pct,
+                store_id: req.store_id,
                 product_ids: req.product_ids.unwrap_or_default(),
             },
         )
@@ -894,6 +895,7 @@ async fn update_promotion(
                 limit_reset_period: req.limit_reset_period,
                 sponsor_supplier_id: req.sponsor_supplier_id,
                 supplier_funding_pct: req.supplier_funding_pct,
+                store_id: req.store_id,
                 product_ids: req.product_ids.unwrap_or_default(),
             },
         )

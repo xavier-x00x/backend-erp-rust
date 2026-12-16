@@ -338,6 +338,7 @@ async fn create_account_mapping(
             from_account_id: req.from_account_id,
             to_account_id: req.to_account_id,
             description: req.description,
+            store_id: req.store_id,
         })
         .await?;
     Ok((

@@ -28,6 +28,7 @@ pub struct PurchaseOrder {
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
     pub expected_delivery: Option<Date>,
+    pub warehouse_id: Option<Uuid>,
     pub notification_method: String,
     pub notification_status: String,
     pub sent_at: Option<Timestamp>,
@@ -46,6 +47,7 @@ impl PurchaseOrder {
         notes: Option<String>,
         created_by: Option<Uuid>,
         expected_delivery: Option<Date>,
+        warehouse_id: Option<Uuid>,
     ) -> Result<Self, PurchaseOrderError> {
         let reference_number = reference_number.into().trim().to_string();
         if reference_number.is_empty() {
@@ -74,6 +76,7 @@ impl PurchaseOrder {
             notes,
             created_by,
             expected_delivery,
+            warehouse_id,
             notification_method: NOTIFICATION_METHOD_EMAIL.to_string(),
             notification_status: NOTIFICATION_STATUS_NONE.to_string(),
             sent_at: None,

@@ -65,7 +65,7 @@ impl<'a> LoginHandler<'a> {
             return Err(AppError::unauthorized(LOGIN_FAILED));
         }
 
-        let token = jwt::issue(user.id, &user.role, secret, ttl_seconds)?;
+        let token = jwt::issue_with_store(user.id, &user.role, user.store_id, secret, ttl_seconds)?;
         self.sessions
             .create(&build_session(&token, &user, ttl_seconds)?)
             .await?;

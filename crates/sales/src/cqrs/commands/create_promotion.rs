@@ -25,6 +25,7 @@ pub struct CreatePromotionCommand {
     pub limit_reset_period: Option<String>,
     pub sponsor_supplier_id: Option<Uuid>,
     pub supplier_funding_pct: Option<String>,
+    pub store_id: Option<Uuid>,
     pub product_ids: Vec<Uuid>,
 }
 
@@ -83,6 +84,7 @@ impl<'a> CreatePromotionHandler<'a> {
                 cmd.max_applications,
             )
             .map_err(|err| AppError::validation(err.to_string()))?;
+        promotion.store_id = cmd.store_id;
 
         if self.repo.find_by_code(&promotion.code).await?.is_some() {
             return Err(AppError::conflict("kode promo sudah dipakai"));

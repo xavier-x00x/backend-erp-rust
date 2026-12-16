@@ -78,6 +78,7 @@ impl<'a> ApprovePlanningHandler<'a> {
             Some(format!("Dari perencanaan {}", planning.id)),
             cmd.user_id,
             None,
+            None,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 

@@ -182,7 +182,26 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `crates/system/tests/jasper_pdf_generator.rs`, dan
    `crates/purchasing/tests/purchase_order_notification_db.rs`.
 
-## P3 — Review temuan nomor 1–6 dan migrasi 0041
+## P4 — Multi-cabang multi-gudang
+
+Gap yang ditemukan saat review kesesuaian ERP retail supermarket multi cabang
+multi gudang (1 toko bisa lebih dari 1 gudang penyimpanan). Kerjakan satu
+per satu, satu commit per butir.
+
+1. `users.store_id` ada di skema (migrasi 0012) tetapi domain `User` dan JWT
+   `Claims` tidak membawanya. Cabang user tidak terikat di token; filter
+   cabang bergantung input klien.
+2. `purchase_orders` tidak punya `warehouse_id` (Go PO punya). Tujuan gudang
+   baru dipilih saat penerimaan.
+3. `pos_registers`, `pos_sessions`, `pos_invoices`, `pos_returns` tidak
+   menyimpan `store_id` langsung (Go menyimpan). Store hanya turunan via
+   warehouse.
+4. `account_mappings` tidak punya `store_id` (Go mendukung per-cabang dengan
+   fallback global).
+5. `promotions` tidak punya `store_id` (Go mendukung per-cabang/global).
+6. `warehouses.store_id` nullable di DB, tetapi domain `Warehouse::new`
+   mewajibkan `store_id`; gudang DC global tidak bisa dibuat lewat domain.
+
 - [x] Void menolak sesi yang sudah ditutup (409), sama seperti retur.
 - [x] Void memeriksa keberadaan retur (`has_return`), tidak bergantung pada
   nominal refund.
@@ -191,3 +210,20 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
 - [x] Stok rencana pembelian per toko diambil dengan satu query
   `GROUP BY product_id` per toko, bukan query per produk.
 - [x] `schema.md` mencatat kolom audit dari migrasi `0041`.
+
+## Status P4 (multi-cabang multi-gudang)
+
+- [x] Gap 6: `warehouses.store_id` menjadi `Option<Uuid>` di domain, command,
+  DTO, repository, mapper.
+- [x] Gap 2: `purchase_orders.warehouse_id` (migrasi 0043) ditambahkan di domain,
+  command, DTO, repository, mapper, route.
+- [x] Gap 5: `promotions.store_id` (migrasi 0044) ditambahkan di domain, DTO,
+  command, repository, mapper, route.
+- [x] Gap 4: `account_mappings.store_id` (migrasi 0045) ditambahkan di domain,
+  DTO, command, repository, mapper, route.
+- [x] Gap 1: `users.store_id` ditambahkan di domain, model, mapper, repository;
+  JWT membawa `store_id` via `issue_with_store`; `AuthUser.store_id` tersedia;
+  create/update user dan register menerima `store_id`.
+- [~] Gap 3: kolom `store_id` ditambahkan ke `pos_registers`, `pos_sessions`,
+  `pos_invoices`, `pos_returns` (migrasi 0046), tetapi field domain/repository/
+  DTO belum dihubungkan (store masih turunan via warehouse).

@@ -83,6 +83,7 @@ pub struct CreateAccountMappingRequest {
     pub from_account_id: Uuid,
     pub to_account_id: Uuid,
     pub description: Option<String>,
+    pub store_id: Option<Uuid>,
 }
 
 #[derive(serde::Serialize)]
@@ -91,6 +92,7 @@ pub struct AccountMappingResponse {
     pub from_account_id: Uuid,
     pub to_account_id: Uuid,
     pub description: Option<String>,
+    pub store_id: Option<Uuid>,
     pub is_active: bool,
 }
 impl From<&crate::domain::account_mapping::AccountMapping> for AccountMappingResponse {
@@ -100,6 +102,7 @@ impl From<&crate::domain::account_mapping::AccountMapping> for AccountMappingRes
             from_account_id: m.from_account_id,
             to_account_id: m.to_account_id,
             description: m.description.clone(),
+            store_id: m.store_id,
             is_active: m.is_active,
         }
     }

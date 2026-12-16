@@ -27,6 +27,7 @@ pub struct UpdatePromotionCommand {
     pub limit_reset_period: Option<String>,
     pub sponsor_supplier_id: Option<Uuid>,
     pub supplier_funding_pct: Option<String>,
+    pub store_id: Option<Uuid>,
     pub product_ids: Vec<Uuid>,
 }
 
@@ -92,6 +93,7 @@ impl<'a> UpdatePromotionHandler<'a> {
                 cmd.max_applications,
             )
             .map_err(|err| AppError::validation(err.to_string()))?;
+        promotion.store_id = cmd.store_id;
 
         // Cek kode duplikat bila berubah.
         if let Some(existing) = self.repo.find_by_code(&promotion.code).await?

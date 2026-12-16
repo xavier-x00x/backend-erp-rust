@@ -5,6 +5,7 @@
 //! lebih tinggi hanya bisa diberikan admin.
 
 use shared::{error::AppError, jwt, password::hash_password};
+use uuid::Uuid;
 
 use crate::{
     cqrs::commands::login::build_session,
@@ -17,6 +18,7 @@ pub struct RegisterCommand {
     pub email: String,
     pub password: String,
     pub full_name: Option<String>,
+    pub store_id: Option<Uuid>,
 }
 
 /// Hasil pendaftaran: token langsung dipakai seperti hasil login.
@@ -51,8 +53,9 @@ impl<'a> RegisterHandler<'a> {
         ensure_password(&cmd.password).map_err(|err| AppError::validation(err.to_string()))?;
 
         let password_hash = hash_password(&cmd.password)?;
-        let user = User::new(cmd.email, password_hash, cmd.full_name, None)
+        let mut user = User::new(cmd.email, password_hash, cmd.full_name, None)
             .map_err(|err| AppError::validation(err.to_string()))?;
+        user.store_id = cmd.store_id;
 
         if self.users.find_by_email(&user.email).await?.is_some() {
             return Err(AppError::conflict("email sudah terdaftar"));
@@ -60,7 +63,7 @@ impl<'a> RegisterHandler<'a> {
 
         self.users.create(&user).await?;
 
-        let token = jwt::issue(user.id, &user.role, secret, ttl_seconds)?;
+        let token = jwt::issue_with_store(user.id, &user.role, user.store_id, secret, ttl_seconds)?;
         self.sessions
             .create(&build_session(&token, &user, ttl_seconds)?)
             .await?;
@@ -86,6 +89,7 @@ mod tests {
             email: email.into(),
             password: "rahasia123".into(),
             full_name: Some("  Budi  ".into()),
+            store_id: None,
         }
     }
 

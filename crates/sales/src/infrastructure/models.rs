@@ -90,6 +90,7 @@ pub struct PromotionRow {
     pub code: String,
     pub name: String,
     pub description: Option<String>,
+    pub store_id: Option<String>,
     pub r#type: String,
     pub value: bigdecimal::BigDecimal,
     pub start_date: PrimitiveDateTime,

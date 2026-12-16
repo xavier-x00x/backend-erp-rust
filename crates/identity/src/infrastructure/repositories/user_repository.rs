@@ -16,7 +16,7 @@ use crate::{
 
 /// Kolom yang selalu dipilih, sama dengan field [`UserRow`].
 const COLUMNS: &str =
-    "id, email, password_hash, full_name, is_active, role, created_at, updated_at";
+    "id, email, password_hash, full_name, is_active, role, store_id, created_at, updated_at";
 
 const FILTER: &str = "WHERE is_active = COALESCE(?, is_active) AND role = COALESCE(?, role)";
 
@@ -36,7 +36,7 @@ impl UserRepository for SqlxUserRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, AppError> {
         let row = sqlx::query_as::<_, UserRow>(
             "SELECT id, email, password_hash, full_name, \
-             is_active, role, created_at, updated_at FROM users WHERE id = ?",
+             is_active, role, store_id, created_at, updated_at FROM users WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -47,7 +47,7 @@ impl UserRepository for SqlxUserRepository {
 
     async fn find_by_email(&self, email: &str) -> Result<Option<User>, AppError> {
         let row = sqlx::query_as::<_, UserRow>(
-            "SELECT id, email, password_hash, full_name, is_active, role, created_at, \
+            "SELECT id, email, password_hash, full_name, is_active, role, store_id, created_at, \
              updated_at FROM users WHERE email = ? LIMIT 1",
         )
         .bind(email.trim().to_lowercase())
@@ -91,7 +91,7 @@ impl UserRepository for SqlxUserRepository {
     async fn create(&self, user: &User) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO users (id, email, password_hash, full_name, is_active, role, \
-             created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             store_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(user.id.to_string())
         .bind(&user.email)
@@ -99,6 +99,7 @@ impl UserRepository for SqlxUserRepository {
         .bind(&user.full_name)
         .bind(user.is_active)
         .bind(&user.role)
+        .bind(user.store_id.map(|value| value.to_string()))
         .bind(ts_to_sql(user.created_at))
         .bind(ts_to_sql(user.updated_at))
         .execute(&self.pool)
@@ -109,14 +110,16 @@ impl UserRepository for SqlxUserRepository {
     }
 
     async fn update_profile(&self, user: &User) -> Result<(), AppError> {
-        let result =
-            sqlx::query("UPDATE users SET full_name = ?, role = ?, updated_at = ? WHERE id = ?")
-                .bind(&user.full_name)
-                .bind(&user.role)
-                .bind(ts_to_sql(user.updated_at))
-                .bind(user.id.to_string())
-                .execute(&self.pool)
-                .await?;
+        let result = sqlx::query(
+            "UPDATE users SET full_name = ?, role = ?, store_id = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(&user.full_name)
+        .bind(&user.role)
+        .bind(user.store_id.map(|value| value.to_string()))
+        .bind(ts_to_sql(user.updated_at))
+        .bind(user.id.to_string())
+        .execute(&self.pool)
+        .await?;
 
         ensure_affected(result.rows_affected())
     }

@@ -30,6 +30,7 @@ pub struct User {
     pub full_name: Option<String>,
     pub is_active: bool,
     pub role: String,
+    pub store_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -60,6 +61,7 @@ impl User {
             full_name,
             is_active: true,
             role,
+            store_id: None,
             created_at: now,
             updated_at: now,
         })

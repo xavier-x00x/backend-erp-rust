@@ -22,12 +22,26 @@ pub struct Claims {
     /// pada detik yang sama akan identik, sehingga rotasi sesi bentrok dengan
     /// `uq_user_sessions_token_hash`.
     pub jti: String,
+    /// ID cabang (store) pemilik user; `None` berarti global/tidak terikat.
+    #[serde(default)]
+    pub store_id: Option<String>,
 }
 
 /// Menerbitkan token akses untuk satu user.
 pub fn issue(
     user_id: Uuid,
     role: &str,
+    secret: &str,
+    ttl_seconds: i64,
+) -> Result<String, AppError> {
+    issue_with_store(user_id, role, None, secret, ttl_seconds)
+}
+
+/// Menerbitkan token akses untuk satu user beserta cabang (store) opsional.
+pub fn issue_with_store(
+    user_id: Uuid,
+    role: &str,
+    store_id: Option<Uuid>,
     secret: &str,
     ttl_seconds: i64,
 ) -> Result<String, AppError> {
@@ -38,6 +52,7 @@ pub fn issue(
         exp: now + ttl_seconds,
         iat: now,
         jti: Uuid::now_v7().to_string(),
+        store_id: store_id.map(|value| value.to_string()),
     };
 
     encode(

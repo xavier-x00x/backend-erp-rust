@@ -31,7 +31,7 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<PurchaseOrder>, AppError> {
         let row = sqlx::query_as::<_, PurchaseOrderRow>(
             "SELECT id, supplier_id, reference_number, status, total_amount, tax_amount, \
-             discount_amount, notes, created_by, expected_delivery, notification_method, \
+             discount_amount, notes, created_by, expected_delivery, warehouse_id, notification_method, \
              notification_status, sent_at, created_at, updated_at \
              FROM purchase_orders WHERE id = ?",
         )
@@ -45,7 +45,7 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
     async fn list(&self, limit: u32, offset: u32) -> Result<Vec<PurchaseOrder>, AppError> {
         let rows = sqlx::query_as::<_, PurchaseOrderRow>(
             "SELECT id, supplier_id, reference_number, status, total_amount, tax_amount, \
-             discount_amount, notes, created_by, expected_delivery, notification_method, \
+             discount_amount, notes, created_by, expected_delivery, warehouse_id, notification_method, \
              notification_status, sent_at, created_at, updated_at \
              FROM purchase_orders ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
@@ -60,9 +60,9 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
     async fn create(&self, order: &PurchaseOrder) -> Result<(), AppError> {
         sqlx::query(
             "INSERT INTO purchase_orders (id, supplier_id, reference_number, status, total_amount, \
-             tax_amount, discount_amount, notes, created_by, expected_delivery, \
+             tax_amount, discount_amount, notes, created_by, expected_delivery, warehouse_id, \
              notification_method, notification_status, sent_at, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(order.id.to_string())
         .bind(order.supplier_id.to_string())
@@ -74,6 +74,7 @@ impl PurchaseOrderRepository for SqlxPurchaseOrderRepository {
         .bind(&order.notes)
         .bind(order.created_by.map(|value| value.to_string()))
         .bind(order.expected_delivery.map(date_to_sql))
+        .bind(order.warehouse_id.map(|value| value.to_string()))
         .bind(&order.notification_method)
         .bind(&order.notification_status)
         .bind(order.sent_at.map(ts_to_sql))

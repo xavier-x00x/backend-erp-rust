@@ -17,7 +17,7 @@ pub struct Warehouse {
 
 impl Warehouse {
     pub fn new(
-        store_id: Uuid,
+        store_id: Option<Uuid>,
         code: impl Into<String>,
         name: impl Into<String>,
     ) -> Result<Self, WarehouseError> {
@@ -26,7 +26,7 @@ impl Warehouse {
         let now = Timestamp::now();
         Ok(Self {
             id: Uuid::now_v7(),
-            store_id: Some(store_id),
+            store_id,
             code,
             name,
             is_active: true,
@@ -37,12 +37,12 @@ impl Warehouse {
 
     pub fn update(
         &mut self,
-        store_id: Uuid,
+        store_id: Option<Uuid>,
         code: String,
         name: String,
         is_active: bool,
     ) -> Result<(), WarehouseError> {
-        self.store_id = Some(store_id);
+        self.store_id = store_id;
         self.code = normalize(code, MAX_CODE_LEN)?;
         self.name = normalize(name, MAX_NAME_LEN)?;
         self.is_active = is_active;

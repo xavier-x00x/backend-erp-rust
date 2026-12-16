@@ -14,6 +14,7 @@ pub struct CreatePurchaseOrderCommand {
     pub notes: Option<String>,
     pub created_by: Option<Uuid>,
     pub expected_delivery: Option<Date>,
+    pub warehouse_id: Option<Uuid>,
 }
 
 pub struct CreatePurchaseOrderHandler<'a> {
@@ -35,6 +36,7 @@ impl<'a> CreatePurchaseOrderHandler<'a> {
             cmd.notes,
             cmd.created_by,
             cmd.expected_delivery,
+            cmd.warehouse_id,
         )
         .map_err(|err| AppError::validation(err.to_string()))?;
 

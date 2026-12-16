@@ -65,6 +65,11 @@ impl TryFrom<AccountMappingRow> for AccountMapping {
             to_account_id: Uuid::parse_str(&row.to_account_id)
                 .map_err(|_| AppError::Internal(anyhow::anyhow!("to_account_id tidak valid")))?,
             description: row.description,
+            store_id: row
+                .store_id
+                .map(|v| Uuid::parse_str(&v))
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("store_id tidak valid")))?,
             is_active: row.is_active,
             created_at: sql_to_ts(row.created_at)?,
         })

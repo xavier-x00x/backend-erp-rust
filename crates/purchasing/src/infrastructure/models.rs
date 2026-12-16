@@ -37,6 +37,7 @@ pub struct PurchaseOrderRow {
     pub notes: Option<String>,
     pub created_by: Option<String>,
     pub expected_delivery: Option<time::Date>,
+    pub warehouse_id: Option<String>,
     pub notification_method: String,
     pub notification_status: String,
     pub sent_at: Option<PrimitiveDateTime>,

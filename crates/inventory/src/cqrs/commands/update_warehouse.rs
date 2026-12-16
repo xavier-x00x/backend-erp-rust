@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 pub struct UpdateWarehouseCommand {
     pub id: Uuid,
-    pub store_id: Uuid,
+    pub store_id: Option<Uuid>,
     pub code: String,
     pub name: String,
     pub is_active: bool,

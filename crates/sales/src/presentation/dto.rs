@@ -317,6 +317,7 @@ pub struct CreatePromotionRequest {
     pub limit_reset_period: Option<String>,
     pub sponsor_supplier_id: Option<Uuid>,
     pub supplier_funding_pct: Option<String>,
+    pub store_id: Option<Uuid>,
     pub product_ids: Option<Vec<Uuid>>,
 }
 
@@ -340,6 +341,7 @@ pub struct UpdatePromotionRequest {
     pub limit_reset_period: Option<String>,
     pub sponsor_supplier_id: Option<Uuid>,
     pub supplier_funding_pct: Option<String>,
+    pub store_id: Option<Uuid>,
     pub product_ids: Option<Vec<Uuid>>,
 }
 
@@ -364,6 +366,7 @@ pub struct PromotionResponse {
     pub limit_reset_period: Option<String>,
     pub sponsor_supplier_id: Option<Uuid>,
     pub supplier_funding_pct: String,
+    pub store_id: Option<Uuid>,
     pub product_ids: Vec<Uuid>,
     pub created_at: jiff::Timestamp,
     pub updated_at: jiff::Timestamp,
@@ -391,6 +394,7 @@ impl From<&Promotion> for PromotionResponse {
             limit_reset_period: promotion.limit_reset_period.map(|p| p.as_str().to_string()),
             sponsor_supplier_id: promotion.sponsor_supplier_id,
             supplier_funding_pct: promotion.supplier_funding_pct.to_string(),
+            store_id: promotion.store_id,
             product_ids: promotion.product_ids.clone(),
             created_at: promotion.created_at,
             updated_at: promotion.updated_at,

@@ -185,6 +185,10 @@ impl TryFrom<PurchaseOrderRow> for PurchaseOrder {
                 .map(|value| parse_uuid(&value, "created_by"))
                 .transpose()?,
             expected_delivery: row.expected_delivery.map(sql_to_date).transpose()?,
+            warehouse_id: row
+                .warehouse_id
+                .map(|value| parse_uuid(&value, "warehouse id"))
+                .transpose()?,
             notification_method: row.notification_method,
             notification_status: row.notification_status,
             sent_at: row.sent_at.map(sql_to_ts).transpose()?,
