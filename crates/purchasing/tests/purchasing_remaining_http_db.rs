@@ -42,6 +42,7 @@ async fn reset_all(pool: &MySqlPool) {
         "DELETE FROM product_suppliers WHERE product_id IN (SELECT id FROM products WHERE sku LIKE 'SKU-RPT%')",
         "DELETE FROM suppliers WHERE code LIKE 'SUP-RPT%'",
         "DELETE FROM warehouses WHERE code LIKE 'WH-RPT%'",
+        "DELETE FROM stores WHERE code LIKE 'STR-RPT%'",
         "DELETE FROM products WHERE sku LIKE 'SKU-RPT%'",
     ] {
         let _ = sqlx::query(statement).execute(&mut *conn).await;
@@ -115,9 +116,19 @@ async fn purchasing_remaining_http() {
         .await
         .expect("seed produk");
 
+    let store_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO stores (id, name, code) VALUES (?, ?, ?)")
+        .bind(&store_id)
+        .bind("Toko RPT")
+        .bind("STR-RPT-1")
+        .execute(&pool)
+        .await
+        .expect("seed toko");
+
     let warehouse_id = uuid::Uuid::now_v7().to_string();
-    sqlx::query("INSERT INTO warehouses (id, name, code) VALUES (?, ?, ?)")
+    sqlx::query("INSERT INTO warehouses (id, store_id, name, code) VALUES (?, ?, ?, ?)")
         .bind(&warehouse_id)
+        .bind(&store_id)
         .bind("Gudang RPT")
         .bind("WH-RPT-1")
         .execute(&pool)
@@ -335,7 +346,7 @@ async fn purchasing_remaining_http() {
         &app,
         "POST",
         "/api/v1/purchasing/purchase-order-plannings/calculate",
-        Some(json!({ "store_id": null, "date": null })),
+        Some(json!({ "store_id": store_id, "date": null })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -377,7 +388,7 @@ async fn purchasing_remaining_http() {
         &app,
         "POST",
         "/api/v1/purchasing/purchase-order-plannings/calculate",
-        Some(json!({ "store_id": null, "date": null })),
+        Some(json!({ "store_id": store_id, "date": null })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -594,4 +605,125 @@ async fn purchasing_remaining_negative_http() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     reset_all(&pool).await;
+}
+
+#[tokio::test]
+#[serial]
+async fn purchase_order_planning_menghitung_stok_per_toko() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router(&state).with_state(state.clone()).layer(axum::middleware::from_fn(|mut req: axum::http::Request<axum::body::Body>, next: axum::middleware::Next| async move {
+        req.extensions_mut().insert(shared::middleware::AuthUser { user_id: uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap(), role: "admin".to_string() });
+        next.run(req).await
+    }));
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/suppliers",
+        Some(json!({ "code": "SUP-RPT-ISO", "name": "PT Isolasi" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let supplier_id = response["data"]["id"].as_str().unwrap().to_string();
+
+    let product_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO products (id, sku, name) VALUES (?, ?, ?)")
+        .bind(&product_id)
+        .bind("SKU-RPT-ISO")
+        .bind("Produk Isolasi")
+        .execute(&pool)
+        .await
+        .expect("seed produk");
+
+    let ps_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query(
+        "INSERT INTO product_suppliers (id, product_id, supplier_id, lead_time_days, \
+         average_daily_sales, safety_stock_quantity, max_stock_quantity) \
+         VALUES (?, ?, ?, 7, 1.000, 0.000, 100.000)",
+    )
+    .bind(&ps_id)
+    .bind(&product_id)
+    .bind(&supplier_id)
+    .execute(&pool)
+    .await
+    .expect("seed product_supplier");
+
+    let store_a = uuid::Uuid::now_v7().to_string();
+    let store_b = uuid::Uuid::now_v7().to_string();
+    for (id, code, name) in [
+        (&store_a, "STR-RPT-A", "Toko A"),
+        (&store_b, "STR-RPT-B", "Toko B"),
+    ] {
+        sqlx::query("INSERT INTO stores (id, name, code) VALUES (?, ?, ?)")
+            .bind(id)
+            .bind(name)
+            .bind(code)
+            .execute(&pool)
+            .await
+            .expect("seed toko");
+    }
+    for (store, code, stock) in [
+        (&store_a, "WH-RPT-A", "3.000"),
+        (&store_b, "WH-RPT-B", "10.000"),
+    ] {
+        let warehouse_id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO warehouses (id, store_id, name, code) VALUES (?, ?, ?, ?)")
+            .bind(&warehouse_id)
+            .bind(store)
+            .bind(code)
+            .bind(code)
+            .execute(&pool)
+            .await
+            .expect("seed gudang");
+        sqlx::query(
+            "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
+        )
+        .bind(uuid::Uuid::now_v7().to_string())
+        .bind(&warehouse_id)
+        .bind(&product_id)
+        .bind(stock)
+        .execute(&pool)
+        .await
+        .expect("seed stok");
+    }
+
+    for (store, expected) in [(&store_a, "3.000"), (&store_b, "10.000")] {
+        let (status, response) = send(
+            &app,
+            "POST",
+            "/api/v1/purchasing/purchase-order-plannings/calculate",
+            Some(json!({ "store_id": store, "date": null })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        let planning = response["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["product_id"] == product_id.as_str())
+            .expect("rencana untuk produk uji");
+        assert_eq!(planning["store_id"], store.as_str());
+        assert_eq!(
+            planning["current_stock"], expected,
+            "stok hanya dari toko ini"
+        );
+    }
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/purchasing/purchase-order-plannings/calculate",
+        Some(json!({ "store_id": uuid::Uuid::now_v7(), "date": null })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    reset_all(&pool).await;
+    sqlx::query("DELETE FROM stores WHERE code LIKE 'STR-RPT%'")
+        .execute(&pool)
+        .await
+        .expect("bersihkan toko");
 }
