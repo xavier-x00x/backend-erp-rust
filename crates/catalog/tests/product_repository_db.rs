@@ -40,7 +40,6 @@ async fn repository_product_menyimpan_dan_membaca_kembali() {
         None,
         BigDecimal::from(12500i64),
         Some(BigDecimal::from(10000i64)),
-        5,
         true,
     )
     .expect("data valid");
@@ -92,7 +91,6 @@ async fn repository_product_menolak_sku_duplikat() {
         None,
         BigDecimal::from(10),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -106,7 +104,6 @@ async fn repository_product_menolak_sku_duplikat() {
         None,
         BigDecimal::from(12),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -133,7 +130,6 @@ async fn repository_product_filter_pencarian() {
         None,
         BigDecimal::from(10),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -145,7 +141,6 @@ async fn repository_product_filter_pencarian() {
         None,
         BigDecimal::from(12),
         None,
-        0,
         true,
     )
     .expect("data valid");

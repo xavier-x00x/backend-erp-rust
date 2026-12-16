@@ -74,7 +74,6 @@ async fn post_product_composition_mengembalikan_201_dan_menyimpan_uom() {
         None,
         BigDecimal::from(10),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -86,7 +85,6 @@ async fn post_product_composition_mengembalikan_201_dan_menyimpan_uom() {
         None,
         BigDecimal::from(2),
         None,
-        0,
         true,
     )
     .expect("data valid");

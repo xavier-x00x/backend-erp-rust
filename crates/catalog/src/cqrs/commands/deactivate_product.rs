@@ -42,7 +42,6 @@ mod tests {
             None,
             BigDecimal::from(10),
             None,
-            0,
             true,
         )
         .expect("data valid");

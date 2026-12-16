@@ -224,7 +224,6 @@ async fn put_product_mengembalikan_200_dan_memperbarui() {
         None,
         "100".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -362,7 +361,6 @@ async fn put_product_price_mengembalikan_200_dan_memperbarui() {
         None,
         "10".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -441,7 +439,6 @@ async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
         None,
         "0".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -453,7 +450,6 @@ async fn put_product_composition_mengembalikan_200_dan_memperbarui() {
         None,
         "0".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -531,7 +527,6 @@ async fn put_product_uom_conversion_mengembalikan_200_dan_memperbarui() {
         None,
         "0".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -650,7 +645,6 @@ async fn put_dengan_id_relasi_tidak_ada_mengembalikan_422() {
         None,
         "10".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");
@@ -662,7 +656,6 @@ async fn put_dengan_id_relasi_tidak_ada_mengembalikan_422() {
         None,
         "10".parse().expect("desimal valid"),
         None,
-        0,
         true,
     )
     .expect("data valid");

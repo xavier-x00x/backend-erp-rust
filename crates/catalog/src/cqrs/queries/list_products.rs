@@ -81,7 +81,6 @@ mod tests {
                 None,
                 bigdecimal::BigDecimal::from(i as i64),
                 None,
-                0,
                 true,
             )
             .expect("data valid");
@@ -95,7 +94,6 @@ mod tests {
             None,
             bigdecimal::BigDecimal::from(1),
             None,
-            0,
             true,
         )
         .expect("data valid");

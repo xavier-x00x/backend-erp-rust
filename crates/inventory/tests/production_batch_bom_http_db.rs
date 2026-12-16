@@ -156,7 +156,7 @@ async fn production_batch_consumes_bom() {
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
 
-    let mut conn = pool.acquire().await.unwrap();
+    let conn = pool.acquire().await.unwrap();
     drop(conn);
     let comp_stock: bigdecimal::BigDecimal = sqlx::query_scalar(
         "SELECT COALESCE(SUM(quantity), 0) FROM inventory_stocks WHERE warehouse_id = ? AND product_id = ?",
@@ -216,12 +216,7 @@ async fn production_batch_completion_processes_all_outputs() {
         .execute(&pool)
         .await
         .unwrap();
-    for (id, sku, stock) in [
-        (&p1, "P1", 0),
-        (&p2, "P2", 0),
-        (&c1, "C1", 100),
-        (&c2, "C2", 50),
-    ] {
+    for (id, sku) in [(&p1, "P1"), (&p2, "P2"), (&c1, "C1"), (&c2, "C2")] {
         sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
             .bind(id)
             .bind(sku)

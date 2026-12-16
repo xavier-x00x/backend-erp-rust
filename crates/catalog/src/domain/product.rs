@@ -206,7 +206,7 @@ mod tests {
             None,
             None,
             BigDecimal::from(0),
-            0,
+            None,
             true,
         )
         .expect_err("SKU kosong harus ditolak");
@@ -216,8 +216,17 @@ mod tests {
 
     #[test]
     fn product_menolak_harga_negatif() {
-        let err = Product::new("SKU", "Produk", None, None, None, None, 0, true)
-            .expect_err("harga negatif harus ditolak");
+        let err = Product::new(
+            "SKU",
+            "Produk",
+            None,
+            None,
+            None,
+            BigDecimal::from(-1),
+            None,
+            true,
+        )
+        .expect_err("harga negatif harus ditolak");
 
         assert_eq!(err, ProductError::NegativePrice);
     }

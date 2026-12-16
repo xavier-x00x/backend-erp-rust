@@ -59,7 +59,6 @@ async fn repository_product_uom_conversion_menyimpan_dan_menghapus() {
         None,
         BigDecimal::from(10),
         None,
-        0,
         true,
     )
     .expect("data valid");
