@@ -141,7 +141,6 @@ async fn posting_penerimaan_http() {
         .bind(&product_id)
         .bind("SKU-GRP-1")
         .bind("Produk Uji")
-        .bind(2)
         .execute(&pool)
         .await
         .expect("seed produk harus sukses");

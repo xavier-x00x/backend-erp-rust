@@ -231,7 +231,6 @@ async fn penerimaan_parsial_lalu_sisa_http() {
         .bind(&product_id)
         .bind("SKU-PRP-1")
         .bind("Produk Parsial")
-        .bind(0)
         .execute(&pool)
         .await
         .expect("seed produk harus sukses");

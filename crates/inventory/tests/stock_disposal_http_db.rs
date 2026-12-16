@@ -104,7 +104,6 @@ async fn stock_disposal_crud() {
         .bind("P1")
         .bind("Product 1")
         .bind(10.0)
-        .bind(10)
         .execute(&mut *conn)
         .await
         .unwrap();

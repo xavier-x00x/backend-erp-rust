@@ -82,7 +82,6 @@ async fn concurrent_reduction_keeps_stock_non_negative() {
         .bind("P1")
         .bind("Product 1")
         .bind(10.0)
-        .bind(10)
         .execute(&mut *conn)
         .await
         .unwrap();
