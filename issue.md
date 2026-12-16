@@ -143,7 +143,9 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `update_production_batch_status.rs`).
 2. [x] Tambah uji penjaga agar kolom `products.stock_quantity` dan port
    `StockRepository` (`add_stock`/`reduce_stock`) tidak kembali.
-3. [ ] Cek helper `stock_units::to_stock_units`; hapus bila sudah tidak dipakai.
+3. [x] Cek helper `stock_units::to_stock_units`; hapus bila sudah tidak dipakai.
+   Hasil: tidak ada pemanggil; `crates/sales/src/stock_units.rs` dan
+   `crates/purchasing/src/stock_units.rs` dihapus.
 4. [ ] Audit baris lama yang `warehouse_id`-nya `NULL` pada retur pembelian,
    register, dan sesi POS; putuskan backfill atau penanganan khusus.
 5. [ ] Pastikan semua perubahan stok hanya lewat

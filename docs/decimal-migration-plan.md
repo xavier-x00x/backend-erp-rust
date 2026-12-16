@@ -26,8 +26,7 @@ Tanggal audit: 2026-12-13. Aturan keras: `docs/parity.md` bagian 1.0.
 - Migrasi `0035_sales_quantity_decimal.sql` mengubah kuantitas penjualan menjadi
   `DECIMAL(15,3)`: `pos_invoice_items.quantity`, `pos_return_items.quantity`,
   dan `store_product_assortments.display_facing_qty`. Kode sales memakai
-  `BigDecimal`; kuantitas pecahan dibulatkan half-up ke `i32` hanya saat
-  memanggil perintah stok inventory lama (`crates/sales/src/stock_units.rs`).
+  `BigDecimal` dan menulis kuantitas apa adanya ke `inventory_stocks`.
   Entri penjualan dan catalog sudah dihapus dari `LEGACY_INT_QUANTITIES`.
 - `inventory_stocks.quantity` dan `reserved_qty`: `DECIMAL(15,3)` (`0030`).
 - `production_batches`, `production_batch_outputs`, `stock_transfer_items`,
