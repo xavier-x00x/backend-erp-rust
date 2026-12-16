@@ -110,6 +110,24 @@ fn generator_menghasilkan_pdf_dengan_isi_po() {
 }
 
 #[test]
+fn header_kolom_diulang_di_halaman_berikutnya() {
+    let report = parse_jrxml_file(template_path()).expect("template terbaca");
+    let rows: Vec<ReportRow> = (0..40)
+        .map(|index| {
+            let mut row = sample_row();
+            row.insert("namaItem".into(), json!(format!("Barang {}", index + 1)));
+            row
+        })
+        .collect();
+
+    let pdf = generate_pdf(&report, &rows, &ReportParams::new()).expect("PDF dibuat");
+    let text = String::from_utf8_lossy(&pdf);
+
+    assert!(text.matches("Nama Produk").count() >= 2);
+    assert_eq!(text.matches("PURCHASE ORDER").count(), 1);
+}
+
+#[test]
 fn data_kosong_menghasilkan_pdf_kosong() {
     let report = parse_jrxml_file(template_path()).expect("template terbaca");
     let pdf = generate_pdf(&report, &[], &ReportParams::new()).expect("tidak error");

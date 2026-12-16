@@ -33,6 +33,7 @@ struct Generator<'a> {
     content: Vec<u8>,
     started: bool,
     cursor_y: f64,
+    content_top: f64,
 }
 
 impl<'a> Generator<'a> {
@@ -59,6 +60,7 @@ impl<'a> Generator<'a> {
             content: Vec::new(),
             started: false,
             cursor_y: report.top_margin as f64,
+            content_top: report.top_margin as f64,
         }
     }
 
@@ -68,30 +70,31 @@ impl<'a> Generator<'a> {
         let report = self.report;
         let first = &data[0];
 
-        if let Some(band) = &report.title {
-            self.render_band(band, first, 1)?;
+        if let Some(band) = report.title.clone() {
+            self.render_band(&band, first, first, 1, false)?;
         }
-        if let Some(band) = &report.page_header {
-            self.render_band(band, first, 1)?;
+        if let Some(band) = report.page_header.clone() {
+            self.render_band(&band, first, first, 1, false)?;
         }
-        if let Some(band) = &report.column_header {
-            self.render_band(band, first, 1)?;
+        if let Some(band) = report.column_header.clone() {
+            self.render_band(&band, first, first, 1, false)?;
         }
+        self.content_top = self.cursor_y;
         for (idx, row) in data.iter().enumerate() {
-            if let Some(band) = &report.detail {
-                self.render_band(band, row, idx + 1)?;
+            if let Some(band) = report.detail.clone() {
+                self.render_band(&band, row, first, idx + 1, true)?;
             }
         }
-        if let Some(band) = &report.column_footer {
-            self.render_band(band, first, 1)?;
+        if let Some(band) = report.column_footer.clone() {
+            self.render_band(&band, first, first, 1, false)?;
         }
-        if let Some(band) = &report.summary {
-            self.render_band(band, first, 1)?;
+        if let Some(band) = report.summary.clone() {
+            self.render_band(&band, first, first, 1, false)?;
         }
-        if let Some(band) = &report.page_footer {
+        if let Some(band) = report.page_footer.clone() {
             let height = band.height as f64;
             self.cursor_y = self.page_h - self.bottom - height;
-            self.render_band(band, first, 1)?;
+            self.render_band(&band, first, first, 1, false)?;
         }
 
         Ok(self.build_pdf())
@@ -109,7 +112,9 @@ impl<'a> Generator<'a> {
         &mut self,
         band: &Band,
         row: &ReportRow,
+        first_row: &ReportRow,
         row_index: usize,
+        repeat_headers: bool,
     ) -> Result<(), JasperXmlError> {
         let mut evaluated: Vec<(String, f64)> = Vec::with_capacity(band.elements.len());
         let mut max_y = 0.0f64;
@@ -151,10 +156,19 @@ impl<'a> Generator<'a> {
         }
 
         if self.cursor_y + band_height > self.page_h - self.bottom + 0.1
-            && self.cursor_y > self.top + 0.1
+            && self.cursor_y > self.content_top + 0.1
         {
             self.add_page();
             self.cursor_y = self.top;
+            if repeat_headers {
+                if let Some(header) = self.report.page_header.clone() {
+                    self.render_band(&header, first_row, first_row, 1, false)?;
+                }
+                if let Some(header) = self.report.column_header.clone() {
+                    self.render_band(&header, first_row, first_row, 1, false)?;
+                }
+            }
+            self.content_top = self.cursor_y;
         }
 
         let current_y = self.cursor_y;
