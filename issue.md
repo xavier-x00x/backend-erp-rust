@@ -146,8 +146,10 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
 3. [x] Cek helper `stock_units::to_stock_units`; hapus bila sudah tidak dipakai.
    Hasil: tidak ada pemanggil; `crates/sales/src/stock_units.rs` dan
    `crates/purchasing/src/stock_units.rs` dihapus.
-4. [ ] Audit baris lama yang `warehouse_id`-nya `NULL` pada retur pembelian,
+4. [x] Audit baris lama yang `warehouse_id`-nya `NULL` pada retur pembelian,
    register, dan sesi POS; putuskan backfill atau penanganan khusus.
+   Hasil: ketiga kolom sudah `NOT NULL` (migrasi `0037`, `0038`). Di `noto` dan
+   `noto_test` tidak ada baris `NULL`. Tidak perlu backfill.
 5. [ ] Pastikan semua perubahan stok hanya lewat
    `SqlxInventoryStockRepository` di dalam unit of work.
 6. [ ] Tulis rencana rollback untuk migrasi `0039` (penghapusan kolom).
