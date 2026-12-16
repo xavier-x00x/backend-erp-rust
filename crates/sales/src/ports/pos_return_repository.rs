@@ -25,6 +25,12 @@ pub trait PosReturnRepository: Send + Sync {
         invoice_id: Uuid,
         product_id: Uuid,
     ) -> Result<BigDecimal, AppError>;
+    /// Benar bila invoice sudah punya retur, berapa pun nominal refundnya.
+    async fn has_return(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        invoice_id: Uuid,
+    ) -> Result<bool, AppError>;
     /// Jumlah refund yang sudah pernah diretur untuk satu invoice.
     async fn returned_total(
         &self,

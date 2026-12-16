@@ -105,6 +105,13 @@ impl TryFrom<PosInvoiceRow> for PosInvoice {
             payment_method: row.payment_method,
             status: row.status,
             is_z_closed: row.is_z_closed,
+            voided_by_id: row
+                .voided_by_id
+                .map(|value| Uuid::parse_str(&value))
+                .transpose()
+                .map_err(|_| AppError::Internal(anyhow::anyhow!("voided_by_id tidak valid")))?,
+            void_reason: row.void_reason,
+            voided_at: row.voided_at.map(sql_to_ts).transpose()?,
             created_at: sql_to_ts(row.created_at)?,
         })
     }

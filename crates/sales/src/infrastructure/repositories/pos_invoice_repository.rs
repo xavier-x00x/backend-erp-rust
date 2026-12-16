@@ -28,7 +28,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         let row = sqlx::query_as::<_, PosInvoiceRow>(
             "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
-             created_at FROM pos_invoices WHERE id = ?",
+             voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -62,7 +62,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         let row = sqlx::query_as::<_, PosInvoiceRow>(
             "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
-             created_at FROM pos_invoices WHERE id = ? FOR UPDATE",
+             voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE id = ? FOR UPDATE",
         )
         .bind(id.to_string())
         .fetch_optional(uow.conn())
@@ -92,7 +92,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         let rows = sqlx::query_as::<_, PosInvoiceRow>(
             "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
-             created_at FROM pos_invoices ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
+             voided_by_id, void_reason, voided_at, created_at FROM pos_invoices ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
         )
         .bind(i64::from(limit))
         .bind(i64::from(offset))
@@ -106,7 +106,7 @@ impl PosInvoiceRepository for SqlxPosInvoiceRepository {
         let rows = sqlx::query_as::<_, PosInvoiceRow>(
             "SELECT id, pos_session_id, customer_id, server_user_id, subtotal, \
              discount_amount, tax_amount, total_amount, payment_method, status, is_z_closed, \
-             created_at FROM pos_invoices WHERE pos_session_id = ? \
+             voided_by_id, void_reason, voided_at, created_at FROM pos_invoices WHERE pos_session_id = ? \
              ORDER BY created_at ASC, id ASC",
         )
         .bind(session_id.to_string())

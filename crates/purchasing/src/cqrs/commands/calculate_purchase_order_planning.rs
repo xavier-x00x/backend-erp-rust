@@ -6,6 +6,7 @@ use bigdecimal::{BigDecimal, RoundingMode};
 use jiff::Timestamp;
 use shared::{decimal_math::sqrt, error::AppError};
 use sqlx::MySqlPool;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub struct CalculatePlanningCommand {
@@ -35,16 +36,12 @@ impl<'a> CalculatePlanningHandler<'a> {
         let mut created = Vec::new();
 
         for store_id in store_ids {
+            let stock_by_product = self.stock_by_product(store_id).await?;
             for candidate in &candidates {
-                let current_stock: BigDecimal = sqlx::query_scalar(
-                    "SELECT COALESCE(SUM(s.quantity), 0) FROM inventory_stocks s \
-                     JOIN warehouses w ON w.id = s.warehouse_id \
-                     WHERE s.product_id = ? AND w.store_id = ?",
-                )
-                .bind(candidate.product_id.to_string())
-                .bind(store_id.to_string())
-                .fetch_one(&self.pool)
-                .await?;
+                let current_stock = stock_by_product
+                    .get(&candidate.product_id)
+                    .cloned()
+                    .unwrap_or_else(|| BigDecimal::from(0));
 
                 let average_sales = if candidate.average_daily_sales <= 0 {
                     BigDecimal::from(1)
@@ -114,6 +111,29 @@ impl<'a> CalculatePlanningHandler<'a> {
         }
 
         Ok(created)
+    }
+
+    /// Total stok per produk dari gudang milik satu toko saja.
+    async fn stock_by_product(
+        &self,
+        store_id: Uuid,
+    ) -> Result<HashMap<Uuid, BigDecimal>, AppError> {
+        let rows: Vec<(String, BigDecimal)> = sqlx::query_as(
+            "SELECT s.product_id, COALESCE(SUM(s.quantity), 0) FROM inventory_stocks s \
+             JOIN warehouses w ON w.id = s.warehouse_id \
+             WHERE w.store_id = ? GROUP BY s.product_id",
+        )
+        .bind(store_id.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|(product_id, quantity)| {
+                let product_id = Uuid::parse_str(&product_id)
+                    .map_err(|_| AppError::Internal(anyhow::anyhow!("id produk tidak valid")))?;
+                Ok((product_id, quantity))
+            })
+            .collect()
     }
 
     /// Toko tujuan: satu toko dari command, atau semua toko aktif bila kosong.

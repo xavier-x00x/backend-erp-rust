@@ -775,6 +775,10 @@ CREATE TABLE IF NOT EXISTS pos_invoices (
     CONSTRAINT fk_pos_invoices_user FOREIGN KEY (server_user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+Catatan: migrasi `0041_pos_invoice_void_audit.sql` menambah kolom `voided_by_id`
+(`CHAR(36)` FK ke `users`), `void_reason` (`VARCHAR(255)`), dan `voided_at`
+(`DATETIME(6)`) untuk jejak audit void.
+
 CREATE TABLE IF NOT EXISTS pos_invoice_items (
     id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     pos_invoice_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

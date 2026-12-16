@@ -156,6 +156,21 @@ impl PosReturnRepository for SqlxPosReturnRepository {
         Ok(total)
     }
 
+    async fn has_return(
+        &self,
+        uow: &mut UnitOfWork<'_>,
+        invoice_id: Uuid,
+    ) -> Result<bool, AppError> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT CAST(COUNT(*) AS SIGNED) FROM pos_returns WHERE pos_invoice_id = ?",
+        )
+        .bind(invoice_id.to_string())
+        .fetch_one(uow.conn())
+        .await?;
+
+        Ok(count > 0)
+    }
+
     async fn returned_total(
         &self,
         uow: &mut UnitOfWork<'_>,

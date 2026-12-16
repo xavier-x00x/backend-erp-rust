@@ -14,6 +14,8 @@ pub const STATUS_PAID: &str = "PAID";
 pub const STATUS_VOID: &str = "void";
 /// Panjang maksimum metode pembayaran, sama dengan `pos_invoices.payment_method`.
 pub const MAX_PAYMENT_METHOD_LEN: usize = 50;
+/// Panjang maksimum alasan void, sama dengan `pos_invoices.void_reason`.
+pub const MAX_VOID_REASON_LEN: usize = 255;
 
 /// Satu baris barang pada invoice POS.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +77,9 @@ pub struct PosInvoice {
     pub payment_method: Option<String>,
     pub status: String,
     pub is_z_closed: bool,
+    pub voided_by_id: Option<Uuid>,
+    pub void_reason: Option<String>,
+    pub voided_at: Option<Timestamp>,
     pub created_at: Timestamp,
 }
 
@@ -152,6 +157,9 @@ impl PosInvoice {
                 payment_method,
                 status: STATUS_PAID.to_string(),
                 is_z_closed: false,
+                voided_by_id: None,
+                void_reason: None,
+                voided_at: None,
                 created_at: Timestamp::now(),
             },
             lines,

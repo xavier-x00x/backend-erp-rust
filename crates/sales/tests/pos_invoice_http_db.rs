@@ -1438,6 +1438,54 @@ async fn invoice_promo_non_stackable_tanpa_diskon_tidak_memblokir() {
 
 #[tokio::test]
 #[serial]
+async fn void_menolak_sesi_tutup() {
+    let pool = test_pool().await;
+    reset_all(&pool).await;
+    seed_accounts(&pool).await;
+    let (session_id, user_id) = seed_session(&pool, "open").await;
+    let product_id = seed_product(&pool, "SKU-UJI-VOID-TUTUP", "10000.00", 10).await;
+
+    let state = AppState::new(pool.clone(), config());
+    let app = router().with_state(state);
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        "/api/v1/sales/pos-invoices",
+        Some(json!({
+            "pos_session_id": session_id,
+            "server_user_id": user_id,
+            "payment_method": "CASH",
+            "items": [{ "product_id": product_id, "quantity": 2 }]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{response}");
+    let invoice_id = response["data"]["id"]
+        .as_str()
+        .expect("id invoice")
+        .to_string();
+
+    sqlx::query("UPDATE pos_sessions SET status = 'closed' WHERE id = ?")
+        .bind(session_id.to_string())
+        .execute(&pool)
+        .await
+        .expect("tutup sesi");
+
+    let (status, response) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}/void"),
+        Some(json!({ "voided_by_id": user_id, "void_reason": "batal" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{response}");
+    assert_eq!(response["errors"][0]["code"], "ERR_CONFLICT");
+    assert_eq!(stock_of(&pool, product_id).await, 8, "stok tidak berubah");
+}
+
+#[tokio::test]
+#[serial]
 async fn void_invoice_mengembalikan_expected_cash() {
     let pool = test_pool().await;
     reset_all(&pool).await;
@@ -1497,6 +1545,23 @@ async fn void_invoice_mengembalikan_expected_cash() {
             .expect("baca jejak void");
     assert_eq!(voided_by.as_deref(), Some(user_id.to_string().as_str()));
     assert_eq!(reason.as_deref(), Some("salah input"));
+
+    // Jejak audit void terlihat di respons detail invoice.
+    let (status, response) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/sales/pos-invoices/{invoice_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["data"]["status"], "void");
+    assert_eq!(
+        response["data"]["voided_by_id"].as_str(),
+        Some(user_id.to_string().as_str())
+    );
+    assert_eq!(response["data"]["void_reason"], "salah input");
+    assert!(response["data"]["voided_at"].is_string());
 
     let (status, response) = send(
         &app,

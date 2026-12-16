@@ -57,6 +57,9 @@ pub struct PosInvoiceRow {
     pub payment_method: Option<String>,
     pub status: String,
     pub is_z_closed: bool,
+    pub voided_by_id: Option<String>,
+    pub void_reason: Option<String>,
+    pub voided_at: Option<PrimitiveDateTime>,
     pub created_at: PrimitiveDateTime,
 }
 

@@ -1,5 +1,8 @@
 use crate::{
-    domain::pos_invoice::{PosInvoice, STATUS_VOID},
+    domain::{
+        pos_invoice::{MAX_VOID_REASON_LEN, PosInvoice, STATUS_VOID},
+        pos_session::PosSessionStatus,
+    },
     ports::{
         pos_invoice_repository::PosInvoiceRepository, pos_return_repository::PosReturnRepository,
         pos_session_repository::PosSessionRepository,
@@ -57,6 +60,13 @@ impl<'a> VoidPosInvoiceHandler<'a> {
         uow: &mut UnitOfWork<'_>,
         cmd: VoidPosInvoiceCommand,
     ) -> Result<PosInvoice, AppError> {
+        let void_reason = cmd.void_reason.trim();
+        if void_reason.chars().count() > MAX_VOID_REASON_LEN {
+            return Err(AppError::validation(format!(
+                "alasan void maksimal {MAX_VOID_REASON_LEN} karakter"
+            )));
+        }
+
         let (mut invoice, items) = self
             .invoice_repo
             .find_by_id_for_update(uow, cmd.invoice_id)
@@ -70,22 +80,25 @@ impl<'a> VoidPosInvoiceHandler<'a> {
         }
 
         // Retur sudah mengembalikan stok dan uang; void tidak boleh mengembalikan lagi.
-        if self.return_repo.returned_total(uow, invoice.id).await? > 0 {
+        if self.return_repo.has_return(uow, invoice.id).await? {
             return Err(AppError::conflict(
                 "faktur penjualan sudah diretur, tidak bisa dibatalkan (VOID)",
             ));
         }
-
-        let now = jiff::Timestamp::now();
-        self.invoice_repo
-            .mark_void(uow, cmd.invoice_id, cmd.voided_by_id, &cmd.void_reason, now)
-            .await?;
 
         let session = self
             .session_repo
             .find_by_id(invoice.pos_session_id)
             .await?
             .ok_or_else(|| AppError::not_found("sesi tidak ditemukan"))?;
+        if session.status != PosSessionStatus::Open {
+            return Err(AppError::conflict("sesi sudah ditutup"));
+        }
+
+        let now = jiff::Timestamp::now();
+        self.invoice_repo
+            .mark_void(uow, cmd.invoice_id, cmd.voided_by_id, void_reason, now)
+            .await?;
 
         // Kembalikan stok untuk setiap baris.
         for item in &items {
@@ -114,6 +127,9 @@ impl<'a> VoidPosInvoiceHandler<'a> {
             .await?;
 
         invoice.status = STATUS_VOID.to_string();
+        invoice.voided_by_id = Some(cmd.voided_by_id);
+        invoice.void_reason = Some(void_reason.to_string());
+        invoice.voided_at = Some(now);
         Ok(invoice)
     }
 }

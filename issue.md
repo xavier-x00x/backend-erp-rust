@@ -170,3 +170,13 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
    Hasil: migrasi `0040_promotion_usage_qty_decimal.sql`; `LEGACY_INT_QUANTITIES`
    sekarang kosong.
+
+## P3 — Review temuan nomor 1–6 dan migrasi 0041
+- [x] Void menolak sesi yang sudah ditutup (409), sama seperti retur.
+- [x] Void memeriksa keberadaan retur (`has_return`), tidak bergantung pada
+  nominal refund.
+- [x] Jejak audit void (`voided_by_id`, `void_reason`, `voided_at`) dibaca dan
+  tampil di detail invoice; alasan void dibatasi 255 karakter.
+- [x] Stok rencana pembelian per toko diambil dengan satu query
+  `GROUP BY product_id` per toko, bukan query per produk.
+- [x] `schema.md` mencatat kolom audit dari migrasi `0041`.

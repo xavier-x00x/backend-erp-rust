@@ -1324,7 +1324,7 @@ async fn void_pos_invoice(
     let invoice_repo = SqlxPosInvoiceRepository::new(state.pool.clone());
     let session_repo = SqlxPosSessionRepository::new(state.pool.clone());
     let return_repo = SqlxPosReturnRepository::new(state.pool.clone());
-    let journal_repo = finance::infrastructure::repositories::SqlxJournalPostingRepository::new();
+    let journal_repo = finance::infrastructure::repositories::journal_posting_repository::SqlxJournalPostingRepository::new();
     let inventory_repo = inventory::infrastructure::repositories::SqlxInventoryStockRepository::new(
         state.pool.clone(),
     );
