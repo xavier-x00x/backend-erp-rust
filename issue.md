@@ -150,8 +150,13 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    register, dan sesi POS; putuskan backfill atau penanganan khusus.
    Hasil: ketiga kolom sudah `NOT NULL` (migrasi `0037`, `0038`). Di `noto` dan
    `noto_test` tidak ada baris `NULL`. Tidak perlu backfill.
-5. [ ] Pastikan semua perubahan stok hanya lewat
+5. [x] Pastikan semua perubahan stok hanya lewat
    `SqlxInventoryStockRepository` di dalam unit of work.
+   Hasil: semua tulis `inventory_stocks` di kode sumber ada di
+   `crates/inventory/src/infrastructure/repositories/inventory_stock_repository.rs`
+   (`update_stock`, `deduct_stock`, `save`), dan semuanya menerima `UnitOfWork`.
+   Pemanggil: purchasing (penerimaan, retur), sales (POS invoice/retur/void),
+   inventory (koreksi, pemusnahan, opname, transfer, produksi).
 6. [ ] Tulis rencana rollback untuk migrasi `0039` (penghapusan kolom).
 7. [ ] Periksa indeks untuk query `SUM(inventory_stocks)` dan
    `update_stock`/`deduct_stock`; ukur satu query nyata sebelum mengubah.
