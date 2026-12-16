@@ -127,3 +127,26 @@ Urutan pengerjaan: 1 → 2 → 3 → 4 → 6.
 - Koreksi/pemusnahan sekarang memakai `inventory_stocks`.
 - Uji `stock_adjustment_http_db`, `stock_disposal_http_db`, `stock_locking_http_db`,
   `report_filter_http_db` lulus.
+
+## P3 — Tindak lanjut pasca hapus agregat lama
+
+Daftar ini disimpan agar tidak lupa. Kerjakan satu per satu, satu commit per
+butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
+
+1. [ ] Segarkan dokumen dan komentar yang masih menyebut `products.stock_quantity`
+   sebagai kolom yang ada (`MIGRATION_PLAN.md`, `docs/decimal-migration-plan.md`,
+   `docs/parity.md`, `issue.md`, komentar `stock_units.rs` dan
+   `update_production_batch_status.rs`).
+2. [ ] Tambah uji penjaga agar kolom `products.stock_quantity` dan port
+   `StockRepository` (`add_stock`/`reduce_stock`) tidak kembali.
+3. [ ] Cek helper `stock_units::to_stock_units`; hapus bila sudah tidak dipakai.
+4. [ ] Audit baris lama yang `warehouse_id`-nya `NULL` pada retur pembelian,
+   register, dan sesi POS; putuskan backfill atau penanganan khusus.
+5. [ ] Pastikan semua perubahan stok hanya lewat
+   `SqlxInventoryStockRepository` di dalam unit of work.
+6. [ ] Tulis rencana rollback untuk migrasi `0039` (penghapusan kolom).
+7. [ ] Periksa indeks untuk query `SUM(inventory_stocks)` dan
+   `update_stock`/`deduct_stock`; ukur satu query nyata sebelum mengubah.
+8. [ ] Ubah `promotion_usage_logs.qty_used` menjadi `DECIMAL(15,3)`. Domain,
+   DTO, repository, dan uji sales memakai `BigDecimal`; hapus entri dari
+   `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
