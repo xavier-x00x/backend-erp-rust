@@ -216,17 +216,8 @@ mod tests {
 
     #[test]
     fn product_menolak_harga_negatif() {
-        let err = Product::new(
-            "SKU",
-            "Produk",
-            None,
-            None,
-            None,
-            None,
-            0,
-            true,
-        )
-        .expect_err("harga negatif harus ditolak");
+        let err = Product::new("SKU", "Produk", None, None, None, None, 0, true)
+            .expect_err("harga negatif harus ditolak");
 
         assert_eq!(err, ProductError::NegativePrice);
     }

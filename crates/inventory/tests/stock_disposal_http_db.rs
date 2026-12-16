@@ -99,17 +99,15 @@ async fn stock_disposal_crud() {
     .execute(&mut *conn)
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
-    )
-    .bind(&product_id)
-    .bind("P1")
-    .bind("Product 1")
-    .bind(10.0)
-    .bind(10)
-    .execute(&mut *conn)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+        .bind(&product_id)
+        .bind("P1")
+        .bind("Product 1")
+        .bind(10.0)
+        .bind(10)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity) VALUES (?, ?, ?, ?)",
     )

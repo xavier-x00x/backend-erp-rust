@@ -80,16 +80,14 @@ async fn production_batch_consumes_bom() {
         .await
         .unwrap();
     for (id, sku) in [(&parent_id, "PARENT"), (&component_id, "COMP")] {
-        sqlx::query(
-            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(sku)
-        .bind(sku)
-        .bind(10.0)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(sku)
+            .bind(sku)
+            .bind(10.0)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
     }
     sqlx::query(
         "INSERT INTO inventory_stocks (id, warehouse_id, product_id, quantity, average_buy_price) VALUES (?, ?, ?, ?, ?)",
@@ -224,16 +222,14 @@ async fn production_batch_completion_processes_all_outputs() {
         (&c1, "C1", 100),
         (&c2, "C2", 50),
     ] {
-        sqlx::query(
-            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(sku)
-        .bind(sku)
-        .bind(10.0)
-        .execute(&pool)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(sku)
+            .bind(sku)
+            .bind(10.0)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     for (id, stock) in [(&c1, 100), (&c2, 50)] {
         sqlx::query(
@@ -378,16 +374,14 @@ async fn production_batch_completion_uses_requested_quantity_for_all_outputs() {
         .await
         .unwrap();
     for (id, sku) in [(&p1, "P1"), (&p2, "P2")] {
-        sqlx::query(
-            "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
-        )
-        .bind(id)
-        .bind(sku)
-        .bind(sku)
-        .bind(10.0)
-        .execute(&pool)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(sku)
+            .bind(sku)
+            .bind(10.0)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     let mut plan_ids = Vec::new();
     for (product, qty) in [(&p1, "5.00"), (&p2, "3.00")] {
@@ -542,16 +536,14 @@ async fn production_batch_completion_keeps_fractional_stock_in_inventory() {
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query(
-        "INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)",
-    )
-    .bind(&product_id)
-    .bind("P1")
-    .bind("P1")
-    .bind(10.0)
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO products (id, sku, name, price) VALUES (?, ?, ?, ?)")
+        .bind(&product_id)
+        .bind("P1")
+        .bind("P1")
+        .bind(10.0)
+        .execute(&pool)
+        .await
+        .unwrap();
     let plan_id = uuid::Uuid::now_v7().to_string();
     sqlx::query(
         "INSERT INTO production_plans (id, warehouse_id, work_center_id, product_id, product_name, \
