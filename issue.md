@@ -224,6 +224,7 @@ per satu, satu commit per butir.
 - [x] Gap 1: `users.store_id` ditambahkan di domain, model, mapper, repository;
   JWT membawa `store_id` via `issue_with_store`; `AuthUser.store_id` tersedia;
   create/update user dan register menerima `store_id`.
-- [~] Gap 3: kolom `store_id` ditambahkan ke `pos_registers`, `pos_sessions`,
-  `pos_invoices`, `pos_returns` (migrasi 0046), tetapi field domain/repository/
-  DTO belum dihubungkan (store masih turunan via warehouse).
+- [x] Gap 3: kolom `store_id` ditambahkan ke `pos_registers`, `pos_sessions`,
+  `pos_invoices`, `pos_returns` (migrasi 0046), field domain/repository/DTO/
+  route dihubungkan; store_id diturunkan dari register/session, bukan dari input
+  klien.
