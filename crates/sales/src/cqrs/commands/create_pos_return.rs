@@ -1,5 +1,5 @@
 use crate::{
-    domain::pos_invoice::PosInvoice,
+    domain::pos_invoice::{PosInvoice, STATUS_VOID},
     domain::pos_return::{NewReturnItem, PosReturn, PosReturnItem},
     ports::{
         pos_invoice_repository::PosInvoiceRepository, pos_return_repository::PosReturnRepository,
@@ -72,6 +72,12 @@ impl<'a> CreatePosReturnHandler<'a> {
             .find_by_id_for_update(uow, cmd.pos_invoice_id)
             .await?
             .ok_or_else(|| AppError::not_found("invoice tidak ditemukan"))?;
+
+        if invoice.status == STATUS_VOID {
+            return Err(AppError::conflict(
+                "invoice sudah dibatalkan (VOID), tidak bisa diretur",
+            ));
+        }
 
         let session = self
             .session_repo
