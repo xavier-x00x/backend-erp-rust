@@ -9,7 +9,6 @@ use crate::{
         warehouse_repository::WarehouseRepository,
     },
 };
-use bigdecimal::ToPrimitive;
 use jiff::Timestamp;
 use shared::{error::AppError, uow::UnitOfWork};
 use std::collections::BTreeMap;
@@ -84,7 +83,7 @@ impl<'a> ApproveStockTransferPlanningHandler<'a> {
         for ((source_id, destination_id), items) in groups {
             let mut transfer_items = Vec::with_capacity(items.len());
             for item in &items {
-                let qty = item.transfer_qty.to_f64().unwrap_or(0.0).round() as i32;
+                let qty = item.transfer_qty.clone();
                 if qty <= 0 {
                     continue;
                 }
@@ -93,8 +92,8 @@ impl<'a> ApproveStockTransferPlanningHandler<'a> {
                     product_name: item.product_name.clone(),
                     uom_id: item.uom_id,
                     uom_code: item.uom_code.clone(),
-                    qty_requested: bigdecimal::BigDecimal::from(qty),
-                    qty_sent: bigdecimal::BigDecimal::from(qty),
+                    qty_requested: qty.clone(),
+                    qty_sent: qty,
                     notes: None,
                 });
             }

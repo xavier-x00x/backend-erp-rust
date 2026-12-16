@@ -296,7 +296,7 @@ async fn approve_stock_transfer_plan_groups_document_per_warehouse_pair() {
         .await
         .expect("uom");
 
-    let plan1 = insert_transfer_plan(&pool, &store1, &dc_id, &wh1, &p1, &uom_id, "10.00").await;
+    let plan1 = insert_transfer_plan(&pool, &store1, &dc_id, &wh1, &p1, &uom_id, "10.500").await;
     let plan2 = insert_transfer_plan(&pool, &store1, &dc_id, &wh1, &p2, &uom_id, "4.00").await;
     let plan3 = insert_transfer_plan(&pool, &store2, &dc_id, &wh2, &p1, &uom_id, "7.00").await;
     let plan_ids = json!([plan1, plan2, plan3]);
@@ -330,6 +330,21 @@ async fn approve_stock_transfer_plan_groups_document_per_warehouse_pair() {
     .await
     .unwrap();
     assert_eq!(wh1_items, 2);
+    let fractional_qty: bigdecimal::BigDecimal = sqlx::query_scalar(
+        "SELECT i.qty_requested FROM stock_transfer_items i \
+         JOIN stock_transfers t ON t.id = i.transfer_id \
+         WHERE t.to_warehouse_id = ? AND i.product_id = ?",
+    )
+    .bind(&wh1)
+    .bind(&p1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        fractional_qty,
+        "10.500".parse::<bigdecimal::BigDecimal>().unwrap(),
+        "kuantitas pecahan tidak boleh dibulatkan"
+    );
 
     let approved: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM stock_transfer_plannings WHERE status = 'APPROVED' \
