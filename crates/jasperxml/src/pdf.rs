@@ -127,7 +127,8 @@ impl<'a> Generator<'a> {
                 && (elem.kind == "textField" || elem.kind == "staticText")
             {
                 let font_size = font_size(elem);
-                let lines = wrap_text(&text, elem.width as f64, font_size);
+                let bold = is_bold(font_id(elem));
+                let lines = wrap_text(&text, elem.width as f64, font_size, bold);
                 if !lines.is_empty() {
                     let line_h = font_size * 1.15;
                     calc_h = line_h * lines.len() as f64 + 4.25;
@@ -256,7 +257,7 @@ impl<'a> Generator<'a> {
         let line_height = size * 1.15;
         let (align, valign) = (elem.align.as_str(), elem.valign.as_str());
         if elem.stretch && !text.is_empty() {
-            let lines = wrap_text(text, width, size);
+            let lines = wrap_text(text, width, size, is_bold(font_id));
             let block_height = line_height * lines.len() as f64;
             let start_y = match valign {
                 "Middle" => y + (height - block_height) / 2.0,
@@ -291,7 +292,7 @@ impl<'a> Generator<'a> {
         if text.is_empty() {
             return;
         }
-        let text_w = text_width(text, size);
+        let text_w = text_width(text, size, is_bold(font_id));
         let draw_x = match align {
             "Center" => x + (width - text_w) / 2.0,
             "Right" => x + width - text_w,
@@ -517,25 +518,48 @@ fn pdf_escape(text: &str) -> Vec<u8> {
     out
 }
 
-fn char_width(ch: char) -> f64 {
-    match ch {
-        ' ' => 0.278,
-        'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' => 0.278,
-        'f' | 't' | '(' | ')' | '-' | '/' | '[' | ']' => 0.333,
-        'm' | 'w' => 0.833,
-        'M' | 'W' => 0.889,
-        'A'..='Z' => 0.667,
-        'a'..='z' => 0.5,
-        '0'..='9' => 0.556,
-        _ => 0.556,
+fn is_bold(font_id: u8) -> bool {
+    font_id == 2 || font_id == 4
+}
+
+/// Lebar karakter ASCII 32..126 untuk Helvetica (satuan 1/1000 em), dari AFM.
+const HELVETICA_WIDTHS: [u16; 95] = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+
+/// Lebar karakter ASCII 32..126 untuk Helvetica-Bold (satuan 1/1000 em), dari AFM.
+const HELVETICA_BOLD_WIDTHS: [u16; 95] = [
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+    556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+    611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+    667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+    278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+];
+
+fn char_width(ch: char, bold: bool) -> f64 {
+    let code = ch as u32;
+    if (32..=126).contains(&code) {
+        let index = (code - 32) as usize;
+        let units = if bold {
+            HELVETICA_BOLD_WIDTHS[index]
+        } else {
+            HELVETICA_WIDTHS[index]
+        };
+        f64::from(units) / 1000.0
+    } else {
+        0.556
     }
 }
 
-fn text_width(text: &str, size: f64) -> f64 {
-    text.chars().map(char_width).sum::<f64>() * size
+fn text_width(text: &str, size: f64, bold: bool) -> f64 {
+    text.chars().map(|ch| char_width(ch, bold)).sum::<f64>() * size
 }
 
-fn wrap_text(text: &str, max_width: f64, size: f64) -> Vec<String> {
+fn wrap_text(text: &str, max_width: f64, size: f64, bold: bool) -> Vec<String> {
     let max_width = max_width.max(size);
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
@@ -546,21 +570,21 @@ fn wrap_text(text: &str, max_width: f64, size: f64) -> Vec<String> {
             } else {
                 format!("{current} {word}")
             };
-            if text_width(&candidate, size) <= max_width {
+            if text_width(&candidate, size, bold) <= max_width {
                 current = candidate;
                 continue;
             }
             if !current.is_empty() {
                 lines.push(std::mem::take(&mut current));
             }
-            if text_width(word, size) <= max_width {
+            if text_width(word, size, bold) <= max_width {
                 current = word.to_string();
             } else {
                 let mut chunk = String::new();
                 for ch in word.chars() {
                     let mut trial = chunk.clone();
                     trial.push(ch);
-                    if !chunk.is_empty() && text_width(&trial, size) > max_width {
+                    if !chunk.is_empty() && text_width(&trial, size, bold) > max_width {
                         lines.push(std::mem::take(&mut chunk));
                     }
                     chunk.push(ch);
@@ -600,10 +624,17 @@ mod tests {
 
     #[test]
     fn bungkus_teks_mengikuti_lebar() {
-        let lines = wrap_text("Barang A yang namanya panjang sekali", 60.0, 8.0);
+        let lines = wrap_text("Barang A yang namanya panjang sekali", 60.0, 8.0, false);
         assert!(lines.len() > 1);
         for line in lines {
-            assert!(text_width(&line, 8.0) <= 60.0);
+            assert!(text_width(&line, 8.0, false) <= 60.0);
         }
+    }
+
+    #[test]
+    fn lebar_helvetica_mengikuti_afm() {
+        assert!((text_width("i", 1000.0, false) - 222.0).abs() < 0.01);
+        assert!((text_width("m", 1000.0, false) - 833.0).abs() < 0.01);
+        assert!((text_width("M", 1000.0, true) - 833.0).abs() < 0.01);
     }
 }

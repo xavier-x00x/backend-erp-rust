@@ -306,6 +306,11 @@ fn apply_pen(element: &mut Element, node: &Node) {
     if !element.border.contains(flag) {
         element.border.push(flag);
     }
+    if let Ok(value) = width.parse::<f64>()
+        && value > element.border_width
+    {
+        element.border_width = value;
+    }
 }
 
 fn int_attr(node: &Node, name: &str) -> i32 {

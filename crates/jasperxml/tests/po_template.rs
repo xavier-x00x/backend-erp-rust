@@ -72,7 +72,19 @@ fn parser_membaca_template_po() {
     assert!(detail.elements[1].stretch);
     assert_eq!(detail.elements[1].pattern, "");
     assert_eq!(detail.elements[2].pattern, "#,##0");
-    assert!(report.summary.is_some());
+    let summary = report.summary.as_ref().expect("summary ada");
+    assert!(
+        summary
+            .elements
+            .iter()
+            .all(|element| element.y + element.height <= summary.height)
+    );
+    let total = summary
+        .elements
+        .iter()
+        .find(|element| element.border == "TB")
+        .expect("kotak TOTAL ada");
+    assert_eq!(total.border_width, 1.0);
 }
 
 #[test]

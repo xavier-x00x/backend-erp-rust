@@ -352,7 +352,7 @@
 		<band/>
 	</pageFooter>
 	<summary>
-		<band height="169">
+		<band height="180">
 			<property name="com.jaspersoft.studio.unit.height" value="px"/>
 			<textField textAdjust="StretchHeight">
 				<reportElement x="0" y="90" width="535" height="12" uuid="2d43cc34-bde2-4578-8fb7-0e5b376e00e2"/>
@@ -368,14 +368,14 @@
 				</graphicElement>
 			</line>
 			<textField>
-				<reportElement x="0" y="170" width="200" height="12" uuid="d20cd376-2b30-451b-8621-285d137834a2"/>
+				<reportElement x="0" y="140" width="200" height="12" uuid="d20cd376-2b30-451b-8621-285d137834a2"/>
 				<textElement textAlignment="Center">
 					<font fontName="Helvetica" size="8"/>
 				</textElement>
 				<textFieldExpression><![CDATA["Approved By"]]></textFieldExpression>
 			</textField>
 			<textField>
-				<reportElement x="0" y="152" width="200" height="10" uuid="1189a683-8060-42e0-a9d1-1cb936c8469d"/>
+				<reportElement x="0" y="154" width="200" height="10" uuid="1189a683-8060-42e0-a9d1-1cb936c8469d"/>
 				<textElement textAlignment="Center">
 					<font fontName="Helvetica" size="7"/>
 				</textElement>
@@ -395,7 +395,7 @@
 				<textFieldExpression><![CDATA["Received By"]]></textFieldExpression>
 			</textField>
 			<textField>
-				<reportElement x="0" y="154" width="535" height="8" uuid="89ec8138-740f-46f4-895f-449d00e024a5"/>
+				<reportElement x="0" y="170" width="535" height="8" uuid="89ec8138-740f-46f4-895f-449d00e024a5"/>
 				<textElement textAlignment="Right">
 					<font fontName="Helvetica" size="7" isItalic="true"/>
 				</textElement>
