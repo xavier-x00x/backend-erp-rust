@@ -170,6 +170,14 @@ butir. Butir 8 memakai `DECIMAL(15,3)`, bukan pengecualian `INT`.
    `LEGACY_INT_QUANTITIES` dan dari pengecualian `docs/parity.md`.
    Hasil: migrasi `0040_promotion_usage_qty_decimal.sql`; `LEGACY_INT_QUANTITIES`
    sekarang kosong.
+9. [ ] Migrasi `go-modular-monolith/pkg/go-jasperxml` dan pembuatan PDF PO ke
+   Rust. Paket ini belum punya padanan di Rust (tidak ada parser JRXML, pembuat
+   PDF, maupun `templates/PO_Template.jrxml`). Pemakai di Go:
+   `internal/modules/system/infrastructure/services/jasper_pdf_generator.go`
+   (implementasi port `PDFGenerator`, memakai paket `go-jasperxml`), dipanggil
+   oleh `internal/modules/purchasing/infrastructure/services/notification_service.go`
+   untuk merakit PDF PO dari `templates/PO_Template.jrxml`. `PRD.md` mencatat
+   pembuatan PDF JasperReport akan menjadi layanan terpisah.
 
 ## P3 — Review temuan nomor 1–6 dan migrasi 0041
 - [x] Void menolak sesi yang sudah ditutup (409), sama seperti retur.
