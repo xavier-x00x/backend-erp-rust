@@ -11,6 +11,7 @@ pub struct UpdateUserCommand {
     pub full_name: Option<String>,
     pub role: Option<String>,
     pub store_id: Option<Uuid>,
+    pub is_active: Option<bool>,
 }
 
 /// Penanganan command ubah profil.
@@ -36,6 +37,13 @@ impl<'a> UpdateUserHandler<'a> {
         if let Some(store_id) = cmd.store_id {
             user.store_id = Some(store_id);
         }
+        if let Some(is_active) = cmd.is_active {
+            if is_active {
+                user.activate();
+            } else {
+                user.deactivate();
+            }
+        }
 
         self.repo.update_profile(&user).await
     }
@@ -58,6 +66,7 @@ mod tests {
                 full_name: Some("  Budi Santoso ".into()),
                 role: Some("Kasir".into()),
                 store_id: None,
+                is_active: None,
             })
             .await
             .expect("update harus sukses");
@@ -81,6 +90,7 @@ mod tests {
                 full_name: Some("Siapa".into()),
                 role: None,
                 store_id: None,
+                is_active: None,
             })
             .await
             .expect_err("ID tidak ada harus 404");

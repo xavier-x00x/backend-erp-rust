@@ -97,6 +97,12 @@ impl User {
         self.updated_at = Timestamp::now();
     }
 
+    /// Mengaktifkan kembali user yang sebelumnya dinonaktifkan.
+    pub fn activate(&mut self) {
+        self.is_active = true;
+        self.updated_at = Timestamp::now();
+    }
+
     /// User nonaktif tidak boleh login.
     pub fn can_login(&self) -> bool {
         self.is_active

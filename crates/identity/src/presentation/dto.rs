@@ -31,6 +31,7 @@ pub struct CreateUserRequest {
     #[validate(length(max = 50, message = "role maksimal 50 karakter"))]
     pub role: Option<String>,
     pub store_id: Option<Uuid>,
+    pub is_active: Option<bool>,
 }
 
 /// Body `PATCH /api/v1/identity/users/{id}`. `None` berarti tidak diubah.
@@ -41,6 +42,7 @@ pub struct UpdateUserRequest {
     #[validate(length(max = 50, message = "role maksimal 50 karakter"))]
     pub role: Option<String>,
     pub store_id: Option<Uuid>,
+    pub is_active: Option<bool>,
 }
 
 /// Query string `GET /api/v1/identity/users`.
@@ -112,6 +114,7 @@ pub struct RegisterRequest {
     #[validate(length(max = 255, message = "nama maksimal 255 karakter"))]
     pub full_name: Option<String>,
     pub store_id: Option<Uuid>,
+    pub is_active: Option<bool>,
 }
 
 /// Bentuk user di response. Waktu dikirim sebagai string RFC 3339 (UTC).

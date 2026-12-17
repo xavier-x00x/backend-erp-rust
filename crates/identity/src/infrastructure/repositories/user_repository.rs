@@ -111,11 +111,12 @@ impl UserRepository for SqlxUserRepository {
 
     async fn update_profile(&self, user: &User) -> Result<(), AppError> {
         let result = sqlx::query(
-            "UPDATE users SET full_name = ?, role = ?, store_id = ?, updated_at = ? WHERE id = ?",
+            "UPDATE users SET full_name = ?, role = ?, store_id = ?, is_active = ?, updated_at = ? WHERE id = ?",
         )
         .bind(&user.full_name)
         .bind(&user.role)
         .bind(user.store_id.map(|value| value.to_string()))
+        .bind(user.is_active)
         .bind(ts_to_sql(user.updated_at))
         .bind(user.id.to_string())
         .execute(&self.pool)

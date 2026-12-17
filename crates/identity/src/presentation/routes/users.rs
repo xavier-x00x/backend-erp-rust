@@ -161,6 +161,7 @@ async fn update_user(
             full_name: req.full_name,
             role: req.role,
             store_id: req.store_id,
+            is_active: req.is_active,
         })
         .await?;
 
